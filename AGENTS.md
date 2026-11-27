@@ -186,3 +186,23 @@ whitespace outside touched declarations or reorder imports except as the diff re
   issue requires it. Keep a stable path for supported non-preview devices, gate by runtime API or
   feature availability, and test both paths. After an API guard, opt-in, or lint suppression, run
   `:app:lintPlaystoreDebug` and also `:app:lintFdroidDebug` when behavior differs by distribution.
+
+## Fork development
+
+- Use Codex Cloud for development and GitHub Actions for validation and APK builds.
+  Keep every change on a separate branch. Record the baseline commit and CI run in the pull
+  request, and preserve a revert path. Verify relevant tests and the build on the final commit.
+  For build changes, provide a downloadable APK from the workflow run.
+- Preserve the VPN core, native dependencies, and network behavior. Keep all existing features,
+  connection modes, configuration formats, and protocol support, including VLESS, REALITY
+  security, and XHTTP transport. Use the existing connection interfaces for planned features.
+- Begin UI work only after the fork produces a successful baseline ARM64 test APK and the owner
+  approves the design. Use Compose, support light and dark themes, and supply Russian and English
+  translations for all new screens. Follow the existing locale rules for shared resources.
+- Check accessibility and compare memory and battery usage for changes that could affect them.
+  Preserve existing Android TV behavior while mobile work is in progress.
+- Use synthetic profiles and subscription fixtures. Keep actual subscription URLs, credentials,
+  tokens, and private and signing keys out of commits, logs, screenshots, and exported
+  diagnostics. Store CI secrets in GitHub Actions secrets or protected environments.
+- Preserve GPL-3.0 notices and dependency attribution. Provide corresponding source when
+  distributing binaries and verify the license obligations of new components.
