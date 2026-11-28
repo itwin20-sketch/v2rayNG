@@ -11,10 +11,10 @@
     <string name="doctor_deep_hint">Run a deep check to test this service when a protected route is available.</string>
     <string name="doctor_intro">Start with a quick check, or run a deep check to measure stability and test eight services.</string>
     <string name="doctor_score">Connection Score</string>
-    <string name="doctor_score_number">Connection Score %1$d out of 100</string>
+    <string name="doctor_score_number">Connection Score %1$d/100</string>
     <string name="doctor_insufficient">Insufficient data</string>
     <string name="doctor_no_deductions">No deductions in measured checks.</string>
-    <string name="doctor_deduction">%1$s · −%2$d points</string>
+    <string name="doctor_deduction">%1$s · −%2$d</string>
     <string name="doctor_physical">Physical internet connection</string>
     <string name="doctor_physical_note">Android reports whether the Wi-Fi or cellular connection has validated internet access.</string>
     <string name="doctor_server">VPN server availability</string>
@@ -41,7 +41,7 @@
     <string name="doctor_loss_note">HTTPS failures cannot measure packet loss. This test is unavailable.</string>
     <string name="doctor_mtu">MTU</string>
     <string name="doctor_mtu_note">Android reports the interface MTU. IPv6 with MTU below 1280 is a warning. Path MTU was not measured.</string>
-    <string name="doctor_mtu_value">Interface MTU: %1$d bytes</string>
+    <string name="doctor_mtu_value">Interface MTU (bytes) · %1$d</string>
     <string name="doctor_route">Routing</string>
     <string name="doctor_route_note">Checks whether the test is guaranteed to use a proxy route. Other apps and routes are outside this result.</string>
     <string name="doctor_default_routes">Visible default routes: %1$s</string>
@@ -69,7 +69,7 @@
     <string name="doctor_day">24 hours</string>
     <string name="doctor_week">7 days</string>
     <string name="doctor_history_hint">Tap a bar to inspect its time range. Grey bars mark periods without measurements.</string>
-    <string name="doctor_history_bucket">%1$s – %2$s · %3$d successful of %4$d</string>
+    <string name="doctor_history_bucket">%1$s – %2$s · Success %3$d/%4$d</string>
     <string name="doctor_history_counts">Observed outages: %1$d · reconnects: %2$d</string>
     <string name="doctor_history_empty">No events recorded in this period.</string>
     <string name="doctor_duration">Observed connection time: %1$d min</string>

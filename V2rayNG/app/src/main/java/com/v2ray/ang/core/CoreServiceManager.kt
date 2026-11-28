@@ -63,6 +63,7 @@ import libv2ray.CoreCallbackHandler
 import libv2ray.CoreController
 import libv2ray.ProcessFinder
 import java.lang.ref.SoftReference
+import java.lang.ref.WeakReference
 import java.net.InetSocketAddress
 
 object CoreServiceManager {
@@ -81,7 +82,8 @@ object CoreServiceManager {
     private var doctorJob: Job? = null
     private var doctorRequestId: String? = null
     private val doctorReceiver = DoctorReceiver()
-    private var doctorOwner: Service? = null
+    @Volatile
+    private var doctorOwner: WeakReference<Service>? = null
     private val healthLock = Mutex()
     @Volatile
     private var cachedHealth: Pair<Long, DoctorSample>? = null
@@ -161,10 +163,10 @@ object CoreServiceManager {
         ContextCompat.registerReceiver(service, mMsgReceive, mFilter, Utils.receiverFlags())
 
         currentVpnInterface = vpnInterface
-        if (service is VpnService && doctorOwner !== service) {
+        if (service is VpnService && doctorOwner?.get() !== service) {
             ContextCompat.registerReceiver(service, doctorReceiver, IntentFilter(AppConfig.BROADCAST_ACTION_DOCTOR),
                 ContextCompat.RECEIVER_NOT_EXPORTED)
-            doctorOwner = service
+            doctorOwner = WeakReference(service)
         }
         launchCore(service, vpnInterface)
         startNetworkMonitor(service)
@@ -474,7 +476,7 @@ object CoreServiceManager {
 
     internal fun cancelSmartHealth(service: Service) {
         if (getService() === service) smartHealthScope.coroutineContext.cancelChildren()
-        if (doctorOwner === service) {
+        if (doctorOwner?.get() === service) {
             doctorOwner = null
             doctorRequestId = null
             try {
@@ -487,7 +489,7 @@ object CoreServiceManager {
 
     private class DoctorReceiver : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            val service = doctorOwner ?: return
+            val service = doctorOwner?.get() ?: return
             val message = intent ?: return
             when (message.getIntExtra("key", 0)) {
                 AppConfig.MSG_DOCTOR_PROBE -> {
