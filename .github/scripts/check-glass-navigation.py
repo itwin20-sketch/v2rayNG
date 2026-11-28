@@ -31,14 +31,22 @@ def locate(label, *, bottom=False, selected=False):
             values = (node.get("text"), node.get("content-desc"))
             if label not in values:
                 continue
-            if selected and node.get("selected") != "true" and parents.get(node, root).get("selected") != "true":
-                continue
+            if selected:
+                ancestor = node
+                while ancestor is not None and ancestor.get("selected") != "true":
+                    ancestor = parents.get(ancestor)
+                if ancestor is None:
+                    continue
             left, top, right, bottom_y = map(int, re.findall(r"\d+", node.get("bounds", "")))
             if right > left and bottom_y > top:
                 matches.append(((left + right) // 2, (top + bottom_y) // 2))
         if matches:
             return (max if bottom else min)(matches, key=lambda point: point[1])
-    raise AssertionError(f"Android view not found: {label}")
+    visible = sorted({
+        value for node in root.iter("node")
+        for value in (node.get("text"), node.get("content-desc")) if value
+    }) if "root" in locals() else []
+    raise AssertionError(f"Android view not found: {label}. Visible labels: {visible}")
 
 
 def tap(label, *, bottom=False):
@@ -61,7 +69,9 @@ def check_subscriptions():
     tap("Save")
     locate("CI-glass-sub")
     tap("Edit")
-    locate("CI-glass-sub")
+    locate("Remarks")
+    locate("Save")
+    locate("Delete")
     tap("Back")
     locate("CI-glass-sub")
     print("Subscription form saved and reopened")
