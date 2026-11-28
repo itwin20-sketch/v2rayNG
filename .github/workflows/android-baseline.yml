@@ -7,9 +7,14 @@ name: Android baseline APK
         description: Capture the home and server screens in light and dark mode
         type: boolean
         default: false
+      navigation:
+        description: Test actual navigation on an emulator without collecting screenshots
+        type: boolean
+        default: false
   push:
     branches:
       - stage-1/android-baseline-ci
+      - release/glass-v1
   pull_request:
     branches:
       - master
@@ -69,9 +74,42 @@ jobs:
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
 
       - name: Test and assemble both debug variants
-        if: ${{ !inputs.screenshots }}
+        if: ${{ !inputs.screenshots && !inputs.navigation && github.ref_name != 'release/glass-v1' }}
         working-directory: V2rayNG
         run: ./gradlew :app:testPlaystoreDebugUnitTest :app:testFdroidDebugUnitTest :app:assemblePlaystoreDebug :app:assembleFdroidDebug --stacktrace
+
+      - name: Test and assemble the navigation APK
+        if: ${{ inputs.navigation || github.ref_name == 'release/glass-v1' }}
+        working-directory: V2rayNG
+        run: ./gradlew :app:testPlaystoreDebugUnitTest :app:assemblePlaystoreDebug -PABI_FILTERS=x86_64 -PGLASS_RELEASE=true --stacktrace
+
+      - name: Verify navigation on Android
+        if: ${{ inputs.navigation || github.ref_name == 'release/glass-v1' }}
+        timeout-minutes: 15
+        run: |
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          image='system-images;android-35;google_apis;x86_64'
+          "$sdkmanager" --install emulator platform-tools "$image"
+          sudo chmod a+rw /dev/kvm
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/glass-avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd \
+            --name glass-navigation --package "$image" --device pixel_5 --force <<< no
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          "$ANDROID_HOME/emulator/emulator" -avd glass-navigation -no-window -no-audio \
+            -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/glass-emulator.log" 2>&1 &
+          emulator_pid=$!
+          trap 'kill "$emulator_pid" 2>/dev/null || true' EXIT
+          if ! timeout 180 adb wait-for-device || ! timeout 180 bash -c 'until adb shell getprop sys.boot_completed | tr -d "\r" | grep -qx 1; do sleep 2; done'; then
+            cat "$RUNNER_TEMP/glass-emulator.log"
+            exit 1
+          fi
+          adb shell wm dismiss-keyguard
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          adb install -g V2rayNG/app/build/outputs/apk/playstore/debug/*_x86_64.apk
+          python3 .github/scripts/check-glass-navigation.py
 
       - name: Test and assemble the emulator APK
         if: inputs.screenshots
@@ -230,7 +268,7 @@ jobs:
           if-no-files-found: error
 
       - name: Upload ARM64 debug APK
-        if: ${{ !inputs.screenshots }}
+        if: ${{ !inputs.screenshots && !inputs.navigation && github.ref_name != 'release/glass-v1' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: playstore-debug-arm64-v8a
@@ -238,7 +276,7 @@ jobs:
           if-no-files-found: error
 
       - name: Upload Play Store debug APK
-        if: ${{ !inputs.screenshots }}
+        if: ${{ !inputs.screenshots && !inputs.navigation && github.ref_name != 'release/glass-v1' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: playstore-debug-universal
@@ -246,7 +284,7 @@ jobs:
           if-no-files-found: error
 
       - name: Upload F-Droid debug APK
-        if: ${{ !inputs.screenshots }}
+        if: ${{ !inputs.screenshots && !inputs.navigation && github.ref_name != 'release/glass-v1' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: fdroid-debug-universal

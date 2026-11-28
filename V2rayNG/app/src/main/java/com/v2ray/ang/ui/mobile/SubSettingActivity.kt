@@ -5,17 +5,15 @@ import android.os.Bundle
 import androidx.activity.viewModels
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -33,7 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -46,12 +44,15 @@ import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.MmkvManager.rememberMmkvBool
 import com.v2ray.ang.ui.mobile.base.DockedSectionActivity
 import com.v2ray.ang.ui.mobile.main.component.MainSection
-import com.v2ray.ang.ui.mobile.compose.AppTopBar
 import com.v2ray.ang.ui.mobile.compose.DeleteConfirmDialog
-import com.v2ray.ang.ui.mobile.compose.ItemDivider
-import com.v2ray.ang.ui.mobile.compose.NavigationBarsBottomPadding
+import com.v2ray.ang.ui.mobile.compose.GlassCardShape
+import com.v2ray.ang.ui.mobile.compose.GlassSectionControls
+import com.v2ray.ang.ui.mobile.compose.GlassSectionHeader
+import com.v2ray.ang.ui.mobile.compose.LocalDarkTheme
+import com.v2ray.ang.ui.mobile.compose.glassPalette
+import com.v2ray.ang.ui.mobile.compose.glassSurface
+import com.v2ray.ang.ui.mobile.compose.reorderableDragHandle
 import com.v2ray.ang.ui.mobile.compose.QRCodeDialog
-import com.v2ray.ang.ui.mobile.compose.ReorderableListItem
 import com.v2ray.ang.ui.mobile.compose.SelectListDialog
 import com.v2ray.ang.ui.mobile.compose.SettingsSwitchItem
 import com.v2ray.ang.ui.mobile.compose.verticalScrollbar
@@ -78,20 +79,22 @@ class SubSettingActivity : DockedSectionActivity() {
     @Composable
     override fun SectionContent() {
         val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
-        SubSettingScreen(
-            viewModel = viewModel,
-            isLoading = isLoading,
-            onBackClick = { finish() },
-            onAddClick = { startActivity(Intent(this, SubEditActivity::class.java)) },
-            onSubUpdate = { viewModel.updateSubscriptions() },
-            onSingleSubUpdate = { subId -> viewModel.updateSubscriptions(subId) },
-            onEditSub = { subId ->
-                startActivity(Intent(this, SubEditActivity::class.java).putExtra("subId", subId))
-            },
-            onRemoveSub = { subId -> removeSub(subId) },
-            onShareQRCode = viewModel::shareQRCode,
-            onShareClipboard = { url -> viewModel.shareClipboard(url) }
-        )
+        GlassSectionControls {
+            SubSettingScreen(
+                viewModel = viewModel,
+                isLoading = isLoading,
+                onBackClick = { finish() },
+                onAddClick = { startActivity(Intent(this, SubEditActivity::class.java)) },
+                onSubUpdate = { viewModel.updateSubscriptions() },
+                onSingleSubUpdate = { subId -> viewModel.updateSubscriptions(subId) },
+                onEditSub = { subId ->
+                    startActivity(Intent(this, SubEditActivity::class.java).putExtra("subId", subId))
+                },
+                onRemoveSub = { subId -> removeSub(subId) },
+                onShareQRCode = viewModel::shareQRCode,
+                onShareClipboard = { url -> viewModel.shareClipboard(url) }
+            )
+        }
     }
 
     override fun onResume() {
@@ -128,171 +131,113 @@ fun SubSettingScreen(
 
     val lazyListState = rememberLazyListState()
     val reorderableState = rememberReorderableLazyListState(lazyListState) { from, to ->
-        viewModel.move(from.index, to.index)
+        val fromGuid = from.key as? String
+        val toGuid = to.key as? String
+        if (fromGuid != null && toGuid != null) viewModel.move(fromGuid, toGuid)
     }
 
+    val palette = glassPalette(LocalDarkTheme.current)
     Scaffold(
+        containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets(0),
         topBar = {
-            AppTopBar(
-                title = stringResource(R.string.title_sub_setting),
-                onBackClick = onBackClick,
-                isLoading = isLoading,
-                actions = {
-                    IconButton(onClick = onAddClick) {
-                        Icon(painterResource(R.drawable.ic_add_24dp), contentDescription = stringResource(R.string.acc_add_subscription))
-                    }
-                    IconButton(onClick = {
-                        pendingUpdateSubId = null
-                        showUpdateDialog = true
-                    }) {
-                        Icon(painterResource(R.drawable.ic_restore_24dp), contentDescription = stringResource(R.string.acc_update_subscriptions))
-                    }
+            GlassSectionHeader(
+                title = stringResource(R.string.glass_subscriptions),
+                onBack = onBackClick,
+                loading = isLoading,
+            ) {
+                IconButton(onClick = onAddClick) {
+                    Icon(painterResource(R.drawable.ic_add_24dp), stringResource(R.string.acc_add_subscription),
+                        tint = palette.accent)
                 }
-            )
-        }
+                IconButton(enabled = subscriptions.isNotEmpty() && !isLoading, onClick = {
+                    pendingUpdateSubId = null
+                    showUpdateDialog = true
+                }) {
+                    Icon(painterResource(R.drawable.ic_restore_24dp), stringResource(R.string.acc_update_subscriptions))
+                }
+            }
+        },
     ) { innerPadding ->
         LazyColumn(
             state = lazyListState,
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .verticalScrollbar(lazyListState),
-            contentPadding = NavigationBarsBottomPadding()
+            modifier = Modifier.fillMaxSize().padding(innerPadding).verticalScrollbar(lazyListState),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(9.dp),
         ) {
-            itemsIndexed(
-                items = subscriptions,
-                key = { _, item -> item.guid }
-            ) { _, subCache ->
-                ReorderableItem(reorderableState, key = subCache.guid) { isDragging ->
-                    ReorderableListItem(
-                        scope = this,
-                        isDragging = isDragging
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 8.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 14.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = subCache.subscription.remarks,
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    if (subCache.subscription.url.isNotEmpty()) {
-                                        Spacer(modifier = Modifier.height(2.dp))
-                                        Text(
-                                            text = subCache.subscription.url,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
+            if (subscriptions.isEmpty()) item {
+                Column(Modifier.fillMaxWidth().glassSurface(palette, GlassCardShape).padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(painterResource(R.drawable.ic_subscriptions_24dp), null, tint = palette.accent)
+                    Text(stringResource(R.string.title_update_subscription_no_subscription), color = palette.foreground,
+                        style = MaterialTheme.typography.titleMedium)
+                    TextButton(onClick = onAddClick) { Text(stringResource(R.string.acc_add_subscription)) }
+                }
+            }
+            items(items = subscriptions, key = { it.guid }) { cache ->
+                ReorderableItem(reorderableState, key = cache.guid) { isDragging ->
+                    val handle = reorderableDragHandle()
+                    val subscription = cache.subscription
+                    val cardPalette = if (isDragging) palette.copy(edgeShadow = palette.accent) else palette
+                    Column(Modifier.fillMaxWidth().glassSurface(cardPalette, GlassCardShape)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                            Icon(painterResource(R.drawable.ic_subscriptions_24dp), null, tint = palette.accent)
+                            Column(Modifier.weight(1f)) {
+                                Text(subscription.remarks, color = palette.foreground,
+                                    style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                if (subscription.url.isNotEmpty()) Text(subscription.url, color = palette.secondary,
+                                    style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            Switch(
+                                checked = subscription.enabled,
+                                onCheckedChange = { checked ->
+                                    viewModel.update(cache.guid, subscription.copy().apply { enabled = checked })
+                                },
+                                colors = SwitchDefaults.colors(checkedThumbColor = palette.backdropTop,
+                                    checkedTrackColor = palette.accent),
+                            )
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically) {
+                            val usage = subscription.usageInfo
+                            if (usage != null) {
+                                val total = if (usage.total > 0L) usage.total.toTrafficString()
+                                else stringResource(R.string.sub_info_unlimited)
+                                Text(stringResource(R.string.sub_info_traffic, usage.used.toTrafficString(), total),
+                                    Modifier.weight(1f), color = palette.secondary, style = MaterialTheme.typography.labelMedium)
+                            }
+                            Text(Utils.formatTimestamp(subscription.lastUpdated), color = palette.secondary,
+                                style = MaterialTheme.typography.labelMedium)
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End,
+                            verticalAlignment = Alignment.CenterVertically) {
+                            if (subscription.url.isNotEmpty()) {
+                                IconButton(enabled = !isLoading, onClick = {
+                                    pendingUpdateSubId = cache.guid
+                                    showUpdateDialog = true
+                                }) {
+                                    Icon(painterResource(R.drawable.ic_refresh_24dp), stringResource(R.string.title_sub_update))
                                 }
-
-                                Column(
-                                    horizontalAlignment = Alignment.End,
-                                    modifier = Modifier.padding(start = 8.dp)
-                                ) {
-                                    Row {
-                                        if (subCache.subscription.url.isNotEmpty()) {
-                                            IconButton(onClick = {
-                                                pendingUpdateSubId = subCache.guid
-                                                showUpdateDialog = true
-                                            }) {
-                                                Icon(
-                                                    painter = painterResource(R.drawable.ic_refresh_24dp),
-                                                    contentDescription = stringResource(R.string.title_sub_update)
-                                                )
-                                            }
-                                            IconButton(onClick = {
-                                                shareTarget = Pair(subCache.guid, subCache.subscription.url)
-                                            }) {
-                                                Icon(
-                                                    painter = painterResource(R.drawable.ic_share_24dp),
-                                                    contentDescription = stringResource(R.string.acc_share_subscription)
-                                                )
-                                            }
-                                        }
-                                        IconButton(onClick = { onEditSub(subCache.guid) }) {
-                                            Icon(
-                                                painter = painterResource(R.drawable.ic_edit_24dp),
-                                                contentDescription = stringResource(R.string.acc_edit)
-                                            )
-                                        }
-                                        IconButton(onClick = {
-                                            if (confirmRemove) removeTarget = SubscriptionDeleteTarget(subCache.guid, subCache.subscription.remarks)
-                                            else onRemoveSub(subCache.guid)
-                                        }) {
-                                            Icon(
-                                                painter = painterResource(R.drawable.ic_delete_24dp),
-                                                contentDescription = stringResource(R.string.acc_delete)
-                                            )
-                                        }
-                                    }
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Switch(
-                                        checked = subCache.subscription.enabled,
-                                        onCheckedChange = { checked ->
-                                            val updated = subCache.subscription.copy()
-                                            updated.enabled = checked
-                                            viewModel.update(subCache.guid, updated)
-                                        },
-                                        modifier = Modifier.scale(0.7f),
-                                        colors = SwitchDefaults.colors(
-                                            checkedThumbColor = MaterialTheme.colorScheme.onSecondary,
-                                            checkedTrackColor = MaterialTheme.colorScheme.secondary
-                                        )
-                                    )
+                                IconButton(onClick = { shareTarget = cache.guid to subscription.url }) {
+                                    Icon(painterResource(R.drawable.ic_share_24dp), stringResource(R.string.acc_share_subscription))
                                 }
                             }
-
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 14.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                val usageInfo = subCache.subscription.usageInfo
-                                if (usageInfo != null) {
-                                    val totalText = if (usageInfo.total > 0L) {
-                                        usageInfo.total.toTrafficString()
-                                    } else {
-                                        stringResource(R.string.sub_info_unlimited)
-                                    }
-                                    Text(
-                                        text = stringResource(R.string.sub_info_traffic, usageInfo.used.toTrafficString(), totalText),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f, fill = false)
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                } else {
-                                    Spacer(modifier = Modifier.weight(1f))
-                                }
-                                Text(
-                                    text = Utils.formatTimestamp(subCache.subscription.lastUpdated),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1
-                                )
+                            IconButton(onClick = { onEditSub(cache.guid) }) {
+                                Icon(painterResource(R.drawable.ic_edit_24dp), stringResource(R.string.acc_edit))
                             }
+                            IconButton(onClick = {
+                                if (confirmRemove) removeTarget = SubscriptionDeleteTarget(cache.guid, subscription.remarks)
+                                else onRemoveSub(cache.guid)
+                            }) {
+                                Icon(painterResource(R.drawable.ic_delete_24dp), stringResource(R.string.acc_delete))
+                            }
+                            Icon(painterResource(R.drawable.ic_menu_24dp), stringResource(R.string.browser_reorder),
+                                handle.padding(12.dp), tint = palette.secondary)
                         }
                     }
-                    ItemDivider()
                 }
             }
         }

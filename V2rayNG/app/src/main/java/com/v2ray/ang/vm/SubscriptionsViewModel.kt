@@ -84,7 +84,9 @@ class SubscriptionsViewModel(application: Application) : BaseViewModel(applicati
         _qrCode.value = null
     }
 
-    fun move(fromPosition: Int, toPosition: Int) {
+    fun move(fromGuid: String, toGuid: String) {
+        val fromPosition = subscriptions.indexOfFirst { it.guid == fromGuid }
+        val toPosition = subscriptions.indexOfFirst { it.guid == toGuid }
         if (subscriptions.moveItem(fromPosition, toPosition)) {
             MmkvManager.encodeSubsList(subscriptions.mapTo(mutableListOf()) { it.guid })
             SettingsChangeManager.makeSetupGroupTab()

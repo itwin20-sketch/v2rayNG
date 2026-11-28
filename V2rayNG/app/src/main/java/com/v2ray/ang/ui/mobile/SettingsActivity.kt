@@ -3,6 +3,7 @@ package com.v2ray.ang.ui.mobile
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.viewModels
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -11,8 +12,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Scaffold
+import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -39,8 +40,9 @@ import com.v2ray.ang.handler.SettingsChangeManager
 import com.v2ray.ang.root.RootManager
 import com.v2ray.ang.ui.mobile.base.DockedSectionActivity
 import com.v2ray.ang.ui.mobile.main.component.MainSection
-import com.v2ray.ang.ui.mobile.compose.AppTopBar
-import com.v2ray.ang.ui.mobile.compose.CollapsiblePreferenceGroupHeader
+import com.v2ray.ang.ui.mobile.compose.GlassPreferenceGroup
+import com.v2ray.ang.ui.mobile.compose.GlassSectionControls
+import com.v2ray.ang.ui.mobile.compose.GlassSectionHeader
 import com.v2ray.ang.ui.mobile.compose.NavigationBarsSpacer
 import com.v2ray.ang.ui.mobile.compose.SettingsEditItem
 import com.v2ray.ang.ui.mobile.compose.SettingsListItem
@@ -69,16 +71,17 @@ class SettingsActivity : DockedSectionActivity() {
 
     @Composable
     override fun SectionContent() {
-        SettingsScreen(
-            viewModel = viewModel,
-            onBackClick = { finish() },
-            onModeHelpClicked = { viewModel.openModeHelp(this) },
-            onSystemVpnSettingsClicked = { viewModel.openSystemVpnSettings(this) }
-        )
+        GlassSectionControls {
+            SettingsScreen(
+                viewModel = viewModel,
+                onBackClick = { finish() },
+                onModeHelpClicked = { viewModel.openModeHelp(this) },
+                onSystemVpnSettingsClicked = { viewModel.openSystemVpnSettings(this) }
+            )
+        }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     viewModel: SettingsViewModel,
@@ -208,11 +211,12 @@ fun SettingsScreen(
 
     Scaffold(
         contentWindowInsets = WindowInsets(0),
+        containerColor = Color.Transparent,
         topBar = {
-            AppTopBar(
+            GlassSectionHeader(
                 title = stringResource(R.string.title_settings),
-                onBackClick = onBackClick,
-                isLoading = isLoading
+                onBack = onBackClick,
+                loading = isLoading
             )
         }
     ) { innerPadding ->
@@ -222,13 +226,14 @@ fun SettingsScreen(
                 .padding(innerPadding)
                 .verticalScrollbar(scrollState)
                 .verticalScroll(scrollState)
+                .padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(9.dp),
         ) {
-            CollapsiblePreferenceGroupHeader(
+            GlassPreferenceGroup(
                 title = stringResource(R.string.title_ui_settings),
                 expanded = uiSettingsExpanded,
                 onExpandedChange = { uiSettingsExpanded = it }
-            )
-            if (uiSettingsExpanded) {
+            ) {
                 SettingsSwitchItem(
                     title = stringResource(R.string.title_pref_speed_enabled),
                     summary = stringResource(R.string.summary_pref_speed_enabled),
@@ -291,12 +296,11 @@ fun SettingsScreen(
                 )
             }
 
-            CollapsiblePreferenceGroupHeader(
+            GlassPreferenceGroup(
                 title = stringResource(R.string.title_vpn_settings),
                 expanded = vpnSettingsExpanded,
                 onExpandedChange = { vpnSettingsExpanded = it }
-            )
-            if (vpnSettingsExpanded) {
+            ) {
                 SettingsSwitchItem(
                     title = stringResource(R.string.title_pref_ipv6_enabled),
                     summary = stringResource(R.string.summary_pref_ipv6_enabled),
@@ -388,12 +392,11 @@ fun SettingsScreen(
                 )
             }
 
-            CollapsiblePreferenceGroupHeader(
+            GlassPreferenceGroup(
                 title = stringResource(R.string.title_core_settings),
                 expanded = coreSettingsExpanded,
                 onExpandedChange = { coreSettingsExpanded = it }
-            )
-            if (coreSettingsExpanded) {
+            ) {
                 SettingsSwitchItem(
                     title = stringResource(R.string.title_pref_sniffing_enabled),
                     summary = stringResource(R.string.summary_pref_sniffing_enabled),
@@ -515,12 +518,11 @@ fun SettingsScreen(
                 )
             }
 
-            CollapsiblePreferenceGroupHeader(
+            GlassPreferenceGroup(
                 title = stringResource(R.string.title_mux_settings),
                 expanded = muxSettingsExpanded,
                 onExpandedChange = { muxSettingsExpanded = it }
-            )
-            if (muxSettingsExpanded) {
+            ) {
                 SettingsSwitchItem(
                     title = stringResource(R.string.title_pref_mux_enabled),
                     summary = stringResource(R.string.summary_pref_mux_enabled),
@@ -551,12 +553,11 @@ fun SettingsScreen(
                 )
             }
 
-            CollapsiblePreferenceGroupHeader(
+            GlassPreferenceGroup(
                 title = stringResource(R.string.title_fragment_settings),
                 expanded = fragmentSettingsExpanded,
                 onExpandedChange = { fragmentSettingsExpanded = it }
-            )
-            if (fragmentSettingsExpanded) {
+            ) {
                 SettingsSwitchItem(
                     title = stringResource(R.string.title_pref_fragment_enabled),
                     checked = fragment,
@@ -591,12 +592,11 @@ fun SettingsScreen(
                 )
             }
 
-            CollapsiblePreferenceGroupHeader(
+            GlassPreferenceGroup(
                 title = stringResource(R.string.title_observatory_settings),
                 expanded = observatorySettingsExpanded,
                 onExpandedChange = { observatorySettingsExpanded = it }
-            )
-            if (observatorySettingsExpanded) {
+            ) {
                 SettingsEditItem(
                     title = stringResource(R.string.title_pref_observatory_least_ping_interval),
                     value = observatoryLeastPingInterval,
@@ -643,12 +643,11 @@ fun SettingsScreen(
                 )
             }
 
-            CollapsiblePreferenceGroupHeader(
+            GlassPreferenceGroup(
                 title = stringResource(R.string.title_advanced),
                 expanded = advancedSettingsExpanded,
                 onExpandedChange = { advancedSettingsExpanded = it }
-            )
-            if (advancedSettingsExpanded) {
+            ) {
                 SettingsSwitchItem(
                     title = stringResource(R.string.title_pref_is_booted),
                     summary = stringResource(R.string.summary_pref_is_booted),
@@ -680,12 +679,11 @@ fun SettingsScreen(
                 )
             }
 
-            CollapsiblePreferenceGroupHeader(
+            GlassPreferenceGroup(
                 title = stringResource(R.string.title_mode_settings),
                 expanded = modeSettingsExpanded,
                 onExpandedChange = { modeSettingsExpanded = it }
-            )
-            if (modeSettingsExpanded) {
+            ) {
                 SettingsListItem(
                     title = stringResource(R.string.title_mode),
                     entries = modeEntries,

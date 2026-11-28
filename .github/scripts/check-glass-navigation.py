@@ -1,0 +1,97 @@
+"""Exercise bottom navigation and subscription editing on an isolated Android emulator."""
+
+import re
+import subprocess
+import time
+import xml.etree.ElementTree as ET
+
+PACKAGE = "com.v2ray.ang.glass"
+REMOTE_LAYOUT = "/sdcard/glass-navigation.xml"
+
+
+def adb(*args):
+    return subprocess.check_output(["adb", *args], text=True, timeout=25).strip()
+
+
+def screen():
+    adb("shell", "uiautomator", "dump", REMOTE_LAYOUT)
+    return ET.fromstring(adb("exec-out", "cat", REMOTE_LAYOUT))
+
+
+def locate(label, *, bottom=False):
+    deadline = time.monotonic() + 35
+    while time.monotonic() < deadline:
+        try:
+            root = screen()
+        except (subprocess.SubprocessError, ET.ParseError):
+            continue
+        matches = []
+        for node in root.iter("node"):
+            values = (node.get("text"), node.get("content-desc"))
+            if label not in values:
+                continue
+            left, top, right, bottom_y = map(int, re.findall(r"\d+", node.get("bounds", "")))
+            if right > left and bottom_y > top:
+                matches.append(((left + right) // 2, (top + bottom_y) // 2))
+        if matches:
+            return (max if bottom else min)(matches, key=lambda point: point[1])
+    raise AssertionError(f"Android view not found: {label}")
+
+
+def tap(label, *, bottom=False):
+    x, y = locate(label, bottom=bottom)
+    adb("shell", "input", "tap", str(x), str(y))
+
+
+def open_home():
+    adb("shell", "am", "force-stop", PACKAGE)
+    adb("shell", "am", "start", "-W", "-n", PACKAGE + "/com.v2ray.ang.ui.mobile.main.MainActivity")
+    locate("Home", bottom=True)
+
+
+def check_subscriptions():
+    tap("Subscriptions", bottom=True)
+    locate("Add subscription")
+    tap("Add subscription")
+    tap("Remarks")
+    adb("shell", "input", "text", "CI-glass-sub")
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    tap("Save")
+    locate("CI-glass-sub")
+    tap("Edit")
+    locate("CI-glass-sub")
+    tap("Back")
+    locate("CI-glass-sub")
+    print("Subscription form saved and reopened")
+
+
+def check_tabs():
+    tap("Settings", bottom=True)
+    locate("UI settings")
+    tap("UI settings")
+    tap("UI settings")
+    tap("Diagnostics", bottom=True)
+    locate("VPN Doctor")
+    tap("Servers", bottom=True)
+    locate("Favorites")
+    tap("Home", bottom=True)
+    locate("Home", bottom=True)
+    locate("Services")
+
+
+def main():
+    adb("shell", "cmd", "locale", "set-app-locales", PACKAGE, "--user", "0", "--locales", "en")
+    adb("shell", "cmd", "uimode", "night", "no")
+    open_home()
+    check_subscriptions()
+    check_tabs()
+    adb("shell", "cmd", "uimode", "night", "yes")
+    open_home()
+    tap("Subscriptions", bottom=True)
+    locate("CI-glass-sub")
+    check_tabs()
+    print("All five destinations work in both themes")
+
+
+if __name__ == "__main__":
+    main()

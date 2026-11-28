@@ -5,6 +5,8 @@ plugins {
     id("com.jaredsburrows.license")
 }
 
+val glassRelease = providers.gradleProperty("GLASS_RELEASE").map(String::toBoolean).orElse(false)
+
 android {
     namespace = "com.v2ray.ang"
     compileSdk {
@@ -61,6 +63,11 @@ android {
         }
         create("playstore") {
             dimension = "distribution"
+            if (glassRelease.get()) {
+                applicationIdSuffix = ".glass"
+                versionNameSuffix = "-glass.1"
+                versionCode = 764
+            }
             buildConfigField("String", "DISTRIBUTION", "\"Play Store\"")
         }
     }
