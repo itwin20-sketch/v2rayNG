@@ -745,4 +745,20 @@
     <string name="profile_protected">Android is blocking connections outside the VPN.</string>
     <string name="profile_protection_hint">To prevent direct traffic, enable Always-on VPN and Block connections without VPN in Android.</string>
     <string name="profile_excluded_regions">Excluded regions</string>
+    <string name="smart_title">Smart Connect</string>
+    <string name="smart_recovering">Restoring connection</string>
+    <string name="smart_reserve">Switching to a backup server</string>
+    <string name="smart_no_internet">No internet</string>
+    <string name="smart_unstable">Unstable connection</string>
+    <string name="smart_error">Connection error</string>
+    <string name="smart_event_outage">VPN connection interrupted</string>
+    <string name="smart_event_recovered">VPN connection restored</string>
+    <string name="smart_event_reserve">Switched to a backup server</string>
+    <string name="smart_event_exhausted">Recovery attempts exhausted</string>
+    <string name="smart_interval">Check interval: %1$d sec</string>
+    <string name="smart_attempts">Recovery attempts: %1$d</string>
+    <string name="smart_battery">Battery saver</string>
+    <string name="smart_hint">Automatic switching requires Android VPN lockdown. Battery saver makes checks less frequent.</string>
+    <string name="smart_journal">Smart Connect activity</string>
+    <string name="smart_history_empty">No automatic actions yet</string>
 </resources>

@@ -101,6 +101,7 @@ sealed class MainServiceEvent {
     data class StateStartFailure(val message: String? = null) : MainServiceEvent()
     data object StateStopSuccess : MainServiceEvent()
     data object ProfileManualStop : MainServiceEvent()
+    data class SmartHealth(val id: String, val healthy: Boolean?) : MainServiceEvent()
     data class ProxyTraffic(val sample: ProxyTrafficSample) : MainServiceEvent()
     data class MeasureDelayResult(val result: ConnectionTestResult, val requestId: String) : MainServiceEvent()
     data class MeasureDelayCancelled(val requestId: String) : MainServiceEvent()

@@ -37,6 +37,7 @@ object MessageHelper {
         ctx: Context,
         what: Int,
         content: Serializable,
+        requestId: String? = null,
         onResult: (handled: Boolean) -> Unit,
     ) {
         val resultReceiver = object : BroadcastReceiver() {
@@ -46,7 +47,9 @@ object MessageHelper {
         }
         try {
             ctx.sendOrderedBroadcast(
-                messageIntent(AppConfig.BROADCAST_ACTION_SERVICE, what, content),
+                messageIntent(AppConfig.BROADCAST_ACTION_SERVICE, what, content).apply {
+                    requestId?.let { putExtra(EXTRA_REQUEST_ID, it) }
+                },
                 null,
                 resultReceiver,
                 null,

@@ -29,6 +29,7 @@ internal data class ProfileRules(
     val keepCountry: Boolean = false,
     val lastCountry: String? = null,
     val autoConnect: Boolean = false,
+    val smart: SmartOptions = SmartOptions(),
 ) {
     val configured: Boolean get() = primary != null || reserves.isNotEmpty()
 
@@ -103,10 +104,17 @@ internal object ConnectionProfilesStorage {
         addProperty("remember", rules.keepCountry)
         addProperty("last", rules.lastCountry)
         addProperty("connect", rules.autoConnect)
+        add("smart", JsonObject().apply {
+            addProperty("enabled", rules.smart.enabled)
+            addProperty("interval", rules.smart.intervalSeconds)
+            addProperty("attempts", rules.smart.maxAttempts)
+            addProperty("battery", rules.smart.saveBattery)
+        })
     }
 
     private fun decodeRules(data: JsonObject): ProfileRules {
         val primary = data.text("primary")?.takeIf { it.length in 1..128 }
+        val smart = data.objectAt("smart")
         return ProfileRules(
             primary = primary,
             reserves = data.strings("reserves").filter { it != primary && it.length in 1..128 }.distinct().take(MAX_RESERVES),
@@ -115,6 +123,12 @@ internal object ConnectionProfilesStorage {
             keepCountry = data.flag("remember"),
             lastCountry = data.text("last")?.takeIf { it in serverCountryCodes },
             autoConnect = data.flag("connect"),
+            smart = SmartOptions(
+                enabled = smart.flag("enabled"),
+                intervalSeconds = smart.text("interval")?.toIntOrNull() ?: 45,
+                maxAttempts = smart.text("attempts")?.toIntOrNull() ?: 3,
+                saveBattery = smart.text("battery")?.toBooleanStrictOrNull() ?: true,
+            ).normalized(),
         )
     }
 

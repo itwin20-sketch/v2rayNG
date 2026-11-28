@@ -749,4 +749,20 @@
     <string name="profile_protected">يحظر أندرويد الاتصالات خارج VPN.</string>
     <string name="profile_protection_hint">لحماية حركة المرور، فعّل VPN الدائم وحظر الاتصالات بدون VPN في أندرويد.</string>
     <string name="profile_excluded_regions">المناطق المستبعدة</string>
+    <string name="smart_title">الاتصال الذكي</string>
+    <string name="smart_recovering">جارٍ استعادة الاتصال</string>
+    <string name="smart_reserve">جارٍ التبديل إلى خادم احتياطي</string>
+    <string name="smart_no_internet">لا يوجد اتصال بالإنترنت</string>
+    <string name="smart_unstable">الاتصال غير مستقر</string>
+    <string name="smart_error">خطأ في الاتصال</string>
+    <string name="smart_event_outage">انقطع اتصال VPN</string>
+    <string name="smart_event_recovered">تمت استعادة اتصال VPN</string>
+    <string name="smart_event_reserve">تم التبديل إلى خادم احتياطي</string>
+    <string name="smart_event_exhausted">نفدت محاولات الاستعادة</string>
+    <string name="smart_interval">الفاصل بين الفحوص: %1$d ث</string>
+    <string name="smart_attempts">محاولات الاستعادة: %1$d</string>
+    <string name="smart_battery">توفير البطارية</string>
+    <string name="smart_hint">يتطلب التبديل التلقائي حظر الاتصالات بدون VPN في Android. يقلل توفير البطارية تكرار الفحص.</string>
+    <string name="smart_journal">سجل الاتصال الذكي</string>
+    <string name="smart_history_empty">لا توجد إجراءات تلقائية بعد</string>
 </resources>

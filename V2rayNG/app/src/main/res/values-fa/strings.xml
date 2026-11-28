@@ -741,4 +741,20 @@
     <string name="profile_protected">اندروید اتصال‌های خارج از VPN را مسدود می‌کند.</string>
     <string name="profile_protection_hint">برای محافظت، VPN همیشه روشن و مسدودسازی بدون VPN را در اندروید فعال کنید.</string>
     <string name="profile_excluded_regions">مناطق مستثنا</string>
+    <string name="smart_title">اتصال هوشمند</string>
+    <string name="smart_recovering">در حال بازیابی اتصال</string>
+    <string name="smart_reserve">در حال جابه‌جایی به سرور پشتیبان</string>
+    <string name="smart_no_internet">اینترنت در دسترس نیست</string>
+    <string name="smart_unstable">اتصال ناپایدار است</string>
+    <string name="smart_error">خطای اتصال</string>
+    <string name="smart_event_outage">اتصال VPN قطع شد</string>
+    <string name="smart_event_recovered">اتصال VPN بازیابی شد</string>
+    <string name="smart_event_reserve">سرور پشتیبان فعال شد</string>
+    <string name="smart_event_exhausted">تلاش‌های بازیابی پایان یافت</string>
+    <string name="smart_interval">فاصلهٔ بررسی: %1$d ثانیه</string>
+    <string name="smart_attempts">تلاش‌های بازیابی: %1$d</string>
+    <string name="smart_battery">صرفه‌جویی باتری</string>
+    <string name="smart_hint">جابه‌جایی خودکار نیازمند مسدود کردن اتصال‌های بدون VPN در Android است. در حالت صرفه‌جویی بررسی‌ها کمتر انجام می‌شوند.</string>
+    <string name="smart_journal">گزارش اتصال هوشمند</string>
+    <string name="smart_history_empty">هنوز هیچ اقدام خودکاری ثبت نشده است</string>
 </resources>

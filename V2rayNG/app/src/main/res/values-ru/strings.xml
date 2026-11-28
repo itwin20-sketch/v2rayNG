@@ -745,4 +745,20 @@
     <string name="profile_protected">Android блокирует соединения вне VPN.</string>
     <string name="profile_protection_hint">Для защиты включите «Постоянная VPN» и «Блокировать соединения без VPN» в Android.</string>
     <string name="profile_excluded_regions">Исключённые регионы</string>
+    <string name="smart_title">Умное подключение</string>
+    <string name="smart_recovering">Восстанавливается</string>
+    <string name="smart_reserve">Переключается на резервный сервер</string>
+    <string name="smart_no_internet">Нет интернета</string>
+    <string name="smart_unstable">Соединение нестабильно</string>
+    <string name="smart_error">Ошибка подключения</string>
+    <string name="smart_event_outage">Соединение VPN прервано</string>
+    <string name="smart_event_recovered">Соединение VPN восстановлено</string>
+    <string name="smart_event_reserve">Выбран резервный сервер</string>
+    <string name="smart_event_exhausted">Попытки восстановления исчерпаны</string>
+    <string name="smart_interval">Интервал проверки: %1$d с</string>
+    <string name="smart_attempts">Попыток восстановления: %1$d</string>
+    <string name="smart_battery">Экономия батареи</string>
+    <string name="smart_hint">Для автоматической смены сервера включите блокировку соединений без VPN в Android. В режиме экономии батареи проверки выполняются реже.</string>
+    <string name="smart_journal">Журнал умного подключения</string>
+    <string name="smart_history_empty">Автоматических действий пока нет</string>
 </resources>

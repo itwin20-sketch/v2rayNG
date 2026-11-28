@@ -739,4 +739,20 @@
     <string name="profile_protected">Android 正在阻止 VPN 外的连接。</string>
     <string name="profile_protection_hint">要保护流量，请在 Android 开启始终开启的 VPN 和阻止无 VPN 连接。</string>
     <string name="profile_excluded_regions">排除的地区</string>
+    <string name="smart_title">智能连接</string>
+    <string name="smart_recovering">正在恢复连接</string>
+    <string name="smart_reserve">正在切换到备用服务器</string>
+    <string name="smart_no_internet">无互联网连接</string>
+    <string name="smart_unstable">连接不稳定</string>
+    <string name="smart_error">连接错误</string>
+    <string name="smart_event_outage">VPN 连接中断</string>
+    <string name="smart_event_recovered">VPN 连接已恢复</string>
+    <string name="smart_event_reserve">已切换到备用服务器</string>
+    <string name="smart_event_exhausted">恢复次数已用尽</string>
+    <string name="smart_interval">检查间隔：%1$d 秒</string>
+    <string name="smart_attempts">恢复次数：%1$d</string>
+    <string name="smart_battery">省电模式</string>
+    <string name="smart_hint">自动切换需要在 Android 中屏蔽未使用 VPN 的连接。省电模式下检查频率较低。</string>
+    <string name="smart_journal">智能连接日志</string>
+    <string name="smart_history_empty">尚无自动操作</string>
 </resources>

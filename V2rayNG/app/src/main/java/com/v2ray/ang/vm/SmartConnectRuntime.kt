@@ -1,0 +1,250 @@
+package com.v2ray.ang.vm
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.Context
+import android.os.Build
+import android.os.PowerManager
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import com.v2ray.ang.AppConfig
+import com.v2ray.ang.R
+import com.v2ray.ang.handler.MmkvManager
+import com.v2ray.ang.ui.mobile.main.ProfileMode
+import com.v2ray.ang.ui.mobile.main.ProfileRules
+import com.v2ray.ang.ui.mobile.main.RecoveryAction
+import com.v2ray.ang.ui.mobile.main.RecoveryBudget
+import com.v2ray.ang.ui.mobile.main.SmartEvent
+import com.v2ray.ang.ui.mobile.main.SmartPhase
+import com.v2ray.ang.util.LogUtil
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+
+internal object SmartConnectStatus {
+    private val mutablePhase = MutableStateFlow<SmartPhase?>(null)
+    val phase = mutablePhase.asStateFlow()
+    private val cancelled = MutableStateFlow(0)
+    val cancellations = cancelled.asStateFlow()
+    fun set(phase: SmartPhase?) { mutablePhase.value = phase }
+    fun cancel() {
+        cancelled.value++
+        set(null)
+    }
+    fun switching(): Boolean = phase.value == SmartPhase.Recovering || phase.value == SmartPhase.Reserve
+}
+
+internal data class SmartJournalEntry(val time: Long, val event: SmartEvent)
+
+internal object SmartJournal {
+    suspend fun read(): List<SmartJournalEntry> = withContext(Dispatchers.IO) { readStored() }
+
+    suspend fun append(event: SmartEvent) = withContext(Dispatchers.IO) {
+        val entry = SmartJournalEntry(System.currentTimeMillis(), event)
+        val encoded = (listOf(entry) + readStored()).take(60).joinToString("\n") { "${it.time}|${it.event.name}" }
+        if (!MmkvManager.encodeSettings(AppConfig.PREF_SMART_JOURNAL, encoded)) {
+            LogUtil.w(AppConfig.TAG, "Failed to write Smart Connect journal")
+        }
+    }
+
+    private fun readStored() = MmkvManager.decodeSettingsString(AppConfig.PREF_SMART_JOURNAL).orEmpty()
+        .lineSequence().take(60).mapNotNull { row ->
+            val time = row.substringBefore('|').toLongOrNull() ?: return@mapNotNull null
+            val event = SmartEvent.entries.find { it.name == row.substringAfter('|') } ?: return@mapNotNull null
+            SmartJournalEntry(time, event)
+        }.toList()
+}
+
+/** Recovery scheduling belongs to the mobile task. Probes and guarded switching belong to the daemon. */
+internal class SmartConnectRuntime(
+    private val app: Context,
+    private val vpn: MainViewModel,
+    private val eligible: suspend (ProfileRules) -> List<String>,
+    private val protectionConfirmed: suspend () -> Boolean,
+    private val restart: suspend (String) -> Boolean,
+) {
+    private val budgets = mutableMapOf<ProfileMode, RecoveryBudget>()
+    private val armed = mutableSetOf<ProfileMode>()
+    private var blocked = false
+    private var manualStop = 0
+    private var lastEvent: SmartEvent? = null
+
+    fun manages(profile: ProfileMode): Boolean = profile in armed || blocked
+
+    fun tracksRunningVpn(): Boolean = armed.isNotEmpty()
+
+    suspend fun offline() {
+        budgets.values.forEach(RecoveryBudget::offline)
+        SmartConnectStatus.set(SmartPhase.NoInternet)
+        record(SmartEvent.NoNetwork, notify = false)
+    }
+
+    fun explicitStart() { blocked = false }
+
+    fun stop() {
+        budgets.values.forEach(RecoveryBudget::stop)
+        budgets.clear()
+        armed.clear()
+        blocked = true
+        SmartConnectStatus.set(null)
+        lastEvent = null
+    }
+
+    suspend fun run(profile: ProfileMode, rules: ProfileRules, link: ProfileLink) {
+        val options = rules.smart
+        val initial = vpn.uiState.value
+        if (initial.profileManualStop != manualStop) {
+            manualStop = initial.profileManualStop
+            stop()
+        }
+        if (!options.enabled) {
+            armed.remove(profile)
+            budgets.remove(profile)
+            SmartConnectStatus.set(null)
+            return
+        }
+        if (blocked) {
+            vpn.uiState.first { !it.isRunning }
+            vpn.uiState.first { it.isRunning }
+            blocked = false
+        }
+        if (profile !in armed) {
+            vpn.uiState.first { it.isRunning }
+            armed.add(profile)
+        }
+        val budget = budgets.getOrPut(profile, ::RecoveryBudget)
+
+        if (!link.validated) {
+            offline()
+            return
+        }
+        val power = ContextCompat.getSystemService(app, PowerManager::class.java)
+        var daemonMisses = 0
+        while (!blocked) {
+            val snapshot = vpn.uiState.value
+            if (snapshot.profileManualStop != manualStop) {
+                manualStop = snapshot.profileManualStop
+                stop()
+                return
+            }
+            if (snapshot.connectionTransition != null) {
+                delay(1_000)
+                continue
+            }
+            val probe = if (snapshot.isRunning) vpn.smartHealth() else if (protectionConfirmed()) false else null
+            if (!snapshot.isRunning && probe == null) {
+                // A fully stopped daemon cannot confirm lockdown. Android Always-on owns that restart.
+                daemonMisses++
+                val expired = daemonMisses > options.normalized().maxAttempts
+                SmartConnectStatus.set(if (expired) SmartPhase.Error else SmartPhase.Recovering)
+                record(if (expired) SmartEvent.Exhausted else SmartEvent.Outage, notify = !expired)
+                delay(if (expired) options.intervalMillis(power?.isPowerSaveMode == true) else 5_000)
+                continue
+            }
+            daemonMisses = 0
+            when (probe) {
+                null -> {
+                    // Missing IPC is neither evidence of a dead upstream nor permission to switch.
+                    SmartConnectStatus.set(SmartPhase.Unstable)
+                }
+                true -> {
+                    if (budget.healthy()) record(SmartEvent.Recovered, notify = true)
+                    SmartConnectStatus.set(null)
+                }
+                false -> {
+                    val candidates = eligible(rules)
+                    val authorized = protectionConfirmed()
+                    when (val action = budget.unavailable(true, authorized, snapshot.selectedGuid, candidates, options)) {
+                        RecoveryAction.Offline -> SmartConnectStatus.set(SmartPhase.NoInternet)
+                        RecoveryAction.Observe -> {
+                            SmartConnectStatus.set(SmartPhase.Unstable)
+                            record(SmartEvent.Outage, notify = true)
+                            delay(2_000)
+                            continue
+                        }
+                        RecoveryAction.ProtectionRequired -> {
+                            SmartConnectStatus.set(SmartPhase.Error)
+                            record(SmartEvent.Protection, notify = false)
+                        }
+                        RecoveryAction.Exhausted -> {
+                            SmartConnectStatus.set(SmartPhase.Error)
+                            record(SmartEvent.Exhausted, notify = false)
+                        }
+                        is RecoveryAction.Retry -> {
+                            val reserve = action.guid != snapshot.selectedGuid
+                            SmartConnectStatus.set(if (reserve) SmartPhase.Reserve else SmartPhase.Recovering)
+                            record(SmartEvent.Outage, notify = true)
+                            delay(action.waitMillis)
+                            if (blocked || vpn.uiState.value.profileManualStop != manualStop) continue
+                            budget.attempted(action.guid)
+                            val accepted = restart(action.guid)
+                            if (accepted) {
+                                val restart = withTimeoutOrNull(24_000) {
+                                    vpn.uiState.first {
+                                        (it.isRunning && it.selectedGuid == action.guid &&
+                                            it.connectedAtElapsedMillis != snapshot.connectedAtElapsedMillis) ||
+                                            it.connectionError || it.profileManualStop != manualStop
+                                    }
+                                }
+                                if (reserve && restart?.isRunning == true && !restart.connectionError &&
+                                    restart.profileManualStop == manualStop) {
+                                    record(SmartEvent.Reserve, notify = true)
+                                }
+                            } else {
+                                SmartConnectStatus.set(SmartPhase.Error)
+                                record(SmartEvent.Protection, notify = false)
+                            }
+                            continue
+                        }
+                    }
+                }
+            }
+            delay(options.intervalMillis(power?.isPowerSaveMode == true))
+        }
+    }
+
+    private suspend fun record(event: SmartEvent, notify: Boolean) {
+        if (lastEvent == event) return
+        lastEvent = event
+        SmartJournal.append(event)
+        if (!notify) return
+        val messages = NotificationManagerCompat.from(app)
+        if (!messages.areNotificationsEnabled()) return
+        val system = ContextCompat.getSystemService(app, NotificationManager::class.java) ?: return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            system.createNotificationChannel(NotificationChannel(
+                CHANNEL, app.getString(R.string.smart_title), NotificationManager.IMPORTANCE_LOW,
+            ))
+        }
+        try {
+            messages.notify(NOTIFICATION_ID, NotificationCompat.Builder(app, CHANNEL)
+                .setSmallIcon(R.drawable.ic_stat_name)
+                .setContentTitle(app.getString(R.string.smart_title))
+                .setContentText(app.getString(event.label()))
+                .setOnlyAlertOnce(false)
+                .setAutoCancel(true)
+                .build())
+        } catch (error: SecurityException) {
+            LogUtil.w(AppConfig.TAG, "Smart Connect notification permission unavailable", error)
+        }
+    }
+
+    private companion object {
+        const val CHANNEL = "smart_connection_events"
+        const val NOTIFICATION_ID = 626
+    }
+}
+
+internal fun SmartEvent.label(): Int = when (this) {
+    SmartEvent.Outage -> R.string.smart_event_outage
+    SmartEvent.Recovered -> R.string.smart_event_recovered
+    SmartEvent.Reserve -> R.string.smart_event_reserve
+    SmartEvent.Protection -> R.string.profile_protection_required
+    SmartEvent.Exhausted -> R.string.smart_event_exhausted
+    SmartEvent.NoNetwork -> R.string.smart_no_internet
+}

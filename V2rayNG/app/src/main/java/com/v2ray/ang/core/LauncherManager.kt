@@ -18,8 +18,19 @@ import com.v2ray.ang.service.CoreRootService
 import com.v2ray.ang.service.CoreVpnService
 import com.v2ray.ang.util.LogUtil
 import com.v2ray.ang.util.Utils
+import java.util.UUID
 
 object LauncherManager {
+    internal const val PROFILE_STOP_TOKEN_EXTRA = "profile_stop_token"
+
+    internal fun manualStopToken(): String =
+        MmkvManager.decodeSettingsString(AppConfig.PREF_VPN_STOP_TOKEN).orEmpty()
+
+    internal fun recordManualStop() {
+        if (!MmkvManager.encodeSettings(AppConfig.PREF_VPN_STOP_TOKEN, UUID.randomUUID().toString())) {
+            LogUtil.w(AppConfig.TAG, "Failed to record manual VPN stop")
+        }
+    }
 
     fun startServiceFromToggle(context: Context): Boolean {
         if (MmkvManager.getSelectServer().isNullOrEmpty()) {
@@ -36,7 +47,10 @@ object LauncherManager {
         return true
     }
 
-    fun startService(context: Context, guid: String? = null) {
+    fun startService(context: Context, guid: String? = null) = startService(context, guid, null)
+
+    internal fun startService(context: Context, guid: String?, stopToken: String?) {
+        if (stopToken != null && manualStopToken() != stopToken) return
         LogUtil.i(AppConfig.TAG, "LauncherManager: startService from ${context::class.java.simpleName}")
 
         if (guid != null) {
@@ -44,7 +58,7 @@ object LauncherManager {
         }
 
         try {
-            startContextService(context)
+            startContextService(context, stopToken)
         } catch (e: Exception) {
             LogUtil.e(AppConfig.TAG, "LauncherManager: ${e.message}", e)
             context.toast(e.message ?: e.javaClass.simpleName)
@@ -52,7 +66,7 @@ object LauncherManager {
     }
 
     fun stopService(context: Context) {
-        //context.toast(R.string.toast_services_stop)
+        recordManualStop()
         MessageHelper.sendMsg2Service(context, AppConfig.MSG_STATE_STOP, "")
     }
 
@@ -69,7 +83,7 @@ object LauncherManager {
     }
 
     @Throws(Exception::class)
-    private fun startContextService(context: Context) {
+    private fun startContextService(context: Context, stopToken: String? = null) {
         // Note: isRunning check is removed here to avoid loading Native libraries in the UI process.
         // The check is performed in CoreServiceManager when the service starts in the daemon process.
 
@@ -122,6 +136,8 @@ object LauncherManager {
             LogUtil.i(AppConfig.TAG, "LauncherManager: Starting Proxy service")
             Intent(context.applicationContext, CoreProxyOnlyService::class.java)
         }
+
+        if (stopToken != null) intent.putExtra(PROFILE_STOP_TOKEN_EXTRA, stopToken)
 
         try {
             ContextCompat.startForegroundService(context, intent)

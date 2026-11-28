@@ -5,6 +5,7 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.net.VpnService
 import android.net.wifi.WifiInfo
 import android.net.wifi.WifiManager
@@ -30,6 +31,7 @@ import com.v2ray.ang.ui.mobile.main.ProfileNetworkAction
 import com.v2ray.ang.ui.mobile.main.ProfileRules
 import com.v2ray.ang.ui.mobile.main.ProfileServer
 import com.v2ray.ang.ui.mobile.main.ServerBrowserPolicy
+import com.v2ray.ang.ui.mobile.main.SmartPhase
 import com.v2ray.ang.ui.mobile.main.countryFromProfileFlag
 import com.v2ray.ang.ui.mobile.main.profileNetworkAction
 import com.v2ray.ang.util.LogUtil
@@ -57,6 +59,7 @@ internal data class ProfileLink(
     val network: ProfileNetwork = ProfileNetwork.Offline,
     val handle: Long = -1,
     val ssid: String? = null,
+    val validated: Boolean = false,
 )
 
 internal data class ConnectionProfilesState(
@@ -92,6 +95,15 @@ internal class ConnectionProfilesViewModel(
     private val attempted = mutableSetOf<String>()
     private var lastRejected: String? = null
     private var pending: Pending? = null
+    private val recovery = SmartConnectRuntime(
+        application, vpn,
+        eligible = { rules ->
+            val plan = if (rules.configured) rules else rules.copy(primary = vpn.uiState.value.selectedGuid)
+            plan.candidates(loadServers(plan)).map(ProfileServer::guid)
+        },
+        protectionConfirmed = { requestDaemon(AppConfig.MSG_PROFILE_PROTECTION) },
+        restart = { guid -> requestDaemon(AppConfig.MSG_PROFILE_RESTART, guid) },
+    )
 
     init {
         viewModelScope.launch {
@@ -114,6 +126,42 @@ internal class ConnectionProfilesViewModel(
                 delay(850)
                 val settings = condition.settings ?: return@collectLatest
                 evaluate(settings, condition.link, condition.vpn, condition.foreground)
+            }
+        }
+        observeRecovery()
+    }
+
+    private data class RecoveryInputs(
+        val mode: ProfileMode?,
+        val rules: ProfileRules?,
+        val link: ProfileLink,
+        val cancelSignal: Int,
+    )
+
+    private fun observeRecovery() {
+        viewModelScope.launch {
+            val profileSettings = state.map { it.settings to it.link }.distinctUntilChanged()
+            val stops = vpn.uiState.map { it.profileManualStop }.distinctUntilChanged()
+            var localCancel = 0
+            combine(profileSettings, stops, SmartConnectStatus.cancellations) { (settings, link), _, signal ->
+                val mode = settings?.profile(link.network)
+                RecoveryInputs(mode, mode?.let { settings.rules(it) }, link, signal)
+            }.collectLatest { input ->
+                if (input.cancelSignal != localCancel) {
+                    localCancel = input.cancelSignal
+                    pauseAutomation()
+                }
+                if (input.mode != null && input.rules != null &&
+                    withContext(Dispatchers.IO) { SettingsManager.isVpnMode() && !SettingsManager.isRootMode() }
+                ) {
+                    recovery.run(input.mode, input.rules, input.link)
+                } else if (input.link.network == ProfileNetwork.Offline && recovery.tracksRunningVpn() &&
+                    vpn.uiState.value.isRunning
+                ) {
+                    recovery.offline()
+                } else {
+                    SmartConnectStatus.set(null)
+                }
             }
         }
     }
@@ -158,7 +206,8 @@ internal class ConnectionProfilesViewModel(
         saved
     }
 
-    fun pauseAutomation() {
+    fun pauseAutomation(stopRecovery: Boolean = true) {
+        if (stopRecovery) recovery.stop()
         pausedOn = state.value.link.handle
         wanted = false
         pending = null
@@ -184,6 +233,7 @@ internal class ConnectionProfilesViewModel(
             toastError(R.string.profile_no_server)
             return ProfileStart.Blocked
         }
+        recovery.explicitStart()
         pausedOn = null
         wanted = true
         attempted.clear()
@@ -249,6 +299,10 @@ internal class ConnectionProfilesViewModel(
         }
         if (!snapshot.running) model.update { it.copy(applied = null) }
         if (pausedOn != null || pending != null) return
+        if (rules.smart.enabled && (SmartConnectStatus.phase.value in setOf(
+                SmartPhase.Recovering, SmartPhase.Reserve,
+            ) || (!snapshot.running && recovery.manages(profile)))
+        ) return
         val target = candidates.firstOrNull { it.guid !in attempted }
         if (target == null) {
             model.update {
@@ -310,7 +364,8 @@ internal class ConnectionProfilesViewModel(
     private suspend fun requestDaemon(command: Int, content: String = ""): Boolean =
         kotlinx.coroutines.withTimeoutOrNull(4_000L) {
             suspendCancellableCoroutine { continuation ->
-                MessageHelper.sendMsg2ServiceForResult(app, command, content) { accepted ->
+                val stopToken = if (command == AppConfig.MSG_PROFILE_RESTART) LauncherManager.manualStopToken() else null
+                MessageHelper.sendMsg2ServiceForResult(app, command, content, stopToken) { accepted ->
                     if (continuation.isActive) continuation.resume(accepted)
                 }
             }
@@ -332,6 +387,11 @@ internal class ConnectionProfilesViewModel(
     private data class Evaluation(val settings: ConnectionProfiles?, val link: ProfileLink, val vpn: VpnSnapshot, val foreground: Boolean)
     private data class EvaluationKey(val profile: ProfileMode, val networkHandle: Long, val rules: ProfileRules)
     private data class Pending(val profile: ProfileMode, val server: ProfileServer, val deadline: Long)
+
+    override fun onCleared() {
+        recovery.stop()
+        super.onCleared()
+    }
 
     class Factory(private val application: Application, private val vpn: MainViewModel) : ViewModelProvider.Factory {
         override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T {
@@ -357,34 +417,48 @@ private fun observeLink(context: Context) = callbackFlow<ProfileLink> {
             else -> ProfileNetwork.Other
         }
         val name = if (type == ProfileNetwork.Wifi) readWifiName(context, capabilities) else null
-        trySend(ProfileLink(type, network?.networkHandle ?: -1, name))
+        val validated = capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+        trySend(ProfileLink(type, network?.networkHandle ?: -1, name, validated))
     }
-    fun initial(lost: Network? = null) {
-        val current = manager.activeNetwork
-        val available = current?.takeUnless { it == lost }
-        publish(available, available?.let(manager::getNetworkCapabilities))
+    val initial = manager.activeNetwork
+    val capabilities = initial?.let(manager::getNetworkCapabilities)
+    if (capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN) == true) {
+        publish(initial, capabilities)
     }
-    initial()
-    val delegate = object {
-        fun changed(network: Network, capabilities: NetworkCapabilities) { publish(network, capabilities) }
-        fun lost(network: Network) { initial(network) }
+
+    var upstream: Network? = null
+    fun changed(network: Network, capabilities: NetworkCapabilities) {
+        if (network == upstream) publish(network, capabilities)
+    }
+    fun lost(network: Network) {
+        if (network == upstream) {
+            upstream = null
+            publish(null, null)
+        }
     }
     val callback = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         object : ConnectivityManager.NetworkCallback(ConnectivityManager.NetworkCallback.FLAG_INCLUDE_LOCATION_INFO) {
+            override fun onAvailable(network: Network) { upstream = network }
             override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
-                delegate.changed(network, capabilities)
+                changed(network, capabilities)
             }
-            override fun onLost(network: Network) { delegate.lost(network) }
+            override fun onLost(network: Network) { lost(network) }
         }
     } else {
         object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) { upstream = network }
             override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
-                delegate.changed(network, capabilities)
+                changed(network, capabilities)
             }
-            override fun onLost(network: Network) { delegate.lost(network) }
+            override fun onLost(network: Network) { lost(network) }
         }
     }
-    val registered = runCatching { manager.registerDefaultNetworkCallback(callback) }
+    // The application's default network can be the tunnel. Observe its physical carrier separately.
+    val request = NetworkRequest.Builder()
+        .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+        .build()
+    val registered = runCatching { manager.requestNetwork(request, callback) }
         .onFailure { LogUtil.w(AppConfig.TAG, "Failed to observe the connection profile network", it) }.isSuccess
     awaitClose {
         if (registered) runCatching { manager.unregisterNetworkCallback(callback) }

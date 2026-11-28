@@ -739,4 +739,20 @@
     <string name="profile_protected">Android đang chặn kết nối ngoài VPN.</string>
     <string name="profile_protection_hint">Để bảo vệ lưu lượng, bật VPN luôn bật và chặn kết nối ngoài VPN trong Android.</string>
     <string name="profile_excluded_regions">Khu vực bị loại trừ</string>
+    <string name="smart_title">Kết nối thông minh</string>
+    <string name="smart_recovering">Đang khôi phục kết nối</string>
+    <string name="smart_reserve">Đang chuyển sang máy chủ dự phòng</string>
+    <string name="smart_no_internet">Không có Internet</string>
+    <string name="smart_unstable">Kết nối không ổn định</string>
+    <string name="smart_error">Lỗi kết nối</string>
+    <string name="smart_event_outage">Kết nối VPN bị gián đoạn</string>
+    <string name="smart_event_recovered">Kết nối VPN đã khôi phục</string>
+    <string name="smart_event_reserve">Đã chuyển sang máy chủ dự phòng</string>
+    <string name="smart_event_exhausted">Đã hết lượt khôi phục</string>
+    <string name="smart_interval">Chu kỳ kiểm tra: %1$d giây</string>
+    <string name="smart_attempts">Số lần khôi phục: %1$d</string>
+    <string name="smart_battery">Tiết kiệm pin</string>
+    <string name="smart_hint">Chuyển máy chủ tự động cần bật chặn kết nối không qua VPN trên Android. Chế độ tiết kiệm pin giảm tần suất kiểm tra.</string>
+    <string name="smart_journal">Nhật ký kết nối thông minh</string>
+    <string name="smart_history_empty">Chưa có thao tác tự động</string>
 </resources>

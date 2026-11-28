@@ -35,6 +35,7 @@ import com.v2ray.ang.vm.ServiceChecksViewModel
 import com.v2ray.ang.vm.ConnectionProfilesViewModel
 import com.v2ray.ang.vm.ProfileStart
 import com.v2ray.ang.vm.SettingsViewModel
+import com.v2ray.ang.vm.SmartConnectStatus
 import com.v2ray.ang.ui.mobile.PerAppProxyActivity
 import com.v2ray.ang.ui.mobile.RoutingSettingActivity
 import com.v2ray.ang.ui.mobile.server.ProfileEditorResult
@@ -204,7 +205,8 @@ open class MainActivity : VpnConnectionActivity() {
     }
 
     private fun handleFabAction() {
-        if (mainViewModel.uiState.value.isRunning) {
+        if (mainViewModel.uiState.value.isRunning || SmartConnectStatus.switching()) {
+            SmartConnectStatus.cancel()
             if (profilesDelegate.isInitialized()) profiles.pauseAutomation()
             LauncherManager.stopService(this)
         } else {
@@ -319,7 +321,7 @@ open class MainActivity : VpnConnectionActivity() {
     private fun setSelectServer(guid: String) {
         val selected = mainViewModel.uiState.value.selectedGuid
         if (guid != selected) {
-            if (profilesDelegate.isInitialized()) profiles.pauseAutomation()
+            if (profilesDelegate.isInitialized()) profiles.pauseAutomation(stopRecovery = false)
             mainViewModel.updateSelectedGuid(guid)
             if (mainViewModel.uiState.value.isRunning) {
                 mainViewModel.beginConnectionTransition(ConnectionTransition.Reconnecting)

@@ -16,6 +16,7 @@ import com.v2ray.ang.AppConfig.LOOPBACK
 import com.v2ray.ang.BuildConfig
 import com.v2ray.ang.contracts.ServiceControl
 import com.v2ray.ang.contracts.Tun2SocksControl
+import com.v2ray.ang.core.LauncherManager
 import com.v2ray.ang.core.CoreServiceManager
 import com.v2ray.ang.handler.AppLocaleManager
 import com.v2ray.ang.handler.MmkvManager
@@ -53,6 +54,7 @@ class CoreVpnService : VpnService(), ServiceControl {
 //    }
 
     override fun onDestroy() {
+        CoreServiceManager.cancelSmartHealth(this)
         super.onDestroy()
         LogUtil.i(AppConfig.TAG, "StartCore-VPN: Service destroyed")
 
@@ -76,6 +78,13 @@ class CoreVpnService : VpnService(), ServiceControl {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         NotificationManager.ensureForeground()
+        val stopToken = intent?.getStringExtra(LauncherManager.PROFILE_STOP_TOKEN_EXTRA)
+        if (stopToken != null && (LauncherManager.manualStopToken() != stopToken ||
+                Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || !isLockdownEnabled)
+        ) {
+            if (!::mInterface.isInitialized) stopSelfResult(startId)
+            return START_NOT_STICKY
+        }
         // Always-on VPN restarts from OS deliver intent.action == SERVICE_INTERFACE or null intent.
         // Reset any stuck start lock left by a killed process to allow setupVpnService() to run.
         val isSystemVpnStart = intent == null || intent.action == SERVICE_INTERFACE

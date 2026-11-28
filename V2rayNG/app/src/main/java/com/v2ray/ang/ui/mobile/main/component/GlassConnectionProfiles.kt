@@ -43,6 +43,7 @@ import com.v2ray.ang.ui.mobile.main.ProfileMode
 import com.v2ray.ang.ui.mobile.main.ProfileNetwork
 import com.v2ray.ang.ui.mobile.main.ProfileServer
 import com.v2ray.ang.ui.mobile.main.ServerRegion
+import com.v2ray.ang.ui.mobile.main.SmartOptions
 import com.v2ray.ang.ui.mobile.main.serverCountryCodes
 import com.v2ray.ang.ui.mobile.main.serverCountryFlag
 import com.v2ray.ang.vm.ConnectionProfilesState
@@ -165,6 +166,30 @@ private fun ProfileEditor(
             item {
                 ProfileToggle(R.string.profile_autoconnect, rules.autoConnect, palette) { next ->
                     draft = draft.edit(editing, rules.copy(autoConnect = next))
+                }
+            }
+            item {
+                val smart = rules.smart
+                fun updateSmart(next: SmartOptions) {
+                    draft = draft.edit(editing, rules.copy(smart = next))
+                }
+                ProfileToggle(R.string.smart_title, smart.enabled, palette) { updateSmart(smart.copy(enabled = it)) }
+                if (smart.enabled) {
+                    val intervals = listOf(15, 30, 45, 60, 90, 120, 180, 240, 300)
+                    SmartSetting(
+                        stringResource(R.string.smart_interval, smart.intervalSeconds), palette,
+                        intervals.lastOrNull { it < smart.intervalSeconds },
+                        intervals.firstOrNull { it > smart.intervalSeconds },
+                    ) { updateSmart(smart.copy(intervalSeconds = it)) }
+                    SmartSetting(
+                        stringResource(R.string.smart_attempts, smart.maxAttempts), palette,
+                        (smart.maxAttempts - 1).takeIf { it >= 1 }, (smart.maxAttempts + 1).takeIf { it <= 8 },
+                    ) { updateSmart(smart.copy(maxAttempts = it)) }
+                    ProfileToggle(R.string.smart_battery, smart.saveBattery, palette) {
+                        updateSmart(smart.copy(saveBattery = it))
+                    }
+                    Text(stringResource(R.string.smart_hint), color = palette.secondary,
+                        style = MaterialTheme.typography.bodySmall)
                 }
             }
             item {
@@ -375,5 +400,14 @@ private fun ProfileDialog(title: String, palette: GlassPalette, onClose: () -> U
             Text(title, color = palette.foreground, style = MaterialTheme.typography.titleLarge)
             content()
         }
+    }
+}
+
+@Composable
+private fun SmartSetting(label: String, palette: GlassPalette, previous: Int?, next: Int?, onSet: (Int) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f), color = palette.foreground)
+        TextButton(enabled = previous != null, onClick = { previous?.let(onSet) }) { Text("−") }
+        TextButton(enabled = next != null, onClick = { next?.let(onSet) }) { Text("+") }
     }
 }

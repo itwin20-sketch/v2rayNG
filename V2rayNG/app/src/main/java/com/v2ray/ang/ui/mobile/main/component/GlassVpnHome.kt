@@ -82,6 +82,7 @@ import androidx.core.os.ConfigurationCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.v2ray.ang.R
 import com.v2ray.ang.ui.mobile.compose.GlassCardShape
 import com.v2ray.ang.ui.mobile.compose.GlassNavigationShape
@@ -94,6 +95,8 @@ import com.v2ray.ang.ui.mobile.main.HomeBlock
 import com.v2ray.ang.ui.mobile.main.HomeLayout
 import com.v2ray.ang.ui.mobile.main.HomeTraffic
 import com.v2ray.ang.ui.mobile.main.ConnectionTransition
+import com.v2ray.ang.ui.mobile.main.SmartPhase
+import com.v2ray.ang.vm.SmartConnectStatus
 import com.v2ray.ang.ui.mobile.main.MainAction
 import com.v2ray.ang.ui.mobile.main.serverCountryFlag
 import com.v2ray.ang.ui.mobile.main.MainUiState
@@ -125,18 +128,9 @@ internal fun GlassVpnHome(
     modifier: Modifier = Modifier,
 ) {
     val palette = glassPalette(dark)
-    val status = stringResource(
-        when {
-            uiState.connectionError -> R.string.toast_services_failure
-            uiState.isRunning -> R.string.connection_connected_tv
-            else -> R.string.connection_not_connected
-        }
-    )
-    val statusColor = when {
-        uiState.connectionError -> MaterialTheme.colorScheme.error
-        uiState.isRunning -> palette.connected
-        else -> palette.secondary
-    }
+    val smart by SmartConnectStatus.phase.collectAsStateWithLifecycle()
+    val status = stringResource(vpnStatusLabel(uiState, smart))
+    val statusColor = vpnStatusColor(uiState, smart, palette)
     val visibleBlocks = layout.order.filterNot(layout.hidden::contains)
     val trafficIndex = visibleBlocks.indexOf(HomeBlock.Traffic)
     val chartInTraffic = trafficIndex >= 0 && visibleBlocks.getOrNull(trafficIndex + 1) == HomeBlock.Chart
@@ -543,6 +537,29 @@ private fun GlassTrafficChart(rates: List<Long>, accent: Color, secondary: Color
     }
 }
 
+private fun vpnStatusLabel(state: MainUiState, smart: SmartPhase?): Int = when {
+    smart == SmartPhase.Recovering -> R.string.smart_recovering
+    smart == SmartPhase.Reserve -> R.string.smart_reserve
+    smart == SmartPhase.NoInternet -> R.string.smart_no_internet
+    smart == SmartPhase.Unstable -> R.string.smart_unstable
+    state.connectionTransition == ConnectionTransition.Connecting -> R.string.dock_connecting
+    state.connectionTransition == ConnectionTransition.Reconnecting -> R.string.smart_recovering
+    state.connectionError || smart == SmartPhase.Error -> R.string.smart_error
+    state.isRunning -> R.string.connection_connected_tv
+    else -> R.string.connection_not_connected
+}
+
+@Composable
+private fun vpnStatusColor(state: MainUiState, smart: SmartPhase?, palette: GlassPalette): Color =
+    when (vpnStatusLabel(state, smart)) {
+        R.string.smart_recovering, R.string.smart_reserve -> Color(0xFFC2752A)
+        R.string.smart_unstable -> Color(0xFFDAA73C)
+        R.string.smart_error -> MaterialTheme.colorScheme.error
+        R.string.dock_connecting -> palette.accent
+        R.string.connection_connected_tv -> palette.connected
+        else -> palette.secondary
+    }
+
 @Composable
 internal fun GlassConnectionDock(
     server: ServerRowUiModel?,
@@ -557,20 +574,14 @@ internal fun GlassConnectionDock(
 ) {
     val isRunning = state.isRunning
     val transition = state.connectionTransition
-    val toggleLabel = stringResource(if (isRunning) R.string.glass_disconnect else R.string.glass_connect)
+    val smart by SmartConnectStatus.phase.collectAsStateWithLifecycle()
+    val busyRecovery = smart == SmartPhase.Recovering || smart == SmartPhase.Reserve
+    val toggleLabel = stringResource(if (isRunning || busyRecovery) R.string.glass_disconnect else R.string.glass_connect)
     val palette = glassPalette(dark)
     val expandLabel = stringResource(R.string.glass_home_statistics)
     val expand by rememberUpdatedState(onExpand)
     val context = LocalContext.current
-    val status = stringResource(
-        when {
-            transition == ConnectionTransition.Connecting -> R.string.dock_connecting
-            transition == ConnectionTransition.Reconnecting -> R.string.dock_reconnecting
-            state.connectionError -> R.string.toast_services_failure
-            isRunning -> R.string.connection_connected_tv
-            else -> R.string.connection_not_connected
-        }
-    )
+    val status = stringResource(vpnStatusLabel(state, smart))
     val speed = traffic?.sample?.let {
         val aggregate = it.downloadBytesPerSecond + it.uploadBytesPerSecond
         stringResource(R.string.glass_traffic_rate, Formatter.formatShortFileSize(context, aggregate))
@@ -591,13 +602,7 @@ internal fun GlassConnectionDock(
         )
         light
     } else 1f
-    val stateColor = when {
-        transition == ConnectionTransition.Connecting -> palette.accent.copy(alpha = pulse)
-        transition == ConnectionTransition.Reconnecting -> Color(0xFFBB671E)
-        state.connectionError -> MaterialTheme.colorScheme.error
-        isRunning -> palette.connected
-        else -> secondary
-    }
+    val stateColor = vpnStatusColor(state, smart, palette).copy(alpha = pulse)
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         Row(
             Modifier
@@ -661,7 +666,7 @@ internal fun GlassConnectionDock(
                 modifier = Modifier
                     .glassControl(
                         palette, active = isRunning,
-                        failureColor = if (transition != null || state.connectionError) stateColor else null,
+                        failureColor = if (smart != null || transition != null || state.connectionError) stateColor else null,
                     )
                     .semantics { contentDescription = toggleLabel },
             ) {

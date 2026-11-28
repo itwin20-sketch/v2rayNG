@@ -741,4 +741,20 @@
     <string name="profile_protected">Android VPN-এর বাইরের সংযোগ ব্লক করছে।</string>
     <string name="profile_protection_hint">সরাসরি ট্রাফিক ঠেকাতে Android-এ সর্বদা চালু VPN ও VPN ছাড়া সংযোগ ব্লক চালু করুন।</string>
     <string name="profile_excluded_regions">বাদ দেওয়া অঞ্চল</string>
+    <string name="smart_title">স্মার্ট সংযোগ</string>
+    <string name="smart_recovering">সংযোগ পুনরুদ্ধার হচ্ছে</string>
+    <string name="smart_reserve">বিকল্প সার্ভারে বদলানো হচ্ছে</string>
+    <string name="smart_no_internet">ইন্টারনেট নেই</string>
+    <string name="smart_unstable">সংযোগ অস্থির</string>
+    <string name="smart_error">সংযোগে ত্রুটি</string>
+    <string name="smart_event_outage">VPN সংযোগ বিচ্ছিন্ন হয়েছে</string>
+    <string name="smart_event_recovered">VPN সংযোগ পুনরুদ্ধার হয়েছে</string>
+    <string name="smart_event_reserve">বিকল্প সার্ভারে বদলানো হয়েছে</string>
+    <string name="smart_event_exhausted">পুনরুদ্ধারের চেষ্টা শেষ</string>
+    <string name="smart_interval">পরীক্ষার বিরতি: %1$d সেকেন্ড</string>
+    <string name="smart_attempts">পুনরুদ্ধারের চেষ্টা: %1$d</string>
+    <string name="smart_battery">ব্যাটারি সাশ্রয়</string>
+    <string name="smart_hint">স্বয়ংক্রিয়ভাবে সার্ভার বদলাতে Android-এ VPN ছাড়া সংযোগ বন্ধ করুন। ব্যাটারি সাশ্রয় চালু থাকলে কম ঘনঘন পরীক্ষা হয়।</string>
+    <string name="smart_journal">স্মার্ট সংযোগের বিবরণ</string>
+    <string name="smart_history_empty">এখনও কোনো স্বয়ংক্রিয় কাজ নেই</string>
 </resources>

@@ -55,6 +55,10 @@ object CoreServiceManager {
     private var browserDialer: IDialerService? = null
     private var networkMonitor: NetworkMonitor? = null
     private val connectionTestScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val smartHealthScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    @Volatile
+    private var smartRouteVerified = false
+    private var smartHealthJob: Job? = null
     private val restartScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var restartJob: Job? = null
 
@@ -62,6 +66,7 @@ object CoreServiceManager {
     private var isReloading = false
 
     /** Tun descriptor the core was started with, null in the proxy only and root run modes. */
+    @Volatile
     private var currentVpnInterface: ParcelFileDescriptor? = null
 
     var serviceControl: SoftReference<ServiceControl>? = null
@@ -160,6 +165,7 @@ object CoreServiceManager {
         if (dialerAddr.isNotNullEmpty()) {
             CoreNativeManager.reconcileBrowserDialer(dialerAddr)
         }
+        smartRouteVerified = canProbeSmartRoute(result.content)
         coreController.startLoop(result.content, tunFd)
 
         if (!isRunning()) {
@@ -197,6 +203,8 @@ object CoreServiceManager {
      * @return True if the core was stopped successfully, false otherwise.
      */
     fun stopCoreLoop(): Boolean {
+        smartHealthScope.coroutineContext.cancelChildren()
+        smartRouteVerified = false
         connectionTestScope.coroutineContext.cancelChildren()
         val service = getService() ?: return false
 
@@ -316,6 +324,26 @@ object CoreServiceManager {
         }
 //        LogUtil.d(AppConfig.TAG, "Queried outbound traffic stats: $result")
         return result
+    }
+
+    // The native latency probe uses core.Dial. A proxy or TLS failure never starts a direct request.
+    private fun checkSmartHealth(service: Service, requestId: String) {
+        if (service !is VpnService || requestId.isBlank() || smartHealthJob?.isActive == true) return
+        smartHealthJob = smartHealthScope.launch {
+            if (isReloading) return@launch
+            val result = when {
+                !isRunning() -> "failed"
+                !smartRouteVerified -> "unknown"
+                runCatching { coreController.measureDelay(AppConfig.DELAY_TEST_URL) >= 0L }.getOrDefault(false) -> "ok"
+                else -> "failed"
+            }
+            ensureActive()
+            MessageHelper.sendMsg2UI(service, AppConfig.MSG_SMART_HEALTH_RESULT, result, requestId)
+        }
+    }
+
+    internal fun cancelSmartHealth(service: Service) {
+        if (getService() === service) smartHealthScope.coroutineContext.cancelChildren()
     }
 
     /**
@@ -503,6 +531,7 @@ object CoreServiceManager {
 
                 AppConfig.MSG_STATE_STOP -> {
                     LogUtil.i(AppConfig.TAG, "StartCore-Manager: Stop service")
+                    LauncherManager.recordManualStop()
                     restartJob?.cancel()
                     val service = serviceControl.getService()
                     if (service is VpnService) MessageHelper.sendMsg2UI(service, AppConfig.MSG_PROFILE_MANUAL_STOP, "")
@@ -510,7 +539,7 @@ object CoreServiceManager {
                 }
 
                 AppConfig.MSG_PROFILE_PROTECTION -> {
-                    if (isOrderedBroadcast && isRunning() && hasVpnLockdown(serviceControl.getService())) {
+                    if (isOrderedBroadcast && currentVpnInterface != null && hasVpnLockdown(serviceControl.getService())) {
                         resultCode = Activity.RESULT_OK
                     }
                 }
@@ -520,8 +549,9 @@ object CoreServiceManager {
                     val profileSwitch = intent.getIntExtra("key", 0) == AppConfig.MSG_PROFILE_RESTART
                     val service = serviceControl.getService()
                     val target = if (profileSwitch) intent.getStringExtra("content") else null
-                    if (profileSwitch && (!isOrderedBroadcast || target.isNullOrBlank() || !isRunning() ||
-                            !hasVpnLockdown(service))
+                    val stopToken = if (profileSwitch) intent.getStringExtra(MessageHelper.EXTRA_REQUEST_ID) else null
+                    if (profileSwitch && (!isOrderedBroadcast || target.isNullOrBlank() || currentVpnInterface == null ||
+                            stopToken == null || LauncherManager.manualStopToken() != stopToken || !hasVpnLockdown(service))
                     ) return
                     if (!profileSwitch && isOrderedBroadcast) resultCode = Activity.RESULT_OK
                     if (restartJob?.isActive == true) return
@@ -530,21 +560,28 @@ object CoreServiceManager {
                     restartJob = restartScope.launch {
                         try {
                             if (target != null) {
-                                if (MmkvManager.decodeServerConfig(target) == null || !isRunning() ||
+                                if (MmkvManager.decodeServerConfig(target) == null || currentVpnInterface == null ||
                                     !hasVpnLockdown(service)
                                 ) return@launch
                                 pendingResult.resultCode = Activity.RESULT_OK
                             }
                             ensureActive()
+                            if (stopToken != null && LauncherManager.manualStopToken() != stopToken) return@launch
                             serviceControl.stopService()
                             delay(500L)
-                            if (target == null || hasVpnLockdown(service)) LauncherManager.startService(service, target)
+                            if (target == null || hasVpnLockdown(service)) {
+                                LauncherManager.startService(service, target, stopToken)
+                            }
                         } catch (cancelled: CancellationException) {
                             throw cancelled
                         } catch (error: Exception) {
                             LogUtil.e(AppConfig.TAG, "Failed to restart VPN for connection profile", error)
                         }
                     }.also { job -> job.invokeOnCompletion { pendingResult.finish() } }
+                }
+
+                AppConfig.MSG_SMART_HEALTH -> {
+                    checkSmartHealth(serviceControl.getService(), intent.getStringExtra("content").orEmpty())
                 }
 
                 AppConfig.MSG_MEASURE_DELAY -> {

@@ -51,6 +51,7 @@ import com.v2ray.ang.ui.mobile.main.component.ServerRowUiModel
 import com.v2ray.ang.ui.mobile.main.component.buildServerRowUiModel
 import com.v2ray.ang.util.LogUtil
 import com.v2ray.ang.util.Utils
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
@@ -116,6 +117,7 @@ class MainViewModel(
     private val preloadDispatcher: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(1)
 
     // Probe results are finite and must remain lossless until the ViewModel coalesces them.
+    private var smartHealthReply: Pair<String, CompletableDeferred<Boolean?>>? = null
     private val mainServiceEventChannel = Channel<MainServiceEvent>(Channel.UNLIMITED)
 
     private val serviceReceiver = object : BroadcastReceiver() {
@@ -132,6 +134,12 @@ class MainViewModel(
 
                 AppConfig.MSG_STATE_STOP_SUCCESS -> MainServiceEvent.StateStopSuccess
                 AppConfig.MSG_PROFILE_MANUAL_STOP -> MainServiceEvent.ProfileManualStop
+                AppConfig.MSG_SMART_HEALTH_RESULT ->
+                    MainServiceEvent.SmartHealth(requestId, when (safeIntent.getStringExtra("content")) {
+                        "ok" -> true
+                        "failed" -> false
+                        else -> null
+                    })
                 AppConfig.MSG_PROXY_TRAFFIC_SAMPLE -> safeIntent
                     .serializable<ProxyTrafficSample>("content")
                     ?.let { MainServiceEvent.ProxyTraffic(it) }
@@ -283,6 +291,9 @@ class MainViewModel(
             }
 
             MainServiceEvent.StateStopSuccess -> updateRunningState(false)
+            is MainServiceEvent.SmartHealth -> {
+                smartHealthReply?.takeIf { it.first == event.id }?.second?.complete(event.healthy)
+            }
             MainServiceEvent.ProfileManualStop -> {
                 connectionTransitionTimeout?.cancel()
                 _uiState.update { it.copy(profileManualStop = it.profileManualStop + 1, connectionTransition = null) }
@@ -1220,6 +1231,17 @@ class MainViewModel(
         val guid = withContext(ioDispatcher) { getSelectServer() }
         _uiState.update {
             if (it.selectedGuid == guid) it else it.copy(selectedGuid = guid, connectionTest = null)
+        }
+    }
+
+    internal suspend fun smartHealth(): Boolean? {
+        val request = java.util.UUID.randomUUID().toString() to CompletableDeferred<Boolean?>()
+        smartHealthReply = request
+        return try {
+            MessageHelper.sendMsg2Service(app, AppConfig.MSG_SMART_HEALTH, request.first)
+            withTimeoutOrNull(28_000) { request.second.await() }
+        } finally {
+            if (smartHealthReply === request) smartHealthReply = null
         }
     }
 

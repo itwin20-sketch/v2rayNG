@@ -743,4 +743,20 @@
     <string name="profile_protected">Android VPN-dən kənar bağlantıları bloklayır.</string>
     <string name="profile_protection_hint">Trafiki qorumaq üçün Android-də daim açıq VPN və VPN-siz bağlantıları bloklamağı aktiv edin.</string>
     <string name="profile_excluded_regions">İstisna edilmiş regionlar</string>
+    <string name="smart_title">Ağıllı bağlantı</string>
+    <string name="smart_recovering">Bağlantı bərpa edilir</string>
+    <string name="smart_reserve">Ehtiyat serverə keçilir</string>
+    <string name="smart_no_internet">İnternet yoxdur</string>
+    <string name="smart_unstable">Bağlantı qeyri-sabitdir</string>
+    <string name="smart_error">Bağlantı xətası</string>
+    <string name="smart_event_outage">VPN bağlantısı kəsildi</string>
+    <string name="smart_event_recovered">VPN bağlantısı bərpa edildi</string>
+    <string name="smart_event_reserve">Ehtiyat serverə keçildi</string>
+    <string name="smart_event_exhausted">Bərpa cəhdləri bitdi</string>
+    <string name="smart_interval">Yoxlama intervalı: %1$d san</string>
+    <string name="smart_attempts">Bərpa cəhdləri: %1$d</string>
+    <string name="smart_battery">Batareyaya qənaət</string>
+    <string name="smart_hint">Avtomatik keçid üçün Android-də VPN-siz bağlantıları bloklayın. Qənaət rejimində yoxlamalar daha seyrəkdir.</string>
+    <string name="smart_journal">Ağıllı bağlantı jurnalı</string>
+    <string name="smart_history_empty">Hələ avtomatik əməliyyat yoxdur</string>
 </resources>

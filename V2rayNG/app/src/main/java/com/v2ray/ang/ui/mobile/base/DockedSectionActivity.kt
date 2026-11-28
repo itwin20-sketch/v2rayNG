@@ -24,6 +24,7 @@ import com.v2ray.ang.ui.mobile.main.component.ServerRowUiModel
 import com.v2ray.ang.ui.mobile.main.component.SharedGlassBottomBar
 import com.v2ray.ang.ui.mobile.main.component.connectionTestText
 import com.v2ray.ang.vm.MainViewModel
+import com.v2ray.ang.vm.SmartConnectStatus
 
 /** Hosts the same connection controls next to an existing section's content and navigation. */
 abstract class DockedSectionActivity : VpnConnectionActivity() {
@@ -61,8 +62,10 @@ abstract class DockedSectionActivity : VpnConnectionActivity() {
                 onNavigate = { if (allowParentSectionNavigation || it != mainSection) openMainSection(it) },
                 onSelectServer = { openMainSection(MainSection.Servers) },
                 onToggle = {
-                    if (connectionViewModel.uiState.value.isRunning) LauncherManager.stopService(this@DockedSectionActivity)
-                    else prepareVpnConnection()
+                    if (connectionViewModel.uiState.value.isRunning || SmartConnectStatus.switching()) {
+                        SmartConnectStatus.cancel()
+                        LauncherManager.stopService(this@DockedSectionActivity)
+                    } else prepareVpnConnection()
                 },
                 onTest = { connectionViewModel.testCurrentServerRealPing() },
             )
