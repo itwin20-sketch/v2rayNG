@@ -36,17 +36,12 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
-        with:
-          log-accepted-android-sdk-licenses: false
-          cmdline-tools-version: '14742923'
-          packages: 'platforms;android-37.1 build-tools;37.0.0 platform-tools'
-
-      - name: Install NDK and build HEV libraries
+      - name: Install Android SDK and NDK and build HEV libraries
         run: |
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           ndk_version=30.0.16248370
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$ndk_version"
+          (set +o pipefail; yes | "$sdkmanager" --licenses >/dev/null)
+          "$sdkmanager" --install 'platforms;android-37.1' 'build-tools;37.0.0' "ndk;$ndk_version"
           NDK_HOME="$ANDROID_HOME/ndk/$ndk_version" bash compile-hevtun.sh
           cp -r libs V2rayNG/app/
 
@@ -57,12 +52,13 @@ jobs:
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
       - name: Download libv2ray
-        uses: robinraju/release-downloader@28fc21f50d76778e7023361aa1f863e717d3d56f # v1.13
-        with:
-          repository: 2dust/AndroidLibXrayLite
-          tag: ${{ steps.xray.outputs.tag }}
-          fileName: libv2ray.aar
-          out-file-path: V2rayNG/app/libs/
+        env:
+          XRAY_TAG: ${{ steps.xray.outputs.tag }}
+        run: |
+          mkdir -p V2rayNG/app/libs
+          curl --fail --location --retry 3 \
+            "https://github.com/2dust/AndroidLibXrayLite/releases/download/$XRAY_TAG/libv2ray.aar" \
+            --output V2rayNG/app/libs/libv2ray.aar
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
