@@ -25,6 +25,21 @@ class MainTestRequestsTest {
     }
 
     @Test
+    fun latencyAndIpResultsBelongToTheSameCurrentRequest() {
+        val requests = MainTestRequests()
+        val request = requests.beginCurrent()
+        assertTrue(requests.acceptCurrentResult(request))
+        assertFalse(requests.isTesting)
+        assertTrue(requests.acceptCurrentResult(request))
+
+        val replacement = requests.beginCurrent()
+        assertFalse(requests.acceptCurrentResult(request))
+        assertTrue(requests.acceptCurrentResult(replacement))
+        requests.invalidateCurrent()
+        assertFalse(requests.acceptCurrentResult(replacement))
+    }
+
+    @Test
     fun stopAndRestartInvalidateThePreviousConnectionRequest() {
         val requests = MainTestRequests()
         val stopped = requests.beginCurrent()

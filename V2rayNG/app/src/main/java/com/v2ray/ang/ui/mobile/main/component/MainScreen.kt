@@ -43,7 +43,7 @@ import com.v2ray.ang.ui.mobile.compose.QRCodeDialog
 import com.v2ray.ang.ui.mobile.compose.glassBackdrop
 import com.v2ray.ang.ui.mobile.compose.glassPalette
 import com.v2ray.ang.ui.mobile.compose.rememberReducedGlassEffects
-import com.v2ray.ang.ui.mobile.main.HomeServices
+import com.v2ray.ang.ui.mobile.main.HomeLayout
 import com.v2ray.ang.ui.mobile.main.MainAction
 import com.v2ray.ang.ui.mobile.main.MainStatus
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -61,6 +61,11 @@ fun MainScreen(
     val isRunning = uiState.isRunning
     val testText = when (uiState.status) {
         MainStatus.Connected, MainStatus.Disconnected -> null
+        is MainStatus.ConnectionTest -> if (uiState.connectionTest != null) {
+            mainViewModel.formatStatus(uiState.status)
+        } else {
+            null
+        }
         else -> mainViewModel.formatStatus(uiState.status)
     }
     val selectedGuid = uiState.selectedGuid
@@ -82,13 +87,13 @@ fun MainScreen(
         }
     }
     val selectedServer = loadedServer?.takeIf { it.guid == selectedGuid }
-    val homeServices by produceState(HomeServices(), lifecycle, mainViewModel, showServers) {
-        if (!showServers) {
-            lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                value = mainViewModel.loadHomeServices()
-            }
-        }
-    }
+    val savedLayout by mainViewModel.homeLayout.collectAsStateWithLifecycle()
+    val favoriteServers by mainViewModel.favoriteServers.collectAsStateWithLifecycle()
+    val traffic by mainViewModel.homeTraffic.collectAsStateWithLifecycle()
+    var draftEncoding by rememberSaveable { mutableStateOf<String?>(null) }
+    var savingLayout by remember { mutableStateOf(false) }
+    var showStatistics by rememberSaveable { mutableStateOf(false) }
+    val draft = draftEncoding?.let { HomeLayout.decode(it) }
     val showServerList = { showServers = true }
     var showSearch by rememberSaveable { mutableStateOf(false) }
     val searchQuery = uiState.searchQuery
@@ -99,6 +104,9 @@ fun MainScreen(
     val showHome = {
         if (showSearch) closeSearch()
         showServers = false
+    }
+    BackHandler(enabled = !showServers && draft != null && !savingLayout && drawerState.isClosed) {
+        draftEncoding = null
     }
     BackHandler(enabled = showServers && drawerState.isClosed) {
         if (showSearch) closeSearch() else showHome()
@@ -221,30 +229,18 @@ fun MainScreen(
             },
             bottomBar = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (!showServers) {
-                        val traffic by mainViewModel.homeTraffic.collectAsStateWithLifecycle()
-                        GlassTrafficCard(
-                            traffic = traffic,
-                            speedEnabled = uiState.speedEnabled,
-                            dark = isDarkTheme,
-                            onSettings = { onNavigate(MainDestination.Settings) },
-                        )
-                        GlassServicesCard(
-                            services = homeServices,
-                            dark = isDarkTheme,
-                            onClick = { onNavigate(MainDestination.PerAppProxy) },
-                        )
-                    }
                     GlassConnectionDock(
                         server = selectedServer,
                         isRunning = isRunning,
-                        testText = testText,
+                        connectionError = uiState.connectionError,
+                        traffic = traffic,
                         dark = isDarkTheme,
                         onServers = when {
                             !showServers -> showServerList
                             selectedGuid != null -> ({ onAction(MainAction.LocateSelectedServer) })
                             else -> null
                         },
+                        onExpand = { showStatistics = true },
                         onTest = { onAction(MainAction.TestCurrentServer) },
                         onToggle = { onAction(MainAction.ToggleService) },
                     )
@@ -328,19 +324,58 @@ fun MainScreen(
                         }
                     }
                 }
+            } else if (draft != null) {
+                GlassHomeEditor(
+                    draft = draft,
+                    saving = savingLayout,
+                    palette = palette,
+                    onChange = { draftEncoding = it.encode() },
+                    onSave = {
+                        if (!savingLayout) {
+                            savingLayout = true
+                            scope.launch {
+                                try {
+                                    if (mainViewModel.saveHomeLayout(draft)) draftEncoding = null
+                                } finally {
+                                    savingLayout = false
+                                }
+                            }
+                        }
+                    },
+                    onCancel = { draftEncoding = null },
+                    modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding),
+                )
             } else {
                 GlassVpnHome(
+                    layout = savedLayout ?: HomeLayout(),
                     server = selectedServer,
-                    isRunning = isRunning,
+                    uiState = uiState,
+                    traffic = traffic,
+                    favorite = selectedGuid != null && selectedGuid in favoriteServers,
                     testText = testText,
                     dark = isDarkTheme,
                     reducedEffects = reducedEffects,
+                    onEdit = savedLayout?.let { stored -> { draftEncoding = stored.encode() } },
+                    onFavorite = { selectedGuid?.let(mainViewModel::toggleFavoriteServer) },
                     onAction = onAction,
                     onServers = showServerList,
                     onNavigate = onNavigate,
                     modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding),
                 )
             }
+        }
+        if (showStatistics) {
+            GlassConnectionStatistics(
+                traffic = traffic,
+                speedEnabled = uiState.speedEnabled,
+                testText = testText,
+                dark = isDarkTheme,
+                onClose = { showStatistics = false },
+                onSettings = {
+                    showStatistics = false
+                    onNavigate(MainDestination.Settings)
+                },
+            )
         }
     }
 }

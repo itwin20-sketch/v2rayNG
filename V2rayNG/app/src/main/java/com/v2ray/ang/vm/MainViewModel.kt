@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Bitmap
+import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -36,7 +37,7 @@ import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.SettingsManager
 import com.v2ray.ang.handler.SubscriptionUpdater
 import com.v2ray.ang.helper.MessageHelper
-import com.v2ray.ang.ui.mobile.main.HomeServices
+import com.v2ray.ang.ui.mobile.main.HomeLayout
 import com.v2ray.ang.ui.mobile.main.HomeTraffic
 import com.v2ray.ang.ui.mobile.main.MainAction
 import com.v2ray.ang.ui.mobile.main.MainServiceEvent
@@ -46,7 +47,6 @@ import com.v2ray.ang.ui.mobile.main.MainUiState
 import com.v2ray.ang.ui.mobile.main.component.ServerGroupUiState
 import com.v2ray.ang.ui.mobile.main.component.ServerRowUiModel
 import com.v2ray.ang.ui.mobile.main.component.buildServerRowUiModel
-import com.v2ray.ang.util.AppManagerUtil
 import com.v2ray.ang.util.LogUtil
 import com.v2ray.ang.util.Utils
 import kotlinx.coroutines.CancellationException
@@ -187,6 +187,12 @@ class MainViewModel(
     }
 
     // ---------- UI state ----------
+    private val homePreferenceMutex = Mutex()
+    private val _homeLayout = MutableStateFlow<HomeLayout?>(null)
+    internal val homeLayout = _homeLayout.asStateFlow()
+    private val _favoriteServers = MutableStateFlow<Set<String>>(emptySet())
+    internal val favoriteServers = _favoriteServers.asStateFlow()
+
     private val _homeTraffic = MutableStateFlow<HomeTraffic?>(null)
     internal val homeTraffic = _homeTraffic.asStateFlow()
 
@@ -229,6 +235,13 @@ class MainViewModel(
 
     // ---------- Service events ----------
     init {
+        viewModelScope.launch(ioDispatcher) {
+            homePreferenceMutex.withLock {
+                _homeLayout.value = HomeLayout.decode(MmkvManager.decodeSettingsString(AppConfig.PREF_HOME_LAYOUT))
+                _favoriteServers.value = MmkvManager.decodeSettingsStringSet(AppConfig.PREF_FAVORITE_SERVERS)
+                    ?.toSet().orEmpty()
+            }
+        }
         registerServiceReceiver()
         collectServiceEvents()
         setupGroupTab()
@@ -248,7 +261,7 @@ class MainViewModel(
             MainServiceEvent.StateNotRunning -> updateRunningState(false, clearTestingText = false)
             MainServiceEvent.StateStartSuccess -> {
                 toastSuccess(R.string.toast_services_success)
-                updateRunningState(true)
+                updateRunningState(true, startedAt = SystemClock.elapsedRealtime())
             }
 
             is MainServiceEvent.StateStartFailure -> {
@@ -257,7 +270,7 @@ class MainViewModel(
                 } else {
                     toastError(R.string.toast_services_failure)
                 }
-                updateRunningState(false)
+                updateRunningState(false, failed = true)
             }
 
             MainServiceEvent.StateStopSuccess -> updateRunningState(false)
@@ -272,8 +285,14 @@ class MainViewModel(
             }
 
             is MainServiceEvent.MeasureDelayResult -> {
-                if (!uiState.value.isRunning) return
-                _uiState.update { it.copy(isTesting = false, status = MainStatus.ConnectionTest(event.result)) }
+                if (!uiState.value.isRunning || !testRequests.acceptCurrentResult(event.requestId)) return
+                _uiState.update {
+                    it.copy(
+                        isTesting = false,
+                        status = MainStatus.ConnectionTest(event.result),
+                        connectionTest = event.result,
+                    )
+                }
             }
 
             is MainServiceEvent.MeasureConfigSuccess -> {
@@ -299,7 +318,7 @@ class MainViewModel(
             }
 
             is MainServiceEvent.MeasureDelayCancelled -> {
-                //if (testRequests.completeCurrent(event.requestId)) resetTestStatus()
+                if (testRequests.completeCurrent(event.requestId)) resetTestStatus()
             }
 
             is MainServiceEvent.MeasureConfigCancelled -> {
@@ -395,20 +414,37 @@ class MainViewModel(
         }
     }
 
-    internal suspend fun loadHomeServices(): HomeServices = withContext(ioDispatcher) {
-        if (!SettingsManager.isVpnMode() || !MmkvManager.decodeSettingsBool(AppConfig.PREF_PER_APP_PROXY)) {
-            return@withContext HomeServices()
+    internal suspend fun saveHomeLayout(layout: HomeLayout): Boolean {
+        val saved = withContext(ioDispatcher) {
+            homePreferenceMutex.withLock {
+                val persisted = MmkvManager.encodeSettings(AppConfig.PREF_HOME_LAYOUT, layout.encode())
+                if (persisted) _homeLayout.value = layout
+                persisted
+            }
         }
-        val selected = MmkvManager.decodeSettingsStringSet(AppConfig.PREF_PER_APP_PROXY_SET)
-            .orEmpty() - app.packageName
-        if (selected.isEmpty()) return@withContext HomeServices()
-        if (MmkvManager.decodeSettingsBool(AppConfig.PREF_BYPASS_APPS)) {
-            return@withContext HomeServices(bypass = true)
+        if (!saved) {
+            LogUtil.w(AppConfig.TAG, "Failed to save home layout")
+            toastError(R.string.glass_home_save_error)
         }
-        val apps = AppManagerUtil.loadNetworkAppList(app)
-            .filter { it.packageName in selected }
-            .sortedBy { it.appName.lowercase() }
-        HomeServices(apps = apps)
+        return saved
+    }
+
+    internal fun toggleFavoriteServer(guid: String) {
+        viewModelScope.launch {
+            val saved = withContext(ioDispatcher) {
+                homePreferenceMutex.withLock {
+                    val current = _favoriteServers.value
+                    val updated = if (guid in current) current - guid else current + guid
+                    val persisted = MmkvManager.encodeSettings(AppConfig.PREF_FAVORITE_SERVERS, updated.toMutableSet())
+                    if (persisted) _favoriteServers.value = updated
+                    persisted
+                }
+            }
+            if (!saved) {
+                LogUtil.w(AppConfig.TAG, "Failed to update favorite profile: $guid")
+                toastError(R.string.glass_home_save_error)
+            }
+        }
     }
 
     internal fun serverGroupState(groupId: String): StateFlow<ServerGroupUiState> =
@@ -621,11 +657,13 @@ class MainViewModel(
                 groupServerFlows.keys.removeAll { it !in validIds }
                 groupLoadMutexes.keys.removeAll { it !in validIds }
 
-                _uiState.update {
-                    it.copy(
+                val selectedGuid = getSelectServer()
+                _uiState.update { state ->
+                    state.copy(
                         groups = groups,
                         selectedGroupId = selectedGroup,
-                        selectedGuid = getSelectServer(),
+                        selectedGuid = selectedGuid,
+                        connectionTest = if (selectedGuid == state.selectedGuid) state.connectionTest else null,
                     )
                 }
                 groups.forEach { mutableServerGroupState(it.id) }
@@ -942,11 +980,24 @@ class MainViewModel(
 
     fun updateSelectedGuid(guid: String) {
         setSelectServer(guid)
-        _uiState.update { it.copy(selectedGuid = guid) }
+        if (guid != uiState.value.selectedGuid) testRequests.invalidateCurrent()
+        _uiState.update { state ->
+            state.copy(
+                selectedGuid = guid,
+                connectionTest = if (guid == state.selectedGuid) state.connectionTest else null,
+            )
+        }
     }
 
     fun refreshSelectedGuid() {
-        _uiState.update { it.copy(selectedGuid = getSelectServer()) }
+        val guid = getSelectServer()
+        if (guid != uiState.value.selectedGuid) testRequests.invalidateCurrent()
+        _uiState.update { state ->
+            state.copy(
+                selectedGuid = guid,
+                connectionTest = if (guid == state.selectedGuid) state.connectionTest else null,
+            )
+        }
     }
 
     fun removeServerAndRefresh(guid: String) {
@@ -1074,8 +1125,9 @@ class MainViewModel(
 
     fun testCurrentServerRealPing() {
         if (!uiState.value.isRunning) return
-        _uiState.update { it.copy(isTesting = true, status = MainStatus.Testing) }
-        testCurrentServerRealPingService("")
+        val requestId = testRequests.beginCurrent()
+        _uiState.update { it.copy(isTesting = true, status = MainStatus.Testing, connectionTest = null) }
+        testCurrentServerRealPingService(requestId)
     }
 
     private fun onTestsFinished(requestId: String) {
@@ -1110,12 +1162,20 @@ class MainViewModel(
     }
 
     // ---------- Running state ----------
-    private fun updateRunningState(running: Boolean, clearTestingText: Boolean = true) {
+    private fun updateRunningState(
+        running: Boolean,
+        clearTestingText: Boolean = true,
+        startedAt: Long? = null,
+        failed: Boolean = false,
+    ) {
         if (!running) _homeTraffic.value = null
         if (!running || clearTestingText) testRequests.invalidateCurrent()
         _uiState.update { state ->
             state.copy(
                 isRunning = running,
+                connectedAtElapsedMillis = if (running) startedAt ?: state.connectedAtElapsedMillis else null,
+                connectionTest = if (running && startedAt == null) state.connectionTest else null,
+                connectionError = failed || (!clearTestingText && !running && state.connectionError),
                 isTesting = testRequests.isTesting,
                 status = if (!clearTestingText && state.isRunning == running) state.status
                 else if (running) MainStatus.Connected else MainStatus.Disconnected
@@ -1254,7 +1314,7 @@ class MainViewModel(
         MessageHelper.sendMsg2ServiceForResult(app, AppConfig.MSG_MEASURE_DELAY, requestId) { handled ->
             if (!handled) {
                 viewModelScope.launch {
-                    _uiState.update { it.copy(isTesting = false) }
+                    if (testRequests.completeCurrent(requestId)) resetTestStatus()
                 }
             }
         }

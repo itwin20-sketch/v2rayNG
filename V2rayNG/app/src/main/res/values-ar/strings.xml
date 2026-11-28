@@ -614,4 +614,24 @@
     <string name="glass_traffic_download">تنزيل</string>
     <string name="glass_traffic_upload">رفع</string>
     <string name="glass_traffic_rate">%1$s/ث</string>
+    <string name="glass_home_chart">الرسم البياني للسرعة</string>
+    <string name="glass_home_compact">عرض مضغوط</string>
+    <string name="glass_home_diagnostics">التشخيص</string>
+    <string name="glass_home_duration_missing">مدة الجلسة غير متاحة</string>
+    <string name="glass_home_edit">تحرير الشاشة الرئيسية</string>
+    <string name="glass_home_edit_hint">اضغط مطولاً على المقبض واسحبه لنقل القسم.</string>
+    <string name="glass_home_external_ip">عنوان IP الخارجي</string>
+    <string name="glass_home_favorite">إضافة إلى المفضلة</string>
+    <string name="glass_home_move_down">نقل لأسفل</string>
+    <string name="glass_home_move_up">نقل لأعلى</string>
+    <string name="glass_home_no_test">لا توجد نتيجة اختبار</string>
+    <string name="glass_home_pending">قيد التطوير</string>
+    <string name="glass_home_profiles">ملفات تعريف الاتصال</string>
+    <string name="glass_home_profiles_networks">تلقائي · Wi-Fi · LTE/5G</string>
+    <string name="glass_home_regions">المناطق</string>
+    <string name="glass_home_reset">إعادة ضبط</string>
+    <string name="glass_home_save">حفظ</string>
+    <string name="glass_home_save_error">تعذر حفظ التغييرات</string>
+    <string name="glass_home_statistics">إحصاءات الاتصال</string>
+    <string name="glass_home_unfavorite">إزالة من المفضلة</string>
 </resources>

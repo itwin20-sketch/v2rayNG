@@ -604,4 +604,24 @@
     <string name="glass_traffic_download">Tải xuống</string>
     <string name="glass_traffic_upload">Tải lên</string>
     <string name="glass_traffic_rate">%1$s/s</string>
+    <string name="glass_home_chart">Biểu đồ tốc độ</string>
+    <string name="glass_home_compact">Bố cục gọn</string>
+    <string name="glass_home_diagnostics">Chẩn đoán</string>
+    <string name="glass_home_duration_missing">Không có thời gian phiên</string>
+    <string name="glass_home_edit">Chỉnh sửa màn hình chính</string>
+    <string name="glass_home_edit_hint">Nhấn giữ và kéo tay nắm để di chuyển mục.</string>
+    <string name="glass_home_external_ip">IP bên ngoài</string>
+    <string name="glass_home_favorite">Thêm vào mục yêu thích</string>
+    <string name="glass_home_move_down">Di chuyển xuống</string>
+    <string name="glass_home_move_up">Di chuyển lên</string>
+    <string name="glass_home_no_test">Chưa có kết quả kiểm tra</string>
+    <string name="glass_home_pending">Đang phát triển</string>
+    <string name="glass_home_profiles">Hồ sơ kết nối</string>
+    <string name="glass_home_profiles_networks">Tự động · Wi-Fi · LTE/5G</string>
+    <string name="glass_home_regions">Khu vực</string>
+    <string name="glass_home_reset">Đặt lại</string>
+    <string name="glass_home_save">Lưu</string>
+    <string name="glass_home_save_error">Không thể lưu thay đổi</string>
+    <string name="glass_home_statistics">Thống kê kết nối</string>
+    <string name="glass_home_unfavorite">Xóa khỏi mục yêu thích</string>
 </resources>

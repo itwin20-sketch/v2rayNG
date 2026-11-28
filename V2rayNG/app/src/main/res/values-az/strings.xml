@@ -608,4 +608,24 @@
     <string name="glass_traffic_download">Endirmə</string>
     <string name="glass_traffic_upload">Yükləmə</string>
     <string name="glass_traffic_rate">%1$s/san</string>
+    <string name="glass_home_chart">Sürət qrafiki</string>
+    <string name="glass_home_compact">Yığcam görünüş</string>
+    <string name="glass_home_diagnostics">Diaqnostika</string>
+    <string name="glass_home_duration_missing">Seans vaxtı əlçatan deyil</string>
+    <string name="glass_home_edit">Ana səhifəni redaktə edin</string>
+    <string name="glass_home_edit_hint">Bloku köçürmək üçün tutacağı basıb sürüşdürün.</string>
+    <string name="glass_home_external_ip">Xarici IP</string>
+    <string name="glass_home_favorite">Seçilmişlərə əlavə edin</string>
+    <string name="glass_home_move_down">Aşağı köçürün</string>
+    <string name="glass_home_move_up">Yuxarı köçürün</string>
+    <string name="glass_home_no_test">Yoxlama nəticəsi yoxdur</string>
+    <string name="glass_home_pending">Hazırlanır</string>
+    <string name="glass_home_profiles">Bağlantı profilləri</string>
+    <string name="glass_home_profiles_networks">Avto · Wi-Fi · LTE/5G</string>
+    <string name="glass_home_regions">Regionlar</string>
+    <string name="glass_home_reset">Sıfırlayın</string>
+    <string name="glass_home_save">Yadda saxlayın</string>
+    <string name="glass_home_save_error">Dəyişikliklər yadda saxlanmadı</string>
+    <string name="glass_home_statistics">Bağlantı statistikası</string>
+    <string name="glass_home_unfavorite">Seçilmişlərdən silin</string>
 </resources>

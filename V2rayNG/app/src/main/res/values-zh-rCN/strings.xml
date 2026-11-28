@@ -604,4 +604,24 @@
     <string name="glass_traffic_download">下载</string>
     <string name="glass_traffic_upload">上传</string>
     <string name="glass_traffic_rate">%1$s/秒</string>
+    <string name="glass_home_chart">速度图表</string>
+    <string name="glass_home_compact">紧凑布局</string>
+    <string name="glass_home_diagnostics">诊断</string>
+    <string name="glass_home_duration_missing">会话时长不可用</string>
+    <string name="glass_home_edit">编辑主页</string>
+    <string name="glass_home_edit_hint">按住手柄并拖动区块。</string>
+    <string name="glass_home_external_ip">外部 IP</string>
+    <string name="glass_home_favorite">添加到收藏</string>
+    <string name="glass_home_move_down">下移</string>
+    <string name="glass_home_move_up">上移</string>
+    <string name="glass_home_no_test">暂无检测结果</string>
+    <string name="glass_home_pending">开发中</string>
+    <string name="glass_home_profiles">连接配置</string>
+    <string name="glass_home_profiles_networks">自动 · Wi-Fi · LTE/5G</string>
+    <string name="glass_home_regions">地区</string>
+    <string name="glass_home_reset">重置</string>
+    <string name="glass_home_save">保存</string>
+    <string name="glass_home_save_error">无法保存更改</string>
+    <string name="glass_home_statistics">连接统计</string>
+    <string name="glass_home_unfavorite">取消收藏</string>
 </resources>

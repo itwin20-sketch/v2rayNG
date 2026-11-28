@@ -1,7 +1,6 @@
 package com.v2ray.ang.ui.mobile.main
 
 import android.graphics.Bitmap
-import com.v2ray.ang.dto.AppInfo
 import com.v2ray.ang.dto.ConnectionTestResult
 import com.v2ray.ang.dto.GroupMapItem
 import com.v2ray.ang.dto.LocateTarget
@@ -19,11 +18,6 @@ sealed interface MainStatus {
     data class ConnectionTest(val result: ConnectionTestResult) : MainStatus
 }
 
-internal data class HomeServices(
-    val apps: List<AppInfo> = emptyList(),
-    val bypass: Boolean = false,
-)
-
 internal data class HomeTraffic(
     val sample: ProxyTrafficSample,
     val recentRates: List<Long>,
@@ -38,6 +32,9 @@ data class MainUiState(
     val selectedGuid: String? = null,
     val isRunning: Boolean = false,
     val speedEnabled: Boolean = false,
+    val connectedAtElapsedMillis: Long? = null,
+    val connectionTest: ConnectionTestResult? = null,
+    val connectionError: Boolean = false,
     val isTesting: Boolean = false,
     val status: MainStatus = MainStatus.Disconnected,
     val searchQuery: String = "",
@@ -113,20 +110,32 @@ internal class MainTestRequests {
     data class Bulk(val id: String, val groupId: String)
 
     private var current: String? = null
+    private var currentPending = false
     var bulk: Bulk? = null
         private set
-    val isTesting: Boolean get() = current != null || bulk != null
+    val isTesting: Boolean get() = currentPending || bulk != null
 
-    fun beginCurrent(): String = UUID.randomUUID().toString().also { current = it }
+    fun beginCurrent(): String = UUID.randomUUID().toString().also {
+        current = it
+        currentPending = true
+    }
+
+    fun acceptCurrentResult(id: String): Boolean {
+        if (id != current) return false
+        // The service may send latency first and IP details in a second response.
+        currentPending = false
+        return true
+    }
 
     fun completeCurrent(id: String): Boolean {
         if (id != current) return false
-        current = null
+        invalidateCurrent()
         return true
     }
 
     fun invalidateCurrent() {
         current = null
+        currentPending = false
     }
 
     fun beginBulk(groupId: String): Bulk = Bulk(UUID.randomUUID().toString(), groupId).also { bulk = it }

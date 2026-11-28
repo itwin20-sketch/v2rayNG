@@ -606,4 +606,24 @@
     <string name="glass_traffic_download">دریافت</string>
     <string name="glass_traffic_upload">ارسال</string>
     <string name="glass_traffic_rate">%1$s/ث</string>
+    <string name="glass_home_chart">نمودار سرعت</string>
+    <string name="glass_home_compact">نمای فشرده</string>
+    <string name="glass_home_diagnostics">عیب‌یابی</string>
+    <string name="glass_home_duration_missing">مدت نشست در دسترس نیست</string>
+    <string name="glass_home_edit">ویرایش صفحه اصلی</string>
+    <string name="glass_home_edit_hint">دستگیره را نگه دارید و بخش را بکشید.</string>
+    <string name="glass_home_external_ip">آی‌پی خارجی</string>
+    <string name="glass_home_favorite">افزودن به علاقه‌مندی‌ها</string>
+    <string name="glass_home_move_down">انتقال به پایین</string>
+    <string name="glass_home_move_up">انتقال به بالا</string>
+    <string name="glass_home_no_test">نتیجه آزمایش موجود نیست</string>
+    <string name="glass_home_pending">در حال توسعه</string>
+    <string name="glass_home_profiles">نمایه‌های اتصال</string>
+    <string name="glass_home_profiles_networks">خودکار · Wi-Fi · LTE/5G</string>
+    <string name="glass_home_regions">مناطق</string>
+    <string name="glass_home_reset">بازنشانی</string>
+    <string name="glass_home_save">ذخیره</string>
+    <string name="glass_home_save_error">تغییرات ذخیره نشد</string>
+    <string name="glass_home_statistics">آمار اتصال</string>
+    <string name="glass_home_unfavorite">حذف از علاقه‌مندی‌ها</string>
 </resources>

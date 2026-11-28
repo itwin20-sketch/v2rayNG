@@ -150,16 +150,6 @@ jobs:
             adb shell dumpsys activity activities > "$RUNNER_TEMP/ui-activities.txt"
             grep -E '(topResumedActivity|mResumedActivity).*com.v2ray.ang/.ui.mobile.main.MainActivity' \
               "$RUNNER_TEMP/ui-activities.txt"
-            if [[ "$theme" == light ]]; then
-              adb exec-out screencap -p > android-screenshots/services-empty-light.png
-              tap_preview_label "Сервисы"
-              sleep 2
-              tap_preview_label "Дополнительные параметры"
-              tap_preview_label "Выбрать все"
-              adb shell am start -W --activity-clear-top --activity-single-top -n "$activity"
-              sleep 2
-            fi
-
             adb shell uiautomator dump /sdcard/preview.xml >/dev/null
             adb exec-out cat /sdcard/preview.xml > "$RUNNER_TEMP/home-preview.xml"
             server_tab=$(python3 - "$RUNNER_TEMP/home-preview.xml" <<'PYTHON'
@@ -176,12 +166,6 @@ jobs:
           )
           if not all(text in home_labels for text in ("Скорость", "Загрузка", "Отдача")):
               raise SystemExit("The Russian Speed card is missing from the home screen")
-          if not any(
-              re.search(r"\+[1-9][0-9]*", node.get(attr, ""))
-              for node in root.iter("node")
-              for attr in ("text", "content-desc")
-          ):
-              raise SystemExit("The Services card did not show the selected emulator apps")
           for node in root.iter("node"):
               if "Серверы" not in (node.get("text"), node.get("content-desc")):
                   continue
@@ -195,6 +179,14 @@ jobs:
             sleep 1
             adb exec-out screencap -p > "android-screenshots/home-${theme}.png"
             file "android-screenshots/home-${theme}.png" | grep 'PNG image data'
+            if [[ "$theme" == dark ]]; then
+              tap_preview_label "Редактирование главной"
+              adb shell uiautomator dump /sdcard/editor-preview.xml >/dev/null
+              adb exec-out cat /sdcard/editor-preview.xml | grep -q 'Компактный вид'
+              adb exec-out screencap -p > android-screenshots/editor-dark.png
+              tap_preview_label "Сохранить"
+              sleep 1
+            fi
             read -r tab_x tab_y <<< "$server_tab"
             adb shell input tap "$tab_x" "$tab_y"
             sleep 1

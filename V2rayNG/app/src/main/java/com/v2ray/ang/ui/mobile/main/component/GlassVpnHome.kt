@@ -1,5 +1,7 @@
 package com.v2ray.ang.ui.mobile.main.component
 
+import android.os.SystemClock
+import android.text.format.DateUtils
 import android.text.format.Formatter
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -7,10 +9,12 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -29,13 +33,16 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -47,24 +54,30 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.customAccessibilityActions
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
-import coil3.request.ImageRequest
+import androidx.core.os.ConfigurationCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.v2ray.ang.R
 import com.v2ray.ang.ui.mobile.compose.GlassCardShape
 import com.v2ray.ang.ui.mobile.compose.GlassNavigationShape
@@ -72,192 +85,192 @@ import com.v2ray.ang.ui.mobile.compose.GlassPalette
 import com.v2ray.ang.ui.mobile.compose.glassControl
 import com.v2ray.ang.ui.mobile.compose.glassPalette
 import com.v2ray.ang.ui.mobile.compose.glassSurface
-import com.v2ray.ang.ui.mobile.main.HomeServices
+import com.v2ray.ang.ui.mobile.main.HomeBlock
+import com.v2ray.ang.ui.mobile.main.HomeLayout
 import com.v2ray.ang.ui.mobile.main.HomeTraffic
 import com.v2ray.ang.ui.mobile.main.MainAction
-import com.v2ray.ang.util.AppIconFetcher
+import com.v2ray.ang.ui.mobile.main.MainUiState
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import java.util.Locale
 
 @Composable
 internal fun GlassVpnHome(
+    layout: HomeLayout,
     server: ServerRowUiModel?,
-    isRunning: Boolean,
+    uiState: MainUiState,
+    traffic: HomeTraffic?,
+    favorite: Boolean,
     testText: String?,
     dark: Boolean,
     reducedEffects: Boolean,
+    onEdit: (() -> Unit)?,
+    onFavorite: () -> Unit,
     onAction: (MainAction) -> Unit,
     onServers: () -> Unit,
     onNavigate: (MainDestination) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val palette = glassPalette(dark)
-    val foreground = palette.foreground
-    val secondary = palette.secondary
-    val accent = palette.accent
-    val statusLabel = stringResource(
-        if (isRunning) R.string.connection_connected_tv else R.string.connection_not_connected
+    val status = stringResource(
+        when {
+            uiState.connectionError -> R.string.toast_services_failure
+            uiState.isRunning -> R.string.connection_connected_tv
+            else -> R.string.connection_not_connected
+        }
     )
+    val statusColor = when {
+        uiState.connectionError -> MaterialTheme.colorScheme.error
+        uiState.isRunning -> palette.connected
+        else -> palette.secondary
+    }
+    val visibleBlocks = layout.order.filterNot(layout.hidden::contains)
+    val trafficIndex = visibleBlocks.indexOf(HomeBlock.Traffic)
+    val chartInTraffic = trafficIndex >= 0 && visibleBlocks.getOrNull(trafficIndex + 1) == HomeBlock.Chart
+    val spacing = if (layout.compact) 8.dp else 14.dp
+    val inset = if (layout.compact) 12.dp else 16.dp
 
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Column(
-            Modifier
-                .widthIn(max = 480.dp)
-                .fillMaxWidth()
+            Modifier.widthIn(max = 480.dp).fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+                .padding(horizontal = 14.dp, vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(spacing),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Row(
                 Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
-                Box(
-                    Modifier.size(38.dp).glassSurface(palette),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(painterResource(R.drawable.ic_privacy_24dp), null, tint = accent)
+                Box(Modifier.size(36.dp).glassSurface(palette), contentAlignment = Alignment.Center) {
+                    Icon(painterResource(R.drawable.ic_privacy_24dp), null, tint = palette.accent)
                 }
-                Text(
-                    stringResource(R.string.glass_vpn),
-                    modifier = Modifier.weight(1f),
-                    color = foreground,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                )
-                IconButton(
-                    onClick = { onNavigate(MainDestination.Settings) },
-                    modifier = Modifier.glassSurface(palette),
-                ) {
-                    Icon(
-                        painterResource(R.drawable.ic_settings_24dp),
-                        contentDescription = stringResource(R.string.title_settings),
-                        tint = foreground,
+                Column(Modifier.weight(1f).padding(start = 3.dp)) {
+                    Text(
+                        stringResource(R.string.glass_vpn),
+                        color = palette.foreground,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
                     )
+                    server?.let {
+                        Text(
+                            it.typeDescription, color = palette.secondary,
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
+                GlassHeaderAction(
+                    R.drawable.ic_logcat_24dp, R.string.glass_home_diagnostics, palette,
+                ) { onNavigate(MainDestination.Logcat) }
+                if (onEdit != null) {
+                    GlassHeaderAction(R.drawable.ic_edit_24dp, R.string.glass_home_edit, palette, onEdit)
+                }
+                GlassHeaderAction(
+                    R.drawable.ic_settings_24dp, R.string.title_settings, palette,
+                ) { onNavigate(MainDestination.Settings) }
+            }
+
+            if (HomeBlock.Profiles in visibleBlocks && visibleBlocks.first() == HomeBlock.Profiles) {
+                GlassProfileStrip(palette)
             }
 
             Column(
-                Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(5.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.padding(vertical = if (layout.compact) 5.dp else 12.dp),
             ) {
                 Box(
-                    Modifier
-                        .clip(CircleShape)
+                    Modifier.clip(CircleShape)
                         .clickable(
                             role = Role.Button,
-                            onClickLabel = stringResource(
-                                if (isRunning) R.string.glass_disconnect else R.string.glass_connect
-                            ),
                             onClick = { onAction(MainAction.ToggleService) },
                         )
-                        .semantics {
-                            contentDescription = statusLabel
-                        },
+                        .semantics { contentDescription = status },
                     contentAlignment = Alignment.Center,
                 ) {
-                    GlassConnectionOrb(isRunning, palette, reducedEffects)
+                    GlassConnectionOrb(uiState.isRunning, palette, reducedEffects)
                 }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Box(Modifier.size(7.dp).background(
-                        if (isRunning) palette.connected else secondary, CircleShape
-                    ))
-                    Text(
-                        statusLabel,
-                        color = foreground,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                    )
+                    Box(Modifier.size(7.dp).background(statusColor, CircleShape))
+                    Text(status, color = palette.foreground, style = MaterialTheme.typography.titleMedium)
                 }
-            }
-
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .glassSurface(palette, GlassCardShape)
-                    .clickable(role = Role.Button, onClick = onServers)
-                    .heightIn(min = 48.dp)
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(painterResource(R.drawable.ic_routing_24dp), null, tint = accent)
-                GlassServerText(server, foreground, secondary, Modifier.weight(1f))
-                if (server != null && server.testDelayMillis > 0) {
-                    Text(
-                        stringResource(R.string.server_test_delay_value, server.testDelayMillis),
-                        color = accent,
-                        style = MaterialTheme.typography.labelLarge,
-                    )
-                }
-                NextChevron(accent)
-            }
-
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                for (destination in listOf(MainDestination.PerAppProxy, MainDestination.Routing)) {
-                    Column(
-                        Modifier
-                            .weight(1f)
-                            .glassSurface(palette, GlassCardShape)
-                            .clickable(role = Role.Button, onClick = { onNavigate(destination) })
-                            .heightIn(min = 48.dp)
-                            .padding(horizontal = 6.dp, vertical = 5.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
-                    ) {
-                        Icon(
-                            painterResource(destination.iconRes), null,
-                            modifier = Modifier.size(18.dp), tint = accent,
-                        )
+                if (uiState.isRunning) {
+                    val startedAt = uiState.connectedAtElapsedMillis
+                    if (startedAt != null) {
+                        ConnectionDuration(startedAt, palette)
+                    } else {
                         Text(
-                            stringResource(destination.labelRes),
-                            color = foreground,
-                            style = MaterialTheme.typography.labelMedium,
-                            textAlign = TextAlign.Center,
+                            stringResource(R.string.glass_home_duration_missing),
+                            color = palette.secondary, style = MaterialTheme.typography.labelMedium,
                         )
                     }
                 }
             }
 
-            Column(
-                Modifier.fillMaxWidth().glassSurface(palette, GlassCardShape),
-            ) {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .clickable(
-                            enabled = isRunning,
-                            role = Role.Button,
-                            onClick = { onAction(MainAction.TestCurrentServer) },
+            for (block in visibleBlocks) {
+                when (block) {
+                    HomeBlock.Profiles -> {
+                        if (visibleBlocks.first() != block) GlassProfileStrip(palette)
+                    }
+                    HomeBlock.Server -> GlassSelectedServer(
+                        server, favorite, palette, inset, onServers, onFavorite,
+                    )
+                    HomeBlock.ExternalIp -> GlassExternalIp(uiState, palette, inset)
+                    HomeBlock.Regions -> GlassPendingBlock(block.label, R.drawable.ic_routing_24dp, palette, inset)
+                    HomeBlock.Traffic -> GlassTrafficCard(
+                        traffic = traffic,
+                        speedEnabled = uiState.speedEnabled,
+                        dark = dark,
+                        includeChart = chartInTraffic,
+                        onSettings = { onNavigate(MainDestination.Settings) },
+                    )
+                    HomeBlock.Chart -> {
+                        if (!chartInTraffic) {
+                            GlassHomeSection(palette, inset) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        stringResource(block.label),
+                                        Modifier.weight(1f),
+                                        color = palette.foreground,
+                                        style = MaterialTheme.typography.titleSmall,
+                                    )
+                                    GlassTrafficChart(traffic?.recentRates.orEmpty(), palette.traffic, palette.secondary)
+                                }
+                            }
+                        }
+                    }
+                    HomeBlock.Services -> GlassPendingBlock(block.label, R.drawable.ic_per_apps_24dp, palette, inset)
+                    HomeBlock.Diagnostics -> GlassHomeSection(palette, inset) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                stringResource(block.label), Modifier.weight(1f),
+                                color = palette.foreground, style = MaterialTheme.typography.titleSmall,
+                            )
+                            IconButton(
+                                onClick = { onAction(MainAction.TestCurrentServer) },
+                                enabled = uiState.isRunning,
+                            ) {
+                                Icon(
+                                    painterResource(R.drawable.ic_stopwatch_24dp),
+                                    stringResource(R.string.connection_test_pending),
+                                )
+                            }
+                        }
+                        Text(
+                            testText ?: stringResource(R.string.glass_home_no_test),
+                            color = palette.secondary,
+                            style = MaterialTheme.typography.bodySmall,
                         )
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(painterResource(R.drawable.ic_stopwatch_24dp), null, tint = accent)
-                    Text(
-                        stringResource(R.string.connection_test_pending),
-                        modifier = Modifier.weight(1f),
-                        color = if (isRunning) foreground else secondary,
-                        style = MaterialTheme.typography.titleSmall,
-                    )
-                    if (isRunning) NextChevron(accent)
-                }
-                if (testText != null) {
-                    Text(
-                        testText,
-                        modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
-                        color = secondary,
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
+                    }
                 }
             }
         }
@@ -265,10 +278,157 @@ internal fun GlassVpnHome(
 }
 
 @Composable
+private fun GlassHeaderAction(icon: Int, label: Int, palette: GlassPalette, onClick: () -> Unit) {
+    IconButton(onClick = onClick) {
+        Icon(
+            painterResource(icon), stringResource(label),
+            modifier = Modifier.size(34.dp).glassSurface(palette).padding(8.dp),
+            tint = palette.foreground,
+        )
+    }
+}
+
+@Composable
+private fun ConnectionDuration(startedAt: Long, palette: GlassPalette) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val elapsed by produceState(0L, startedAt, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (isActive) {
+                value = (SystemClock.elapsedRealtime() - startedAt).coerceAtLeast(0) / 1_000
+                delay(1_000)
+            }
+        }
+    }
+    Text(DateUtils.formatElapsedTime(elapsed), color = palette.secondary, style = MaterialTheme.typography.labelMedium)
+}
+
+@Composable
+private fun GlassProfileStrip(palette: GlassPalette) {
+    GlassHomeSection(palette, 10.dp) {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                stringResource(R.string.glass_home_profiles_networks),
+                modifier = Modifier.weight(1f),
+                color = palette.foreground,
+                style = MaterialTheme.typography.labelMedium,
+            )
+            Text(
+                stringResource(R.string.glass_home_pending),
+                color = palette.secondary,
+                style = MaterialTheme.typography.labelSmall,
+            )
+        }
+    }
+}
+
+@Composable
+private fun GlassSelectedServer(
+    server: ServerRowUiModel?,
+    favorite: Boolean,
+    palette: GlassPalette,
+    inset: Dp,
+    onServers: () -> Unit,
+    onFavorite: () -> Unit,
+) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+        Row(
+            Modifier.weight(1f)
+                .glassSurface(palette, GlassCardShape)
+                .clickable(role = Role.Button, onClick = onServers)
+                .heightIn(min = 48.dp)
+                .padding(horizontal = inset, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(painterResource(R.drawable.ic_nav_servers_24dp), null, tint = palette.accent)
+            GlassServerText(server, palette.foreground, palette.secondary, Modifier.weight(1f))
+            val delayMillis = server?.testDelayMillis
+            if (delayMillis != null && delayMillis > 0) {
+                Text(
+                    stringResource(R.string.server_test_delay_value, delayMillis),
+                    color = palette.connected, style = MaterialTheme.typography.labelMedium,
+                )
+            }
+            NextChevron(palette.secondary)
+        }
+        if (server != null) {
+            val label = stringResource(
+                if (favorite) R.string.glass_home_unfavorite else R.string.glass_home_favorite
+            )
+            Box(
+                Modifier.size(48.dp).glassSurface(palette, GlassCardShape)
+                    .clickable(role = Role.Button, onClick = onFavorite)
+                    .semantics { contentDescription = label },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(if (favorite) "★" else "☆", color = palette.accent, fontSize = 21.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun GlassExternalIp(uiState: MainUiState, palette: GlassPalette, inset: Dp) {
+    val result = uiState.connectionTest?.takeIf { uiState.isRunning && it.delayMillis >= 0 }
+    val context = LocalContext.current
+    val configuration = LocalConfiguration.current
+    val country = result?.country?.takeIf { it.length == 2 && it.all { letter -> letter in 'A'..'Z' || letter in 'a'..'z' } }
+    val locale = ConfigurationCompat.getLocales(configuration).get(0) ?: Locale.getDefault()
+    val countryName = country?.let { Locale.Builder().setRegion(it).build().getDisplayCountry(locale) }
+    val info = listOfNotNull(result?.ipAddress?.takeIf { it.isNotBlank() }, countryName)
+        .joinToString(" · ")
+    val flag = country?.uppercase(Locale.ROOT)?.map { letter ->
+        String(Character.toChars(0x1F1E6 + (letter - 'A')))
+    }?.joinToString("")
+    GlassHomeSection(palette, inset) {
+        Text(stringResource(R.string.glass_home_external_ip), color = palette.foreground, style = MaterialTheme.typography.titleSmall)
+        Text(
+            if (info.isBlank()) context.getString(R.string.glass_home_no_test)
+            else listOfNotNull(flag, info).joinToString(" "),
+            color = palette.secondary, style = MaterialTheme.typography.bodySmall,
+        )
+    }
+}
+
+@Composable
+private fun GlassPendingBlock(label: Int, icon: Int, palette: GlassPalette, inset: Dp) {
+    GlassHomeSection(palette, inset) {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(painterResource(icon), null, Modifier.size(17.dp), tint = palette.accent)
+            Text(stringResource(label), Modifier.weight(1f), color = palette.foreground, style = MaterialTheme.typography.titleSmall)
+            Text(stringResource(R.string.glass_home_pending), color = palette.secondary, style = MaterialTheme.typography.labelSmall)
+        }
+    }
+}
+
+@Composable
+private fun GlassHomeSection(
+    palette: GlassPalette,
+    inset: Dp,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(
+        Modifier.fillMaxWidth().glassSurface(palette, GlassCardShape)
+            .padding(horizontal = inset, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        content = content,
+    )
+}
+
+@Composable
 internal fun GlassTrafficCard(
     traffic: HomeTraffic?,
     speedEnabled: Boolean,
     dark: Boolean,
+    includeChart: Boolean,
     onSettings: () -> Unit,
 ) {
     val palette = glassPalette(dark)
@@ -280,7 +440,6 @@ internal fun GlassTrafficCard(
             Modifier
                 .widthIn(max = 480.dp)
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp)
                 .glassSurface(palette, GlassCardShape)
                 .then(
                     if (speedEnabled) Modifier
@@ -331,7 +490,7 @@ internal fun GlassTrafficCard(
                     secondary = secondary,
                     modifier = Modifier.weight(1f),
                 )
-                GlassTrafficChart(traffic?.recentRates.orEmpty(), accent, secondary)
+                if (includeChart) GlassTrafficChart(traffic?.recentRates.orEmpty(), accent, secondary)
             }
         }
     }
@@ -395,101 +554,40 @@ private fun GlassTrafficChart(rates: List<Long>, accent: Color, secondary: Color
 }
 
 @Composable
-internal fun GlassServicesCard(
-    services: HomeServices,
-    dark: Boolean,
-    onClick: () -> Unit,
-) {
-    val palette = glassPalette(dark)
-    val foreground = palette.foreground
-    val secondary = palette.secondary
-    val context = LocalContext.current
-    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        Column(
-            Modifier
-                .widthIn(max = 480.dp)
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .glassSurface(palette, GlassCardShape)
-                .clickable(role = Role.Button, onClick = onClick)
-                .heightIn(min = 48.dp)
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    stringResource(R.string.glass_services),
-                    modifier = Modifier.weight(1f),
-                    color = foreground,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                NextChevron(secondary)
-            }
-            if (services.apps.isEmpty()) {
-                Text(
-                    stringResource(
-                        if (services.bypass) R.string.switch_bypass_apps_mode else R.string.glass_services_empty
-                    ),
-                    color = secondary,
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            } else {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    val visibleApps = services.apps.take(5)
-                    for (app in visibleApps) {
-                        val model = remember(context, app.packageName) {
-                            ImageRequest.Builder(context)
-                                .data("appicon:${app.packageName}")
-                                .fetcherFactory(AppIconFetcher.Factory(context))
-                                .build()
-                        }
-                        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                            AsyncImage(
-                                model = model,
-                                contentDescription = app.appName,
-                                modifier = Modifier.size(32.dp),
-                                error = painterResource(R.drawable.ic_image_24dp),
-                            )
-                        }
-                    }
-                    val remaining = services.apps.size - visibleApps.size
-                    if (remaining > 0) {
-                        Text(
-                            stringResource(R.string.glass_services_more, remaining),
-                            modifier = Modifier.weight(1f),
-                            textAlign = TextAlign.Center,
-                            color = secondary,
-                            style = MaterialTheme.typography.labelMedium,
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
 internal fun GlassConnectionDock(
     server: ServerRowUiModel?,
     isRunning: Boolean,
-    testText: String?,
+    connectionError: Boolean,
+    traffic: HomeTraffic?,
     dark: Boolean,
     onServers: (() -> Unit)?,
+    onExpand: () -> Unit,
     onTest: () -> Unit,
     onToggle: () -> Unit,
 ) {
     val toggleLabel = stringResource(if (isRunning) R.string.glass_disconnect else R.string.glass_connect)
     val palette = glassPalette(dark)
+    val expandLabel = stringResource(R.string.glass_home_statistics)
+    val expand by rememberUpdatedState(onExpand)
+    val context = LocalContext.current
+    val status = stringResource(
+        when {
+            connectionError -> R.string.toast_services_failure
+            isRunning -> R.string.connection_connected_tv
+            else -> R.string.connection_not_connected
+        }
+    )
+    val speed = traffic?.sample?.let {
+        val aggregate = it.downloadBytesPerSecond + it.uploadBytesPerSecond
+        stringResource(R.string.glass_traffic_rate, Formatter.formatShortFileSize(context, aggregate))
+    }
+    val ping = server?.testDelayMillis?.takeIf { it > 0 }?.let {
+        stringResource(R.string.server_test_delay_value, it)
+    }
+    val detail = listOfNotNull(status, ping, speed).joinToString(" · ")
     val foreground = palette.foreground
     val secondary = palette.secondary
+    val failureColor = if (connectionError) MaterialTheme.colorScheme.error else null
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         Row(
             Modifier
@@ -497,6 +595,23 @@ internal fun GlassConnectionDock(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 2.dp)
                 .glassSurface(palette)
+                .pointerInput(Unit) {
+                    val threshold = 28.dp.toPx()
+                    var upwardDistance = 0f
+                    detectVerticalDragGestures(
+                        onDragStart = { upwardDistance = 0f },
+                        onDragEnd = { if (upwardDistance >= threshold) expand() },
+                    ) { change, amount ->
+                        upwardDistance -= amount
+                        change.consume()
+                    }
+                }
+                .semantics {
+                    customAccessibilityActions = listOf(CustomAccessibilityAction(expandLabel) {
+                        expand()
+                        true
+                    })
+                }
                 .padding(start = 10.dp, end = 3.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -510,12 +625,12 @@ internal fun GlassConnectionDock(
             ) {
                 Box(
                     Modifier.size(7.dp).background(
-                        if (isRunning) palette.connected else secondary, CircleShape
+                        failureColor ?: if (isRunning) palette.connected else secondary, CircleShape
                     ),
                 )
                 GlassServerText(
                     server, foreground, secondary, Modifier.weight(1f),
-                    supportingText = testText,
+                    supportingText = detail,
                 )
             }
             if (isRunning) {
@@ -530,7 +645,7 @@ internal fun GlassConnectionDock(
             IconButton(
                 onClick = onToggle,
                 modifier = Modifier
-                    .glassControl(palette, active = isRunning)
+                    .glassControl(palette, active = isRunning, failureColor = failureColor)
                     .semantics { contentDescription = toggleLabel },
             ) {
                 Canvas(Modifier.size(22.dp)) {
@@ -539,6 +654,36 @@ internal fun GlassConnectionDock(
             }
         }
     }
+}
+
+@Composable
+internal fun GlassConnectionStatistics(
+    traffic: HomeTraffic?,
+    speedEnabled: Boolean,
+    testText: String?,
+    dark: Boolean,
+    onClose: () -> Unit,
+    onSettings: () -> Unit,
+) {
+    val palette = glassPalette(dark)
+    AlertDialog(
+        onDismissRequest = onClose,
+        containerColor = palette.navigationSurface.copy(alpha = 1f),
+        titleContentColor = palette.foreground,
+        textContentColor = palette.secondary,
+        title = { Text(stringResource(R.string.glass_home_statistics)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                GlassTrafficCard(traffic, speedEnabled, dark, includeChart = true, onSettings = onSettings)
+                if (testText != null) Text(testText, color = palette.secondary)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onClose) {
+                Text(stringResource(android.R.string.ok), color = palette.accent)
+            }
+        },
+    )
 }
 
 @Composable

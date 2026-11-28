@@ -610,4 +610,24 @@
     <string name="glass_traffic_upload">Upload</string>
     <string name="glass_traffic_rate">%1$s/s</string>
     <string name="glass_traffic_unavailable" translatable="false">—</string>
+    <string name="glass_home_chart">Speed chart</string>
+    <string name="glass_home_compact">Compact layout</string>
+    <string name="glass_home_diagnostics">Diagnostics</string>
+    <string name="glass_home_duration_missing">Session time unavailable</string>
+    <string name="glass_home_edit">Edit home screen</string>
+    <string name="glass_home_edit_hint">Hold a handle and drag to move a block.</string>
+    <string name="glass_home_external_ip">External IP</string>
+    <string name="glass_home_favorite">Add to favorites</string>
+    <string name="glass_home_move_down">Move down</string>
+    <string name="glass_home_move_up">Move up</string>
+    <string name="glass_home_no_test">No test result</string>
+    <string name="glass_home_pending">In development</string>
+    <string name="glass_home_profiles">Connection profiles</string>
+    <string name="glass_home_profiles_networks">Auto · Wi-Fi · LTE/5G</string>
+    <string name="glass_home_regions">Regions</string>
+    <string name="glass_home_reset">Reset</string>
+    <string name="glass_home_save">Save</string>
+    <string name="glass_home_save_error">Unable to save changes</string>
+    <string name="glass_home_statistics">Connection statistics</string>
+    <string name="glass_home_unfavorite">Remove from favorites</string>
 </resources>

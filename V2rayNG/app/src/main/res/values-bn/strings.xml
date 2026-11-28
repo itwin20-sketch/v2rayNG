@@ -606,4 +606,24 @@
     <string name="glass_traffic_download">ডাউনলোড</string>
     <string name="glass_traffic_upload">আপলোড</string>
     <string name="glass_traffic_rate">%1$s/সে</string>
+    <string name="glass_home_chart">গতির গ্রাফ</string>
+    <string name="glass_home_compact">কম্প্যাক্ট বিন্যাস</string>
+    <string name="glass_home_diagnostics">ডায়াগনস্টিক</string>
+    <string name="glass_home_duration_missing">সেশনের সময় পাওয়া যায়নি</string>
+    <string name="glass_home_edit">হোম স্ক্রিন সম্পাদনা</string>
+    <string name="glass_home_edit_hint">ব্লক সরাতে হ্যান্ডেল চেপে ধরে টানুন।</string>
+    <string name="glass_home_external_ip">বাহ্যিক IP</string>
+    <string name="glass_home_favorite">পছন্দের তালিকায় যোগ করুন</string>
+    <string name="glass_home_move_down">নিচে সরান</string>
+    <string name="glass_home_move_up">উপরে সরান</string>
+    <string name="glass_home_no_test">পরীক্ষার ফল নেই</string>
+    <string name="glass_home_pending">উন্নয়নাধীন</string>
+    <string name="glass_home_profiles">সংযোগ প্রোফাইল</string>
+    <string name="glass_home_profiles_networks">স্বয়ংক্রিয় · Wi-Fi · LTE/5G</string>
+    <string name="glass_home_regions">অঞ্চল</string>
+    <string name="glass_home_reset">রিসেট</string>
+    <string name="glass_home_save">সংরক্ষণ</string>
+    <string name="glass_home_save_error">পরিবর্তন সংরক্ষণ করা যায়নি</string>
+    <string name="glass_home_statistics">সংযোগের পরিসংখ্যান</string>
+    <string name="glass_home_unfavorite">পছন্দের তালিকা থেকে সরান</string>
 </resources>

@@ -610,4 +610,24 @@
     <string name="glass_traffic_download">Загрузка</string>
     <string name="glass_traffic_upload">Отдача</string>
     <string name="glass_traffic_rate">%1$s/с</string>
+    <string name="glass_home_chart">График скорости</string>
+    <string name="glass_home_compact">Компактный вид</string>
+    <string name="glass_home_diagnostics">Диагностика</string>
+    <string name="glass_home_duration_missing">Время сеанса недоступно</string>
+    <string name="glass_home_edit">Редактирование главной</string>
+    <string name="glass_home_edit_hint">Удерживайте значок и перетаскивайте блок.</string>
+    <string name="glass_home_external_ip">Внешний IP</string>
+    <string name="glass_home_favorite">Добавить в избранное</string>
+    <string name="glass_home_move_down">Переместить вниз</string>
+    <string name="glass_home_move_up">Переместить вверх</string>
+    <string name="glass_home_no_test">Нет результатов проверки</string>
+    <string name="glass_home_pending">В разработке</string>
+    <string name="glass_home_profiles">Профили подключения</string>
+    <string name="glass_home_profiles_networks">Авто · Wi-Fi · LTE/5G</string>
+    <string name="glass_home_regions">Регионы</string>
+    <string name="glass_home_reset">Сбросить</string>
+    <string name="glass_home_save">Сохранить</string>
+    <string name="glass_home_save_error">Не удалось сохранить изменения</string>
+    <string name="glass_home_statistics">Статистика подключения</string>
+    <string name="glass_home_unfavorite">Убрать из избранного</string>
 </resources>

@@ -132,10 +132,13 @@ internal fun Modifier.glassBackdrop(palette: GlassPalette, reducedEffects: Boole
             drawRect(base)
             drawRect(cyan)
             drawRect(violet)
-            drawPath(upperWave, waveHalo, style = Stroke(width = 27.dp.toPx()))
-            drawPath(lowerWave, waveHalo, style = Stroke(width = 16.dp.toPx()))
-            drawPath(upperWave, waveLight, style = Stroke(width = 2.dp.toPx()))
-            drawPath(lowerWave, waveLight, style = Stroke(width = 1.dp.toPx()))
+            drawPath(upperWave, waveHalo, style = Stroke(width = 41.dp.toPx()))
+            drawPath(upperWave, waveHalo, style = Stroke(width = 19.dp.toPx()))
+            drawPath(lowerWave, waveHalo, style = Stroke(width = 25.dp.toPx()))
+            drawPath(upperWave, waveLight, alpha = 0.35f, style = Stroke(width = 5.dp.toPx()))
+            drawPath(lowerWave, waveLight, alpha = 0.28f, style = Stroke(width = 4.dp.toPx()))
+            drawPath(upperWave, waveLight, style = Stroke(width = 1.4.dp.toPx()))
+            drawPath(lowerWave, waveLight, style = Stroke(width = 0.9.dp.toPx()))
         }
     }
 }
@@ -145,10 +148,40 @@ internal fun Modifier.glassSurface(
     shape: Shape = CircleShape,
 ): Modifier = clip(shape)
     .background(Brush.verticalGradient(listOf(palette.surfaceTop, palette.surfaceBottom)))
-    .border(0.5.dp, Brush.linearGradient(listOf(palette.edgeLight, palette.edgeShadow)), shape)
+    .drawWithCache {
+        val highlight = Brush.radialGradient(
+            listOf(palette.edgeLight.copy(alpha = 0.24f), Color.Transparent),
+            center = Offset(size.width * 0.12f, 0f),
+            radius = (size.width * 0.78f).coerceAtLeast(1f),
+        )
+        val lowerReflection = Brush.linearGradient(
+            listOf(Color.Transparent, palette.violetGlow.copy(alpha = 0.08f)),
+            start = Offset(size.width * 0.2f, size.height * 0.4f),
+            end = Offset(size.width, size.height),
+        )
+        onDrawWithContent {
+            drawRect(highlight)
+            drawRect(lowerReflection)
+            drawContent()
+        }
+    }
+    .border(
+        0.65.dp,
+        Brush.linearGradient(
+            0f to palette.edgeLight,
+            0.36f to palette.edgeShadow,
+            0.77f to palette.edgeShadow,
+            1f to palette.cyanGlow.copy(alpha = 0.50f),
+        ),
+        shape,
+    )
 
-internal fun Modifier.glassControl(palette: GlassPalette, active: Boolean): Modifier {
-    val base = if (active) palette.activeControl else palette.idleControl
+internal fun Modifier.glassControl(
+    palette: GlassPalette,
+    active: Boolean,
+    failureColor: Color? = null,
+): Modifier {
+    val base = failureColor ?: if (active) palette.activeControl else palette.idleControl
     return clip(CircleShape)
         .background(Brush.verticalGradient(listOf(lerp(base, Color.White, 0.06f), base)))
         .border(0.5.dp, palette.edgeLight, CircleShape)
