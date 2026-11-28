@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.DrawerValue
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScaffoldDefaults
@@ -41,6 +40,9 @@ import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.vm.MainViewModel
 import com.v2ray.ang.ui.mobile.compose.LocalDarkTheme
 import com.v2ray.ang.ui.mobile.compose.QRCodeDialog
+import com.v2ray.ang.ui.mobile.compose.glassBackdrop
+import com.v2ray.ang.ui.mobile.compose.glassPalette
+import com.v2ray.ang.ui.mobile.compose.rememberReducedGlassEffects
 import com.v2ray.ang.ui.mobile.main.HomeServices
 import com.v2ray.ang.ui.mobile.main.MainAction
 import com.v2ray.ang.ui.mobile.main.MainStatus
@@ -67,6 +69,8 @@ fun MainScreen(
     val shareQRCodeBitmap = uiState.shareQRCodeBitmap
 
     val isDarkTheme = LocalDarkTheme.current
+    val palette = glassPalette(isDarkTheme)
+    val reducedEffects = rememberReducedGlassEffects()
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     var showServers by rememberSaveable { mutableStateOf(false) }
@@ -185,15 +189,12 @@ fun MainScreen(
         }
     ) {
         Scaffold(
-            modifier = if (showServers) Modifier else Modifier.glassHomeBackdrop(isDarkTheme),
-            containerColor = if (showServers) {
-                MaterialTheme.colorScheme.background
-            } else {
-                Color.Transparent
-            },
+            modifier = Modifier.glassBackdrop(palette, reducedEffects),
+            containerColor = Color.Transparent,
             contentWindowInsets = ScaffoldDefaults.contentWindowInsets,
             topBar = {
                 if (showServers) MainTopBar(
+                    palette = palette,
                     isLoading = isLoading,
                     showSearch = showSearch,
                     searchQuery = searchQuery,
@@ -333,6 +334,7 @@ fun MainScreen(
                     isRunning = isRunning,
                     testText = testText,
                     dark = isDarkTheme,
+                    reducedEffects = reducedEffects,
                     onAction = onAction,
                     onServers = showServerList,
                     onNavigate = onNavigate,
