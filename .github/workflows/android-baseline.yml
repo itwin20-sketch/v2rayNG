@@ -69,8 +69,14 @@ jobs:
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
 
       - name: Test and assemble both debug variants
+        if: ${{ !inputs.screenshots }}
         working-directory: V2rayNG
         run: ./gradlew :app:testPlaystoreDebugUnitTest :app:testFdroidDebugUnitTest :app:assemblePlaystoreDebug :app:assembleFdroidDebug --stacktrace
+
+      - name: Test and assemble the emulator APK
+        if: inputs.screenshots
+        working-directory: V2rayNG
+        run: ./gradlew :app:testPlaystoreDebugUnitTest :app:assemblePlaystoreDebug -PABI_FILTERS=x86_64 --stacktrace
 
       - name: Capture Android home screen previews
         if: inputs.screenshots
@@ -80,15 +86,20 @@ jobs:
           system_image='system-images;android-35;google_apis;x86_64'
           "$sdkmanager" --install emulator platform-tools "$system_image"
           sudo chmod a+rw /dev/kvm
+          export ANDROID_USER_HOME="$RUNNER_TEMP/android-preview"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
           "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd \
-            --name ui-preview --package "$system_image" --device pixel_5 <<< no
+            --name ui-preview --package "$system_image" --device pixel_5 --force <<< no
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx ui-preview
 
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          adb start-server
           "$ANDROID_HOME/emulator/emulator" -avd ui-preview -no-window -no-audio \
             -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/ui-emulator.log" 2>&1 &
           emulator_pid=$!
           trap 'kill "$emulator_pid" 2>/dev/null || true' EXIT
-          if ! timeout 180 bash -c 'until adb shell getprop sys.boot_completed | tr -d "\r" | grep -qx 1; do sleep 2; done'; then
+          if ! timeout 180 adb wait-for-device || ! timeout 180 bash -c 'until adb shell getprop sys.boot_completed | tr -d "\r" | grep -qx 1; do sleep 2; done'; then
             cat "$RUNNER_TEMP/ui-emulator.log"
             exit 1
           fi
@@ -128,6 +139,7 @@ jobs:
           if-no-files-found: error
 
       - name: Upload ARM64 debug APK
+        if: ${{ !inputs.screenshots }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: playstore-debug-arm64-v8a
@@ -135,6 +147,7 @@ jobs:
           if-no-files-found: error
 
       - name: Upload Play Store debug APK
+        if: ${{ !inputs.screenshots }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: playstore-debug-universal
@@ -142,6 +155,7 @@ jobs:
           if-no-files-found: error
 
       - name: Upload F-Droid debug APK
+        if: ${{ !inputs.screenshots }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: fdroid-debug-universal
