@@ -1,6 +1,7 @@
 package com.v2ray.ang.ui.mobile.main.component
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
@@ -210,7 +211,7 @@ fun MainScreen(
                 )
             },
             bottomBar = {
-                Column {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     GlassConnectionDock(
                         server = selectedServer,
                         isRunning = isRunning,

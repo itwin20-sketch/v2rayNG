@@ -95,7 +95,7 @@ internal fun Modifier.glassHomeBackdrop(dark: Boolean): Modifier = drawWithCache
     }
 }
 
-private val DashboardCardShape = RoundedCornerShape(22.dp)
+private val DashboardCardShape = RoundedCornerShape(16.dp)
 
 @Composable
 internal fun GlassVpnHome(
@@ -156,9 +156,9 @@ internal fun GlassVpnHome(
             }
 
             Column(
-                Modifier.fillMaxWidth().glassCapsule(dark, DashboardCardShape).padding(10.dp),
+                Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(7.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp),
             ) {
                 Box(
                     Modifier
@@ -198,7 +198,8 @@ internal fun GlassVpnHome(
                     .fillMaxWidth()
                     .glassCapsule(dark, DashboardCardShape)
                     .clickable(role = Role.Button, onClick = onServers)
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                    .heightIn(min = 48.dp)
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -255,7 +256,7 @@ internal fun GlassVpnHome(
                             role = Role.Button,
                             onClick = { onAction(MainAction.TestCurrentServer) },
                         )
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -271,7 +272,7 @@ internal fun GlassVpnHome(
                 if (testText != null) {
                     Text(
                         testText,
-                        modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp),
+                        modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
                         color = secondary,
                         style = MaterialTheme.typography.bodyMedium,
                     )
