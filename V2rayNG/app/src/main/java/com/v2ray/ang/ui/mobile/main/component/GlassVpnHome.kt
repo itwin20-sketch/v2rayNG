@@ -1,5 +1,6 @@
 package com.v2ray.ang.ui.mobile.main.component
 
+import android.text.format.Formatter
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -14,10 +15,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -67,6 +70,7 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import com.v2ray.ang.R
 import com.v2ray.ang.ui.mobile.main.HomeServices
+import com.v2ray.ang.ui.mobile.main.HomeTraffic
 import com.v2ray.ang.ui.mobile.main.MainAction
 import com.v2ray.ang.util.AppIconFetcher
 
@@ -283,6 +287,135 @@ internal fun GlassVpnHome(
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun GlassTrafficCard(
+    traffic: HomeTraffic?,
+    speedEnabled: Boolean,
+    dark: Boolean,
+    onSettings: () -> Unit,
+) {
+    val foreground = if (dark) Color(0xFFF1F6FF) else Color(0xFF142C51)
+    val secondary = if (dark) Color(0xFFB7C7E5) else Color(0xFF3D5274)
+    val accent = if (dark) Color(0xFF7CE3E5) else Color(0xFF1556B3)
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Column(
+            Modifier
+                .widthIn(max = 480.dp)
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .glassCapsule(dark, DashboardCardShape)
+                .then(
+                    if (speedEnabled) Modifier
+                    else Modifier.clickable(role = Role.Button, onClick = onSettings)
+                )
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    stringResource(R.string.glass_traffic_title),
+                    modifier = Modifier.weight(1f),
+                    color = foreground,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                if (!speedEnabled) {
+                    Text(
+                        stringResource(R.string.title_pref_speed_enabled),
+                        color = secondary,
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+                    NextChevron(secondary)
+                }
+            }
+            val sample = traffic?.sample
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                GlassTrafficValue(
+                    label = stringResource(R.string.glass_traffic_download),
+                    bytes = sample?.downloadedBytes,
+                    bytesPerSecond = sample?.downloadBytesPerSecond,
+                    foreground = foreground,
+                    secondary = secondary,
+                    modifier = Modifier.weight(1f),
+                )
+                GlassTrafficValue(
+                    label = stringResource(R.string.glass_traffic_upload),
+                    bytes = sample?.uploadedBytes,
+                    bytesPerSecond = sample?.uploadBytesPerSecond,
+                    foreground = foreground,
+                    secondary = secondary,
+                    modifier = Modifier.weight(1f),
+                )
+                GlassTrafficChart(traffic?.recentRates.orEmpty(), accent, secondary)
+            }
+        }
+    }
+}
+
+@Composable
+private fun GlassTrafficValue(
+    label: String,
+    bytes: Long?,
+    bytesPerSecond: Long?,
+    foreground: Color,
+    secondary: Color,
+    modifier: Modifier,
+) {
+    val context = LocalContext.current
+    Column(modifier) {
+        Text(label, color = secondary, style = MaterialTheme.typography.labelSmall)
+        Text(
+            bytes?.let { Formatter.formatShortFileSize(context, it) }
+                ?: stringResource(R.string.glass_traffic_unavailable),
+            color = foreground,
+            style = MaterialTheme.typography.titleSmall,
+        )
+        if (bytesPerSecond != null) {
+            Text(
+                stringResource(
+                    R.string.glass_traffic_rate,
+                    Formatter.formatShortFileSize(context, bytesPerSecond),
+                ),
+                color = secondary,
+                style = MaterialTheme.typography.labelSmall,
+            )
+        }
+    }
+}
+
+@Composable
+private fun GlassTrafficChart(rates: List<Long>, accent: Color, secondary: Color) {
+    Canvas(Modifier.width(52.dp).height(30.dp)) {
+        val peak = rates.maxOrNull()
+        val baseline = size.height - 1.dp.toPx()
+        if (peak == null) {
+            drawLine(secondary.copy(alpha = 0.4f), Offset(0f, baseline), Offset(size.width, baseline))
+        } else {
+            val spacing = size.width / 16
+            val first = 16 - rates.size
+            rates.forEachIndexed { index, rate ->
+                val height = (baseline * rate.toDouble() / peak.coerceAtLeast(1L))
+                    .toFloat().coerceAtLeast(2.dp.toPx())
+                val x = (first + index + 0.5f) * spacing
+                drawLine(
+                    accent,
+                    Offset(x, baseline),
+                    Offset(x, baseline - height),
+                    strokeWidth = spacing * 0.55f,
+                    cap = StrokeCap.Round,
+                )
             }
         }
     }

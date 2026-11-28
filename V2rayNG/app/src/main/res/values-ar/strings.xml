@@ -610,4 +610,8 @@
     <string name="glass_home">الرئيسية</string>
     <string name="glass_services">الخدمات</string>
     <string name="glass_services_empty">اختر تطبيقات للشبكة الخاصة الافتراضية</string>
+    <string name="glass_traffic_title">السرعة</string>
+    <string name="glass_traffic_download">تنزيل</string>
+    <string name="glass_traffic_upload">رفع</string>
+    <string name="glass_traffic_rate">%1$s/ث</string>
 </resources>

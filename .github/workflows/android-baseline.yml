@@ -171,6 +171,11 @@ jobs:
           if not any(node.get("text") == "Нет соединения" for node in root.iter("node")):
               labels = [node.get("text", "") for node in root.iter("node") if node.get("text")]
               raise SystemExit(f"The preview should show the Russian home screen. Visible text: {labels}")
+          home_labels = " ".join(
+              node.get(attr, "") for node in root.iter("node") for attr in ("text", "content-desc")
+          )
+          if not all(text in home_labels for text in ("Скорость", "Загрузка", "Отдача")):
+              raise SystemExit("The Russian Speed card is missing from the home screen")
           if not any(
               re.search(r"\+[1-9][0-9]*", node.get(attr, ""))
               for node in root.iter("node")

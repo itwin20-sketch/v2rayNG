@@ -600,4 +600,8 @@
     <string name="glass_home">首頁</string>
     <string name="glass_services">服務</string>
     <string name="glass_services_empty">選擇使用 VPN 的應用程式</string>
+    <string name="glass_traffic_title">速度</string>
+    <string name="glass_traffic_download">下載</string>
+    <string name="glass_traffic_upload">上傳</string>
+    <string name="glass_traffic_rate">%1$s/秒</string>
 </resources>

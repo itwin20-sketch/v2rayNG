@@ -602,4 +602,8 @@
     <string name="glass_home">হোম</string>
     <string name="glass_services">সেবা</string>
     <string name="glass_services_empty">VPN-এর জন্য অ্যাপ বেছে নিন</string>
+    <string name="glass_traffic_title">গতি</string>
+    <string name="glass_traffic_download">ডাউনলোড</string>
+    <string name="glass_traffic_upload">আপলোড</string>
+    <string name="glass_traffic_rate">%1$s/সে</string>
 </resources>

@@ -8,14 +8,17 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.os.Build
+import android.os.SystemClock
 import androidx.annotation.RequiresApi
 import androidx.core.app.NotificationCompat
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.core.CoreServiceManager
+import com.v2ray.ang.dto.ProxyTrafficMeter
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.extension.delay
 import com.v2ray.ang.extension.toSpeedString
+import com.v2ray.ang.helper.MessageHelper
 import com.v2ray.ang.helper.NotificationHelper
 import com.v2ray.ang.ui.mobile.main.MainActivity
 import com.v2ray.ang.util.LogUtil
@@ -37,6 +40,8 @@ object NotificationManager {
     private var lastQueryTime = 0L
     private var mBuilder: NotificationCompat.Builder? = null
     private var speedNotificationJob: Job? = null
+    @Volatile
+    private var trafficMeter = ProxyTrafficMeter(SystemClock.elapsedRealtimeNanos())
     private var mNotificationManager: NotificationManager? = null
 
     /**
@@ -48,10 +53,11 @@ object NotificationManager {
         if (speedNotificationJob != null || CoreServiceManager.isRunning() == false) return
 
         var lastZeroSpeed = false
+        val meter = trafficMeter
 
         speedNotificationJob = CoroutineScope(Dispatchers.IO).launch {
             while (isActive) {
-                lastZeroSpeed = updateSpeedNotificationOnce(lastZeroSpeed)
+                lastZeroSpeed = updateSpeedNotificationOnce(lastZeroSpeed, meter)
                 delay(QUERY_INTERVAL_MS)
             }
         }
@@ -136,6 +142,7 @@ object NotificationManager {
         mBuilder = null
         speedNotificationJob?.cancel()
         speedNotificationJob = null
+        trafficMeter = ProxyTrafficMeter(SystemClock.elapsedRealtimeNanos())
         mNotificationManager = null
     }
 
@@ -227,7 +234,7 @@ object NotificationManager {
      * @param lastZeroSpeed The previous zero speed state.
      * @return The current zero speed state.
      */
-    private fun updateSpeedNotificationOnce(lastZeroSpeed: Boolean): Boolean {
+    private fun updateSpeedNotificationOnce(lastZeroSpeed: Boolean, meter: ProxyTrafficMeter): Boolean {
         val queryTime = System.currentTimeMillis()
         val sinceLastQueryIn = (queryTime - lastQueryTime)
 
@@ -263,6 +270,12 @@ object NotificationManager {
             }
         }
 
+        if (meter === trafficMeter) {
+            getService()?.let { service ->
+                val sample = meter.record(proxyDownlink, proxyUplink, sinceLastQueryIn)
+                MessageHelper.sendMsg2UI(service, AppConfig.MSG_PROXY_TRAFFIC_SAMPLE, sample)
+            }
+        }
         val proxyTotal = proxyUplink + proxyDownlink
         val directTotal = directUplink + directDownlink
         val zeroSpeed = proxyTotal + directTotal == 0L

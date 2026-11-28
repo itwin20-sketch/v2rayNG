@@ -18,6 +18,7 @@ import com.v2ray.ang.R
 import com.v2ray.ang.dto.ConnectionTestResult
 import com.v2ray.ang.dto.GroupMapItem
 import com.v2ray.ang.dto.LocateTarget
+import com.v2ray.ang.dto.ProxyTrafficSample
 import com.v2ray.ang.dto.RealPingResult
 import com.v2ray.ang.dto.SubscriptionUpdateResult
 import com.v2ray.ang.dto.TestServiceMessage
@@ -36,6 +37,7 @@ import com.v2ray.ang.handler.SettingsManager
 import com.v2ray.ang.handler.SubscriptionUpdater
 import com.v2ray.ang.helper.MessageHelper
 import com.v2ray.ang.ui.mobile.main.HomeServices
+import com.v2ray.ang.ui.mobile.main.HomeTraffic
 import com.v2ray.ang.ui.mobile.main.MainAction
 import com.v2ray.ang.ui.mobile.main.MainServiceEvent
 import com.v2ray.ang.ui.mobile.main.MainStatus
@@ -126,6 +128,10 @@ class MainViewModel(
                 )
 
                 AppConfig.MSG_STATE_STOP_SUCCESS -> MainServiceEvent.StateStopSuccess
+                AppConfig.MSG_PROXY_TRAFFIC_SAMPLE -> safeIntent
+                    .serializable<ProxyTrafficSample>("content")
+                    ?.let { MainServiceEvent.ProxyTraffic(it) }
+
                 AppConfig.MSG_MEASURE_DELAY_RESULT -> safeIntent
                     .serializable<ConnectionTestResult>("content")
                     ?.let { MainServiceEvent.MeasureDelayResult(it, requestId) }
@@ -181,10 +187,14 @@ class MainViewModel(
     }
 
     // ---------- UI state ----------
+    private val _homeTraffic = MutableStateFlow<HomeTraffic?>(null)
+    internal val homeTraffic = _homeTraffic.asStateFlow()
+
     private val _uiState = MutableStateFlow(
         MainUiState(
             selectedGroupId = getSelectedSubscriptionId(),
             selectedGuid = getSelectServer(),
+            speedEnabled = MmkvManager.decodeSettingsBool(AppConfig.PREF_SPEED_ENABLED),
             confirmRemove = getConfirmRemove(),
             doubleColumnDisplay = getDoubleColumnDisplay(),
             searchQuery = savedStateHandle[SEARCH_QUERY_KEY] ?: ""
@@ -251,6 +261,16 @@ class MainViewModel(
             }
 
             MainServiceEvent.StateStopSuccess -> updateRunningState(false)
+            is MainServiceEvent.ProxyTraffic -> {
+                if (!uiState.value.isRunning || !uiState.value.speedEnabled) return
+                val sample = event.sample
+                _homeTraffic.update { previous ->
+                    val history = previous?.takeIf { it.sample.sessionId == sample.sessionId }?.recentRates.orEmpty()
+                    val rate = sample.downloadBytesPerSecond + sample.uploadBytesPerSecond
+                    HomeTraffic(sample, history.takeLast(15) + rate)
+                }
+            }
+
             is MainServiceEvent.MeasureDelayResult -> {
                 if (!uiState.value.isRunning) return
                 _uiState.update { it.copy(isTesting = false, status = MainStatus.ConnectionTest(event.result)) }
@@ -468,10 +488,13 @@ class MainViewModel(
     }
 
     fun refreshUiSettings() {
+        val speedEnabled = MmkvManager.decodeSettingsBool(AppConfig.PREF_SPEED_ENABLED)
+        if (!speedEnabled) _homeTraffic.value = null
         _uiState.update {
             it.copy(
                 confirmRemove = getConfirmRemove(),
-                doubleColumnDisplay = getDoubleColumnDisplay()
+                doubleColumnDisplay = getDoubleColumnDisplay(),
+                speedEnabled = speedEnabled,
             )
         }
     }
@@ -1088,6 +1111,7 @@ class MainViewModel(
 
     // ---------- Running state ----------
     private fun updateRunningState(running: Boolean, clearTestingText: Boolean = true) {
+        if (!running) _homeTraffic.value = null
         if (!running || clearTestingText) testRequests.invalidateCurrent()
         _uiState.update { state ->
             state.copy(

@@ -5,6 +5,7 @@ import com.v2ray.ang.dto.AppInfo
 import com.v2ray.ang.dto.ConnectionTestResult
 import com.v2ray.ang.dto.GroupMapItem
 import com.v2ray.ang.dto.LocateTarget
+import com.v2ray.ang.dto.ProxyTrafficSample
 import com.v2ray.ang.dto.RealPingResult
 import com.v2ray.ang.dto.entities.ProfileItem
 import java.util.UUID
@@ -23,6 +24,11 @@ internal data class HomeServices(
     val bypass: Boolean = false,
 )
 
+internal data class HomeTraffic(
+    val sample: ProxyTrafficSample,
+    val recentRates: List<Long>,
+)
+
 /**
  * Main UI state
  */
@@ -31,6 +37,7 @@ data class MainUiState(
     val selectedGroupId: String = "",
     val selectedGuid: String? = null,
     val isRunning: Boolean = false,
+    val speedEnabled: Boolean = false,
     val isTesting: Boolean = false,
     val status: MainStatus = MainStatus.Disconnected,
     val searchQuery: String = "",
@@ -92,6 +99,7 @@ sealed class MainServiceEvent {
     data object StateStartSuccess : MainServiceEvent()
     data class StateStartFailure(val message: String? = null) : MainServiceEvent()
     data object StateStopSuccess : MainServiceEvent()
+    data class ProxyTraffic(val sample: ProxyTrafficSample) : MainServiceEvent()
     data class MeasureDelayResult(val result: ConnectionTestResult, val requestId: String) : MainServiceEvent()
     data class MeasureDelayCancelled(val requestId: String) : MainServiceEvent()
     data class MeasureConfigSuccess(val result: RealPingResult, val requestId: String) : MainServiceEvent()

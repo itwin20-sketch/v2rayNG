@@ -605,4 +605,9 @@
     <string name="glass_services">Services</string>
     <string name="glass_services_empty">Choose apps for VPN</string>
     <string name="glass_services_more" translatable="false">+%1$d</string>
+    <string name="glass_traffic_title">Speed</string>
+    <string name="glass_traffic_download">Download</string>
+    <string name="glass_traffic_upload">Upload</string>
+    <string name="glass_traffic_rate">%1$s/s</string>
+    <string name="glass_traffic_unavailable" translatable="false">—</string>
 </resources>

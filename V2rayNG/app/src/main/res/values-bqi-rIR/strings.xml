@@ -602,4 +602,8 @@
     <string name="glass_home">خونه</string>
     <string name="glass_services">سرویس‌ها</string>
     <string name="glass_services_empty">برنامه‌های VPN رو انتخاب کو</string>
+    <string name="glass_traffic_title">سرعت</string>
+    <string name="glass_traffic_download">دانلود</string>
+    <string name="glass_traffic_upload">آپلود</string>
+    <string name="glass_traffic_rate">%1$s/ث</string>
 </resources>

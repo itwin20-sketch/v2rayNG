@@ -606,4 +606,8 @@
     <string name="glass_home">Главная</string>
     <string name="glass_services">Сервисы</string>
     <string name="glass_services_empty">Настройте выбор приложений</string>
+    <string name="glass_traffic_title">Скорость</string>
+    <string name="glass_traffic_download">Загрузка</string>
+    <string name="glass_traffic_upload">Отдача</string>
+    <string name="glass_traffic_rate">%1$s/с</string>
 </resources>

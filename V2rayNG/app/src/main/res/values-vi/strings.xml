@@ -600,4 +600,8 @@
     <string name="glass_home">Trang chủ</string>
     <string name="glass_services">Dịch vụ</string>
     <string name="glass_services_empty">Chọn ứng dụng dùng VPN</string>
+    <string name="glass_traffic_title">Tốc độ</string>
+    <string name="glass_traffic_download">Tải xuống</string>
+    <string name="glass_traffic_upload">Tải lên</string>
+    <string name="glass_traffic_rate">%1$s/s</string>
 </resources>

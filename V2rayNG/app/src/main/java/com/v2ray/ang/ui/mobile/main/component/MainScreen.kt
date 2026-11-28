@@ -221,6 +221,13 @@ fun MainScreen(
             bottomBar = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (!showServers) {
+                        val traffic by mainViewModel.homeTraffic.collectAsStateWithLifecycle()
+                        GlassTrafficCard(
+                            traffic = traffic,
+                            speedEnabled = uiState.speedEnabled,
+                            dark = isDarkTheme,
+                            onSettings = { onNavigate(MainDestination.Settings) },
+                        )
                         GlassServicesCard(
                             services = homeServices,
                             dark = isDarkTheme,
