@@ -596,4 +596,5 @@
     <string name="glass_choose_server">选择服务器</string>
     <string name="glass_connect">连接</string>
     <string name="glass_disconnect">断开连接</string>
+    <string name="glass_logs">日志</string>
 </resources>

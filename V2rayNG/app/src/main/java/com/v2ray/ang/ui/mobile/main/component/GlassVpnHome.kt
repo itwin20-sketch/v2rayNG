@@ -6,9 +6,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -21,15 +21,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -46,6 +45,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -53,6 +53,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -117,7 +118,7 @@ internal fun GlassVpnHome(
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Row(
@@ -138,16 +139,6 @@ internal fun GlassVpnHome(
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                 )
-                IconButton(
-                    onClick = { onNavigate(MainDestination.Logcat) },
-                    modifier = Modifier.glassCapsule(dark),
-                ) {
-                    Icon(
-                        painterResource(R.drawable.ic_logcat_24dp),
-                        contentDescription = stringResource(R.string.title_logcat),
-                        tint = foreground,
-                    )
-                }
                 IconButton(
                     onClick = { onNavigate(MainDestination.Settings) },
                     modifier = Modifier.glassCapsule(dark),
@@ -219,6 +210,35 @@ internal fun GlassVpnHome(
                 NextChevron(accent)
             }
 
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                for (destination in listOf(MainDestination.PerAppProxy, MainDestination.Routing)) {
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .glassCapsule(dark, DashboardCardShape)
+                            .clickable(role = Role.Button, onClick = { onNavigate(destination) })
+                            .heightIn(min = 48.dp)
+                            .padding(horizontal = 6.dp, vertical = 5.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+                    ) {
+                        Icon(
+                            painterResource(destination.iconRes), null,
+                            modifier = Modifier.size(18.dp), tint = accent,
+                        )
+                        Text(
+                            stringResource(destination.labelRes),
+                            color = foreground,
+                            style = MaterialTheme.typography.labelMedium,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
+            }
+
             Column(
                 Modifier.fillMaxWidth().glassCapsule(dark, DashboardCardShape),
             ) {
@@ -253,33 +273,6 @@ internal fun GlassVpnHome(
                     )
                 }
             }
-
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                for (destination in listOf(MainDestination.PerAppProxy, MainDestination.Routing)) {
-                    Row(
-                        Modifier
-                            .glassCapsule(dark)
-                            .clickable(role = Role.Button, onClick = { onNavigate(destination) })
-                            .heightIn(min = 48.dp)
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            painterResource(destination.iconRes), null,
-                            modifier = Modifier.size(18.dp), tint = accent,
-                        )
-                        Text(
-                            stringResource(destination.labelRes),
-                            color = foreground,
-                            style = MaterialTheme.typography.labelLarge,
-                        )
-                    }
-                }
-            }
         }
     }
 }
@@ -299,9 +292,9 @@ internal fun GlassConnectionDock(
             Modifier
                 .widthIn(max = 480.dp)
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 3.dp)
+                .padding(horizontal = 16.dp, vertical = 2.dp)
                 .glassCapsule(dark)
-                .padding(start = 10.dp, end = 5.dp, top = 4.dp, bottom = 4.dp),
+                .padding(start = 10.dp, end = 3.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(
@@ -382,7 +375,7 @@ private fun GlassConnectionOrb(isRunning: Boolean, dark: Boolean) {
         animationSpec = tween(240),
         label = "Connection glow",
     )
-    Canvas(Modifier.size(108.dp)) {
+    Canvas(Modifier.size(96.dp)) {
         val radius = size.minDimension / 2f
         val rim = if (dark) Color(0xFF79DCFF) else Color(0xFF438CF4)
         val edgeWidth = 2.dp.toPx()
@@ -443,58 +436,110 @@ internal fun GlassHomeNavigation(
     onHome: () -> Unit,
     onServers: () -> Unit,
     onSubscriptions: () -> Unit,
+    onLogs: () -> Unit,
     onSettings: () -> Unit,
 ) {
-    val selected = if (dark) Color(0xFFB1E4FF) else Color(0xFF103F9C)
-    val unselected = if (dark) Color(0xFFD1DDF3) else Color(0xFF334F76)
-    val colors = NavigationBarItemDefaults.colors(
-        selectedIconColor = selected,
-        selectedTextColor = selected,
-        unselectedIconColor = unselected,
-        unselectedTextColor = unselected,
-        indicatorColor = selected.copy(alpha = 0.12f),
-    )
+    val active = if (dark) Color(0xFFB1E4FF) else Color(0xFF103F9C)
+    val inactive = if (dark) Color(0xFFD1DDF3) else Color(0xFF334F76)
     Box(
         Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars),
         contentAlignment = Alignment.Center,
     ) {
-        NavigationBar(
-            modifier = Modifier
+        BoxWithConstraints(
+            Modifier
                 .widthIn(max = 480.dp)
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp)
+                .padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 4.dp)
                 .glassCapsule(dark),
-            containerColor = Color.Transparent,
-            tonalElevation = 0.dp,
-            windowInsets = WindowInsets(0, 0, 0, 0),
         ) {
-            NavigationBarItem(
-                selected = !showServers,
-                onClick = onHome,
-                icon = { Icon(painterResource(R.drawable.ic_privacy_24dp), null) },
-                label = { Text(stringResource(R.string.glass_vpn)) },
-                colors = colors,
+            val showLabels = maxWidth >= 320.dp && LocalDensity.current.fontScale <= 1.15f
+            Row(Modifier.fillMaxWidth().selectableGroup()) {
+                GlassNavigationItem(
+                    iconRes = R.drawable.ic_privacy_24dp,
+                    label = stringResource(R.string.glass_vpn),
+                    selected = !showServers,
+                    showLabel = showLabels,
+                    color = if (showServers) inactive else active,
+                    onClick = onHome,
+                    modifier = Modifier.weight(1f),
+                )
+                GlassNavigationItem(
+                    iconRes = R.drawable.ic_routing_24dp,
+                    label = stringResource(R.string.glass_servers),
+                    selected = showServers,
+                    showLabel = showLabels,
+                    color = if (showServers) active else inactive,
+                    onClick = onServers,
+                    modifier = Modifier.weight(1f),
+                )
+                GlassNavigationItem(
+                    iconRes = R.drawable.ic_subscriptions_24dp,
+                    label = stringResource(R.string.glass_subscriptions),
+                    showLabel = showLabels,
+                    color = inactive,
+                    onClick = onSubscriptions,
+                    modifier = Modifier.weight(1f),
+                )
+                GlassNavigationItem(
+                    iconRes = MainDestination.Logcat.iconRes,
+                    label = stringResource(R.string.glass_logs),
+                    showLabel = showLabels,
+                    color = inactive,
+                    onClick = onLogs,
+                    modifier = Modifier.weight(1f),
+                )
+                GlassNavigationItem(
+                    iconRes = MainDestination.Settings.iconRes,
+                    label = stringResource(R.string.title_settings),
+                    showLabel = showLabels,
+                    color = inactive,
+                    onClick = onSettings,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun GlassNavigationItem(
+    iconRes: Int,
+    label: String,
+    showLabel: Boolean,
+    color: Color,
+    onClick: () -> Unit,
+    modifier: Modifier,
+    selected: Boolean = false,
+) {
+    Column(
+        modifier
+            .heightIn(min = 48.dp)
+            .selectable(selected, role = Role.Tab, onClick = onClick)
+            .padding(horizontal = 2.dp, vertical = 3.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(1.dp, Alignment.CenterVertically),
+    ) {
+        Box(
+            Modifier.background(
+                if (selected) color.copy(alpha = 0.15f) else Color.Transparent,
+                CircleShape,
+            ).padding(horizontal = 9.dp, vertical = 2.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painterResource(iconRes),
+                contentDescription = if (showLabel) null else label,
+                modifier = Modifier.size(19.dp),
+                tint = color,
             )
-            NavigationBarItem(
-                selected = showServers,
-                onClick = onServers,
-                icon = { Icon(painterResource(R.drawable.ic_routing_24dp), null) },
-                label = { Text(stringResource(R.string.glass_servers), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                colors = colors,
-            )
-            NavigationBarItem(
-                selected = false,
-                onClick = onSubscriptions,
-                icon = { Icon(painterResource(R.drawable.ic_subscriptions_24dp), null) },
-                label = { Text(stringResource(R.string.glass_subscriptions), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                colors = colors,
-            )
-            NavigationBarItem(
-                selected = false,
-                onClick = onSettings,
-                icon = { Icon(painterResource(R.drawable.ic_settings_24dp), null) },
-                label = { Text(stringResource(R.string.title_settings), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                colors = colors,
+        }
+        if (showLabel) {
+            Text(
+                label,
+                color = color,
+                style = MaterialTheme.typography.labelSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }

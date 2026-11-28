@@ -600,4 +600,5 @@
     <string name="glass_choose_server">Server seçin</string>
     <string name="glass_connect">Qoşul</string>
     <string name="glass_disconnect">Bağlantını kəs</string>
+    <string name="glass_logs">Jurnal</string>
 </resources>

@@ -600,4 +600,5 @@
     <string name="glass_choose_server">Select a server</string>
     <string name="glass_connect">Connect</string>
     <string name="glass_disconnect">Disconnect</string>
+    <string name="glass_logs">Logs</string>
 </resources>

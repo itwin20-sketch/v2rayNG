@@ -224,6 +224,7 @@ fun MainScreen(
                         onHome = showHome,
                         onServers = showServerList,
                         onSubscriptions = { onNavigate(MainDestination.Subscriptions) },
+                        onLogs = { onNavigate(MainDestination.Logcat) },
                         onSettings = { onNavigate(MainDestination.Settings) },
                     )
                 }

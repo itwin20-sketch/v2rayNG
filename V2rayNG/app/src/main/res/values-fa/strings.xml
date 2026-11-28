@@ -598,4 +598,5 @@
     <string name="glass_choose_server">انتخاب سرور</string>
     <string name="glass_connect">اتصال</string>
     <string name="glass_disconnect">قطع اتصال</string>
+    <string name="glass_logs">گزارش</string>
 </resources>
