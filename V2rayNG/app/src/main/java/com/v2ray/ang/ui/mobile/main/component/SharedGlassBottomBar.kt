@@ -14,7 +14,7 @@ import com.v2ray.ang.ui.mobile.main.MainUiState
 import com.v2ray.ang.vm.MainViewModel
 
 enum class MainSection {
-    Home, Servers, Subscriptions, Logs, Settings;
+    Home, Servers, Subscriptions, Diagnostics, Settings;
 
     companion object {
         const val EXTRA = "com.v2ray.ang.MAIN_SECTION"
@@ -60,7 +60,7 @@ internal fun SharedGlassBottomBar(
             onHome = { onNavigate(MainSection.Home) },
             onServers = { onNavigate(MainSection.Servers) },
             onSubscriptions = { onNavigate(MainSection.Subscriptions) },
-            onLogs = { onNavigate(MainSection.Logs) },
+            onDiagnostics = { onNavigate(MainSection.Diagnostics) },
             onSettings = { onNavigate(MainSection.Settings) },
         )
     }

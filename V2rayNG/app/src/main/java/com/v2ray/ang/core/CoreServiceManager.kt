@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.net.ConnectivityManager
+import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.system.OsConstants
@@ -33,6 +34,7 @@ import com.v2ray.ang.util.Utils
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.ensureActive
@@ -53,6 +55,8 @@ object CoreServiceManager {
     private var browserDialer: IDialerService? = null
     private var networkMonitor: NetworkMonitor? = null
     private val connectionTestScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val restartScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private var restartJob: Job? = null
 
     @Volatile
     private var isReloading = false
@@ -76,6 +80,9 @@ object CoreServiceManager {
      * @return True if the service is running, false otherwise.
      */
     fun isRunning() = coreController.isRunning
+
+    private fun hasVpnLockdown(service: Service): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && service is VpnService && service.isLockdownEnabled
 
     /**
      * Gets the name of the currently running server.
@@ -496,25 +503,48 @@ object CoreServiceManager {
 
                 AppConfig.MSG_STATE_STOP -> {
                     LogUtil.i(AppConfig.TAG, "StartCore-Manager: Stop service")
+                    restartJob?.cancel()
+                    val service = serviceControl.getService()
+                    if (service is VpnService) MessageHelper.sendMsg2UI(service, AppConfig.MSG_PROFILE_MANUAL_STOP, "")
                     serviceControl.stopService()
                 }
 
-                AppConfig.MSG_STATE_RESTART -> {
+                AppConfig.MSG_PROFILE_PROTECTION -> {
+                    if (isOrderedBroadcast && isRunning() && hasVpnLockdown(serviceControl.getService())) {
+                        resultCode = Activity.RESULT_OK
+                    }
+                }
+
+                AppConfig.MSG_STATE_RESTART, AppConfig.MSG_PROFILE_RESTART -> {
                     LogUtil.i(AppConfig.TAG, "StartCore-Manager: Restart service")
-                    // The UI and daemon run in separate processes, so acknowledge the active
-                    // daemon before stopping it instead of relying on possibly stale UI state.
-                    if (isOrderedBroadcast) resultCode = Activity.RESULT_OK
+                    val profileSwitch = intent.getIntExtra("key", 0) == AppConfig.MSG_PROFILE_RESTART
+                    val service = serviceControl.getService()
+                    val target = if (profileSwitch) intent.getStringExtra("content") else null
+                    if (profileSwitch && (!isOrderedBroadcast || target.isNullOrBlank() || !isRunning() ||
+                            !hasVpnLockdown(service))
+                    ) return
+                    if (!profileSwitch && isOrderedBroadcast) resultCode = Activity.RESULT_OK
+                    if (restartJob?.isActive == true) return
 
                     val pendingResult = goAsync()
-                    CoroutineScope(Dispatchers.Default).launch {
+                    restartJob = restartScope.launch {
                         try {
+                            if (target != null) {
+                                if (MmkvManager.decodeServerConfig(target) == null || !isRunning() ||
+                                    !hasVpnLockdown(service)
+                                ) return@launch
+                                pendingResult.resultCode = Activity.RESULT_OK
+                            }
+                            ensureActive()
                             serviceControl.stopService()
                             delay(500L)
-                            LauncherManager.startService(serviceControl.getService())
-                        } finally {
-                            pendingResult.finish()
+                            if (target == null || hasVpnLockdown(service)) LauncherManager.startService(service, target)
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (error: Exception) {
+                            LogUtil.e(AppConfig.TAG, "Failed to restart VPN for connection profile", error)
                         }
-                    }
+                    }.also { job -> job.invokeOnCompletion { pendingResult.finish() } }
                 }
 
                 AppConfig.MSG_MEASURE_DELAY -> {

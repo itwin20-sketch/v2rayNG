@@ -51,7 +51,8 @@ import com.v2ray.ang.vm.LogcatViewModel
 import kotlinx.coroutines.launch
 
 class LogcatActivity : DockedSectionActivity() {
-    override val mainSection = MainSection.Logs
+    override val mainSection = MainSection.Diagnostics
+    override val allowParentSectionNavigation = true
     private val viewModel: LogcatViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {

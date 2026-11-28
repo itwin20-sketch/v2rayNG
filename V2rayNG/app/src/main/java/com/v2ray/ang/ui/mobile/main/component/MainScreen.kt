@@ -28,6 +28,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.vm.MainViewModel
 import com.v2ray.ang.vm.ServiceChecksViewModel
+import com.v2ray.ang.vm.ConnectionProfilesViewModel
 import com.v2ray.ang.ui.mobile.compose.LocalDarkTheme
 import com.v2ray.ang.ui.mobile.compose.QRCodeDialog
 import com.v2ray.ang.ui.mobile.compose.glassBackdrop
@@ -41,8 +42,11 @@ import kotlinx.coroutines.launch
 internal fun MainScreen(
     mainViewModel: MainViewModel,
     serviceChecks: ServiceChecksViewModel,
+    profiles: ConnectionProfilesViewModel,
     onAction: (MainAction) -> Unit,
     onNavigate: (MainDestination) -> Unit,
+    onAndroidSettings: () -> Unit,
+    onRequestWifiPermission: () -> Unit,
     serverPageRequest: Int = 0,
 ) {
     val uiState by mainViewModel.uiState.collectAsStateWithLifecycle()
@@ -201,7 +205,7 @@ internal fun MainScreen(
                             MainSection.Home -> showHome()
                             MainSection.Servers -> showServerList()
                             MainSection.Subscriptions -> onNavigate(MainDestination.Subscriptions)
-                            MainSection.Logs -> onNavigate(MainDestination.Logcat)
+                            MainSection.Diagnostics -> onNavigate(MainDestination.Diagnostics)
                             MainSection.Settings -> onNavigate(MainDestination.Settings)
                         }
                     },
@@ -255,6 +259,9 @@ internal fun MainScreen(
                 GlassVpnHome(
                     layout = savedLayout ?: HomeLayout(),
                     serviceChecks = serviceChecks,
+                    profiles = profiles,
+                    onAndroidSettings = onAndroidSettings,
+                    onRequestWifiPermission = onRequestWifiPermission,
                     server = selectedServer,
                     uiState = uiState,
                     traffic = traffic,

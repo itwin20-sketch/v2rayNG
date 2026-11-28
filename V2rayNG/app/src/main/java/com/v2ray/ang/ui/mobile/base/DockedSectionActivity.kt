@@ -28,6 +28,7 @@ import com.v2ray.ang.vm.MainViewModel
 /** Hosts the same connection controls next to an existing section's content and navigation. */
 abstract class DockedSectionActivity : VpnConnectionActivity() {
     protected abstract val mainSection: MainSection
+    protected open val allowParentSectionNavigation: Boolean = false
     override val connectionViewModel by viewModels<MainViewModel> { MainViewModel.Factory(application, dockOnly = true) }
 
     override fun onResume() {
@@ -57,7 +58,7 @@ abstract class DockedSectionActivity : VpnConnectionActivity() {
                 traffic = traffic,
                 testText = connectionViewModel.connectionTestText(state),
                 dark = dark,
-                onNavigate = { if (it != mainSection) openMainSection(it) },
+                onNavigate = { if (allowParentSectionNavigation || it != mainSection) openMainSection(it) },
                 onSelectServer = { openMainSection(MainSection.Servers) },
                 onToggle = {
                     if (connectionViewModel.uiState.value.isRunning) LauncherManager.stopService(this@DockedSectionActivity)

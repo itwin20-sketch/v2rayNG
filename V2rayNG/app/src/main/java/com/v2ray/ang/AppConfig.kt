@@ -54,6 +54,7 @@ object AppConfig {
     const val SUBSCRIPTION_MIN_INTERVAL_MINUTES = 15L
     const val PREF_SPEED_ENABLED = "pref_speed_enabled"
     const val PREF_HOME_LAYOUT = "pref_home_layout"
+    const val PREF_CONNECTION_PROFILES = "pref_connection_profiles"
     const val PREF_SERVICE_LAYOUT = "pref_service_layout"
     const val PREF_SERVER_BROWSER = "pref_server_browser"
     const val PREF_FAVORITE_SERVERS = "pref_favorite_servers"
@@ -202,6 +203,9 @@ object AppConfig {
     const val MSG_STATE_STOP = 4
     const val MSG_STATE_STOP_SUCCESS = 41
     const val MSG_STATE_RESTART = 5
+    const val MSG_PROFILE_RESTART = 83
+    const val MSG_PROFILE_PROTECTION = 84
+    const val MSG_PROFILE_MANUAL_STOP = 85
     const val MSG_MEASURE_DELAY = 6
     const val MSG_MEASURE_DELAY_RESULT = 61
     const val MSG_MEASURE_DELAY_CANCEL = 62

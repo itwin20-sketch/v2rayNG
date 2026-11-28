@@ -1,5 +1,6 @@
 package com.v2ray.ang.ui.mobile.main
 
+import android.Manifest
 import android.content.Intent
 import android.os.Bundle
 import android.view.KeyEvent
@@ -7,23 +8,33 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.lifecycleScope
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.core.LauncherManager
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.enums.EConfigType
 import com.v2ray.ang.enums.PermissionType
+import com.v2ray.ang.extension.toast
 import com.v2ray.ang.handler.SettingsChangeManager
 import com.v2ray.ang.ui.mobile.AboutActivity
 import com.v2ray.ang.ui.mobile.BackupActivity
 import com.v2ray.ang.ui.mobile.base.VpnConnectionActivity
 import com.v2ray.ang.ui.mobile.CheckUpdateActivity
 import com.v2ray.ang.ui.mobile.LogcatActivity
+import com.v2ray.ang.ui.mobile.DiagnosticsActivity
 import com.v2ray.ang.vm.MainViewModel
 import com.v2ray.ang.vm.ServiceChecksViewModel
+import com.v2ray.ang.vm.ConnectionProfilesViewModel
+import com.v2ray.ang.vm.ProfileStart
+import com.v2ray.ang.vm.SettingsViewModel
 import com.v2ray.ang.ui.mobile.PerAppProxyActivity
 import com.v2ray.ang.ui.mobile.RoutingSettingActivity
 import com.v2ray.ang.ui.mobile.server.ProfileEditorResult
@@ -47,6 +58,7 @@ import com.v2ray.ang.ui.mobile.SubSettingActivity
 import com.v2ray.ang.ui.mobile.UserAssetActivity
 import com.v2ray.ang.util.LogUtil
 import com.v2ray.ang.util.Utils
+import kotlinx.coroutines.launch
 
 open class MainActivity : VpnConnectionActivity() {
 
@@ -58,6 +70,15 @@ open class MainActivity : VpnConnectionActivity() {
 
     private val serviceChecks by viewModels<ServiceChecksViewModel> {
         ServiceChecksViewModel.Factory(application, mainViewModel.uiState)
+    }
+
+    private val profilesDelegate = viewModels<ConnectionProfilesViewModel> {
+        ConnectionProfilesViewModel.Factory(application, mainViewModel)
+    }
+    private val profiles by profilesDelegate
+    private val systemSettings by viewModels<SettingsViewModel>()
+    private val requestWifiAccess = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        if (profilesDelegate.isInitialized()) profiles.refreshNetworks()
     }
 
     private var serverPageRequest by mutableIntStateOf(0)
@@ -117,7 +138,26 @@ open class MainActivity : VpnConnectionActivity() {
         onAction: (MainAction) -> Unit,
         onNavigate: (MainDestination) -> Unit
     ) {
-        MainScreen(mainViewModel, serviceChecks, onAction, onNavigate, serverPageRequest)
+        val profileController = profiles
+        DisposableEffect(profileController) {
+            val observer = object : DefaultLifecycleObserver {
+                override fun onResume(owner: LifecycleOwner) = profileController.setForeground(true)
+                override fun onPause(owner: LifecycleOwner) = profileController.setForeground(false)
+            }
+            lifecycle.addObserver(observer)
+            onDispose {
+                lifecycle.removeObserver(observer)
+                profileController.setForeground(false)
+            }
+        }
+        MainScreen(
+            mainViewModel, serviceChecks, profileController, onAction, onNavigate,
+            onAndroidSettings = { systemSettings.openSystemVpnSettings(this) },
+            onRequestWifiPermission = {
+                requestWifiAccess.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+            },
+            serverPageRequest = serverPageRequest,
+        )
     }
 
     private fun handleMainAction(action: MainAction) {
@@ -130,6 +170,7 @@ open class MainActivity : VpnConnectionActivity() {
             MainAction.RestartService -> LauncherManager.restartServiceOrStart(this, ::requestServiceStart)
             MainAction.LocateSelectedServer -> mainViewModel.triggerLocateSelectedServer()
             MainAction.Exit -> {
+                if (profilesDelegate.isInitialized()) profiles.pauseAutomation()
                 LauncherManager.stopService(this)
                 finishAndRemoveTask()
             }
@@ -147,6 +188,7 @@ open class MainActivity : VpnConnectionActivity() {
             MainDestination.UserAssets -> Intent(this, UserAssetActivity::class.java)
             MainDestination.Settings -> Intent(this, SettingsActivity::class.java)
             MainDestination.Logcat -> Intent(this, LogcatActivity::class.java)
+            MainDestination.Diagnostics -> Intent(this, DiagnosticsActivity::class.java)
             MainDestination.CheckUpdate -> Intent(this, CheckUpdateActivity::class.java)
             MainDestination.BackupRestore -> Intent(this, BackupActivity::class.java)
             MainDestination.About -> Intent(this, AboutActivity::class.java)
@@ -163,13 +205,31 @@ open class MainActivity : VpnConnectionActivity() {
 
     private fun handleFabAction() {
         if (mainViewModel.uiState.value.isRunning) {
+            if (profilesDelegate.isInitialized()) profiles.pauseAutomation()
             LauncherManager.stopService(this)
         } else {
             requestServiceStart()
         }
     }
 
-    private fun requestServiceStart() = prepareVpnConnection()
+    private fun requestServiceStart() {
+        if (!profilesDelegate.isInitialized()) {
+            prepareVpnConnection()
+            return
+        }
+        lifecycleScope.launch {
+            val decision = profiles.manualStart()
+            if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return@launch
+            when (decision) {
+                ProfileStart.Legacy -> prepareVpnConnection()
+                ProfileStart.Blocked -> Unit
+                is ProfileStart.Selected -> {
+                    if (mainViewModel.selectConfiguredServer(decision.guid)) prepareVpnConnection()
+                    else toast(R.string.glass_home_save_error)
+                }
+            }
+        }
+    }
 
     private fun routeMainSection(intent: Intent) {
         val section = MainSection.entries.firstOrNull { it.name == intent.getStringExtra(MainSection.EXTRA) } ?: return
@@ -177,7 +237,7 @@ open class MainActivity : VpnConnectionActivity() {
             MainSection.Home -> serverPageRequest = minOf(-1, serverPageRequest - 1)
             MainSection.Servers -> serverPageRequest = maxOf(1, serverPageRequest + 1)
             MainSection.Subscriptions -> navigateTo(MainDestination.Subscriptions)
-            MainSection.Logs -> navigateTo(MainDestination.Logcat)
+            MainSection.Diagnostics -> navigateTo(MainDestination.Diagnostics)
             MainSection.Settings -> navigateTo(MainDestination.Settings)
         }
     }
@@ -259,6 +319,7 @@ open class MainActivity : VpnConnectionActivity() {
     private fun setSelectServer(guid: String) {
         val selected = mainViewModel.uiState.value.selectedGuid
         if (guid != selected) {
+            if (profilesDelegate.isInitialized()) profiles.pauseAutomation()
             mainViewModel.updateSelectedGuid(guid)
             if (mainViewModel.uiState.value.isRunning) {
                 mainViewModel.beginConnectionTransition(ConnectionTransition.Reconnecting)

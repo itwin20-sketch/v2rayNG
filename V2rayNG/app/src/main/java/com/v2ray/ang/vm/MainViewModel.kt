@@ -131,6 +131,7 @@ class MainViewModel(
                 )
 
                 AppConfig.MSG_STATE_STOP_SUCCESS -> MainServiceEvent.StateStopSuccess
+                AppConfig.MSG_PROFILE_MANUAL_STOP -> MainServiceEvent.ProfileManualStop
                 AppConfig.MSG_PROXY_TRAFFIC_SAMPLE -> safeIntent
                     .serializable<ProxyTrafficSample>("content")
                     ?.let { MainServiceEvent.ProxyTraffic(it) }
@@ -261,12 +262,13 @@ class MainViewModel(
         }
     }
 
-    private fun handleServiceEvent(event: MainServiceEvent) {
+    private suspend fun handleServiceEvent(event: MainServiceEvent) {
         when (event) {
             MainServiceEvent.StateRunning -> updateRunningState(true, clearTestingText = false)
             MainServiceEvent.StateNotRunning -> updateRunningState(false, clearTestingText = false)
             MainServiceEvent.StateStartSuccess -> {
                 toastSuccess(R.string.toast_services_success)
+                readRunningProfile()
                 updateRunningState(true, startedAt = SystemClock.elapsedRealtime())
             }
 
@@ -276,10 +278,15 @@ class MainViewModel(
                 } else {
                     toastError(R.string.toast_services_failure)
                 }
+                readRunningProfile()
                 updateRunningState(false, failed = true)
             }
 
             MainServiceEvent.StateStopSuccess -> updateRunningState(false)
+            MainServiceEvent.ProfileManualStop -> {
+                connectionTransitionTimeout?.cancel()
+                _uiState.update { it.copy(profileManualStop = it.profileManualStop + 1, connectionTransition = null) }
+            }
             is MainServiceEvent.ProxyTraffic -> {
                 if (!uiState.value.isRunning || !uiState.value.speedEnabled) return
                 val sample = event.sample
@@ -1209,6 +1216,24 @@ class MainViewModel(
     }
 
     // ---------- Running state ----------
+    private suspend fun readRunningProfile() {
+        val guid = withContext(ioDispatcher) { getSelectServer() }
+        _uiState.update {
+            if (it.selectedGuid == guid) it else it.copy(selectedGuid = guid, connectionTest = null)
+        }
+    }
+
+    internal suspend fun selectConfiguredServer(guid: String): Boolean {
+        val stored = withContext(ioDispatcher) {
+            setSelectServer(guid)
+            getSelectServer()
+        }
+        if (stored != guid) return false
+        if (_uiState.value.selectedGuid != guid) testRequests.invalidateCurrent()
+        _uiState.update { it.copy(selectedGuid = guid, connectionTest = null) }
+        return true
+    }
+
     internal fun beginConnectionTransition(transition: ConnectionTransition) {
         connectionTransitionTimeout?.cancel()
         _uiState.update { it.copy(connectionTransition = transition, connectionError = false) }

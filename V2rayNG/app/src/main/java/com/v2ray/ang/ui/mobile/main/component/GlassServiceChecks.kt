@@ -6,6 +6,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -42,7 +43,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.luminance
@@ -215,30 +221,70 @@ private fun ServiceBadge(service: InternetService, icon: ImageBitmap?, palette: 
     Box(modifier.size(44.dp).glassSurface(palette, GlassCardShape), contentAlignment = Alignment.Center) {
         val bundled = when (service.id) {
             "telegram" -> R.drawable.brand_service_telegram
+            "whatsapp" -> R.drawable.brand_service_whatsapp
+            "instagram" -> R.drawable.brand_service_instagram
             "discord" -> R.drawable.brand_service_discord
             else -> null
         }
         when {
-            icon != null -> Image(icon, null, Modifier.size(34.dp))
             bundled != null -> Image(painterResource(bundled), null, Modifier.size(29.dp))
+            icon != null -> Image(icon, null, Modifier.size(34.dp))
+            else -> ServiceCategoryArt(service, palette)
+        }
+    }
+}
+
+/** Original illustrations for services without a bundled mark and for user sites. */
+@Composable
+private fun ServiceCategoryArt(service: InternetService, palette: GlassPalette) {
+    val dark = palette.foreground.luminance() > 0.5f
+    val accent = when (service.id) {
+        "chatgpt" -> if (dark) Color(0xFF66DFBA) else Color(0xFF137659)
+        "gemini" -> if (dark) Color(0xFFAFA4FF) else Color(0xFF513ABA)
+        "claude" -> if (dark) Color(0xFFFFB599) else Color(0xFFAB4C31)
+        "youtube" -> if (dark) Color(0xFFFF9F99) else Color(0xFFAA352E)
+        else -> palette.accent
+    }
+    Canvas(Modifier.size(25.dp)) {
+        val u = size.minDimension / 24f
+        val style = Stroke(width = 1.65f * u)
+        fun point(x: Float, y: Float) = Offset(x * u, y * u)
+        fun line(x1: Float, y1: Float, x2: Float, y2: Float) =
+            drawLine(accent, point(x1, y1), point(x2, y2), strokeWidth = 1.65f * u)
+        when (service.id) {
+            "chatgpt" -> {
+                drawRoundRect(accent, point(2.5f, 4f), Size(19f * u, 13f * u), CornerRadius(3f * u), style = style)
+                line(7f, 17f, 7f, 21f)
+                line(7f, 21f, 11f, 17f)
+                line(7f, 9f, 17f, 9f)
+                line(7f, 12.5f, 14f, 12.5f)
+            }
+            "gemini" -> {
+                drawCircle(accent, 5.3f * u, point(8.3f, 8.2f), style = style)
+                drawCircle(accent, 5.3f * u, point(15.7f, 15.8f), style = style)
+                drawCircle(accent, 1.1f * u, point(19.2f, 4.4f))
+            }
+            "claude" -> {
+                drawRoundRect(accent, point(5f, 3f), Size(14f * u, 18f * u), CornerRadius(2f * u), style = style)
+                line(8.5f, 8.5f, 15.5f, 8.5f)
+                line(8.5f, 12f, 15.5f, 12f)
+                line(8.5f, 15.5f, 13f, 15.5f)
+            }
+            "youtube" -> {
+                drawRoundRect(accent, point(2f, 4f), Size(20f * u, 14f * u), CornerRadius(2.5f * u), style = style)
+                val play = Path().apply {
+                    moveTo(10f * u, 8f * u)
+                    lineTo(15.5f * u, 11f * u)
+                    lineTo(10f * u, 14f * u)
+                    close()
+                }
+                drawPath(play, accent)
+                line(7f, 21f, 17f, 21f)
+            }
             else -> {
-                val letters = when (service.id) {
-                    "whatsapp" -> "WA"
-                    "instagram" -> "IG"
-                    "chatgpt" -> "GPT"
-                    "gemini" -> "G"
-                    "claude" -> "C"
-                    "youtube" -> "YT"
-                    else -> service.name.take(2).uppercase()
-                }
-                val color = when (service.id) {
-                    "whatsapp" -> Color(0xFF1B9165)
-                    "instagram" -> Color(0xFFE6649C)
-                    "claude" -> Color(0xFFD88365)
-                    "youtube" -> Color(0xFFE0484D)
-                    else -> palette.accent
-                }
-                Text(letters, color = color, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
+                drawCircle(accent, 9f * u, center, style = style)
+                drawOval(accent, point(8f, 3f), Size(8f * u, 18f * u), style = style)
+                line(3f, 12f, 21f, 12f)
             }
         }
     }
@@ -262,10 +308,6 @@ private fun installedServiceIcons(): Map<String, ImageBitmap> {
 }
 
 private val servicePackages = mapOf(
-    "telegram" to "org.telegram.messenger",
-    "whatsapp" to "com.whatsapp",
-    "instagram" to "com.instagram.android",
-    "discord" to "com.discord",
     "chatgpt" to "com.openai.chatgpt",
     "gemini" to "com.google.android.apps.bard",
     "claude" to "com.anthropic.claude",

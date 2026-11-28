@@ -48,15 +48,15 @@ internal data class GlassPalette(
 private val lightGlass = GlassPalette(
     backdropTop = Color(0xFFFCFDFF),
     backdropBottom = Color(0xFFEFF4FF),
-    foreground = Color(0xFF17253D),
-    secondary = Color(0xFF455A76),
-    accent = Color(0xFF184DAD),
+    foreground = Color(0xFF10223D),
+    secondary = Color(0xFF344B69),
+    accent = Color(0xFF154395),
     traffic = Color(0xFF15787D),
     connected = Color(0xFF007A6E),
-    surfaceTop = Color(0xC3FFFFFF),
-    surfaceBottom = Color(0xAFEAF2FD),
+    surfaceTop = Color(0xD6FFFFFF),
+    surfaceBottom = Color(0xC4E3EFFB),
     edgeLight = Color(0xE6FFFFFF),
-    edgeShadow = Color(0x948FAFDA),
+    edgeShadow = Color(0xB0688CBC),
     navigationSurface = Color(0xDEF9FBFF),
     idleControl = Color(0xFF52637A),
     activeControl = Color(0xFF087C80),
@@ -72,9 +72,9 @@ private val darkGlass = GlassPalette(
     accent = Color(0xFF97CEFF),
     traffic = Color(0xFF77DCE4),
     connected = Color(0xFF69DED0),
-    surfaceTop = Color(0xAA1C2B44),
-    surfaceBottom = Color(0xBD0D182A),
-    edgeLight = Color(0x6392B9E9),
+    surfaceTop = Color(0xBD263A59),
+    surfaceBottom = Color(0xCB0C172B),
+    edgeLight = Color(0xA1A4CBF9),
     edgeShadow = Color(0x583C5C91),
     navigationSurface = Color(0xE8111B2D),
     idleControl = Color(0xFF35445C),
@@ -150,28 +150,34 @@ internal fun Modifier.glassSurface(
     .background(Brush.verticalGradient(listOf(palette.surfaceTop, palette.surfaceBottom)))
     .drawWithCache {
         val highlight = Brush.radialGradient(
-            listOf(palette.edgeLight.copy(alpha = 0.24f), Color.Transparent),
+            listOf(palette.edgeLight.copy(alpha = 0.40f), Color.Transparent),
             center = Offset(size.width * 0.12f, 0f),
             radius = (size.width * 0.78f).coerceAtLeast(1f),
         )
+        val upperReflection = Brush.verticalGradient(
+            0f to palette.edgeLight.copy(alpha = 0.27f),
+            0.18f to Color.Transparent,
+        )
         val lowerReflection = Brush.linearGradient(
-            listOf(Color.Transparent, palette.violetGlow.copy(alpha = 0.08f)),
+            listOf(Color.Transparent, palette.violetGlow.copy(alpha = 0.15f)),
             start = Offset(size.width * 0.2f, size.height * 0.4f),
             end = Offset(size.width, size.height),
         )
         onDrawWithContent {
             drawRect(highlight)
+            drawRect(upperReflection)
             drawRect(lowerReflection)
             drawContent()
         }
     }
     .border(
-        0.65.dp,
+        0.9.dp,
         Brush.linearGradient(
             0f to palette.edgeLight,
-            0.36f to palette.edgeShadow,
-            0.77f to palette.edgeShadow,
-            1f to palette.cyanGlow.copy(alpha = 0.50f),
+            0.24f to palette.cyanGlow.copy(alpha = 0.48f),
+            0.58f to palette.edgeShadow,
+            0.84f to palette.violetGlow.copy(alpha = 0.42f),
+            1f to palette.edgeLight,
         ),
         shape,
     )

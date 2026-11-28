@@ -1,0 +1,408 @@
+package com.v2ray.ang.vm
+
+import android.app.Application
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.VpnService
+import android.net.wifi.WifiInfo
+import android.net.wifi.WifiManager
+import android.os.Build
+import android.os.SystemClock
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.CreationExtras
+import com.v2ray.ang.AppConfig
+import com.v2ray.ang.R
+import com.v2ray.ang.core.LauncherManager
+import com.v2ray.ang.handler.MmkvManager
+import com.v2ray.ang.handler.SettingsManager
+import com.v2ray.ang.helper.MessageHelper
+import com.v2ray.ang.ui.mobile.main.ConnectionProfiles
+import com.v2ray.ang.ui.mobile.main.ConnectionProfilesStorage
+import com.v2ray.ang.ui.mobile.main.ConnectionTransition
+import com.v2ray.ang.ui.mobile.main.ProfileMode
+import com.v2ray.ang.ui.mobile.main.ProfileNetwork
+import com.v2ray.ang.ui.mobile.main.ProfileNetworkAction
+import com.v2ray.ang.ui.mobile.main.ProfileRules
+import com.v2ray.ang.ui.mobile.main.ProfileServer
+import com.v2ray.ang.ui.mobile.main.ServerBrowserPolicy
+import com.v2ray.ang.ui.mobile.main.countryFromProfileFlag
+import com.v2ray.ang.ui.mobile.main.profileNetworkAction
+import com.v2ray.ang.util.LogUtil
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlin.coroutines.resume
+
+internal enum class ProfileNotice { None, Switching, NoServer, ProtectionRequired, PermissionRequired, Failed }
+
+internal data class ProfileLink(
+    val network: ProfileNetwork = ProfileNetwork.Offline,
+    val handle: Long = -1,
+    val ssid: String? = null,
+)
+
+internal data class ConnectionProfilesState(
+    val settings: ConnectionProfiles? = null,
+    val link: ProfileLink = ProfileLink(),
+    val servers: List<ProfileServer> = emptyList(),
+    val applied: ProfileMode? = null,
+    val lockdown: Boolean? = null,
+    val notice: ProfileNotice = ProfileNotice.None,
+)
+
+internal sealed interface ProfileStart {
+    data object Legacy : ProfileStart
+    data object Blocked : ProfileStart
+    data class Selected(val guid: String) : ProfileStart
+}
+
+/** Owns policy evaluation for the mobile task. The daemon still owns every connection. */
+internal class ConnectionProfilesViewModel(
+    application: Application,
+    private val vpn: MainViewModel,
+) : BaseViewModel(application) {
+    private val model = MutableStateFlow(ConnectionProfilesState())
+    val state = model.asStateFlow()
+    private val storageLock = Mutex()
+    private val foreground = MutableStateFlow(false)
+    private val networkRefresh = MutableStateFlow(0)
+    private val requests = MutableStateFlow(0)
+    private var pausedOn: Long? = null
+    private var wanted = false
+    private var observedStop = 0
+    private var evaluationKey: EvaluationKey? = null
+    private val attempted = mutableSetOf<String>()
+    private var lastRejected: String? = null
+    private var pending: Pending? = null
+
+    init {
+        viewModelScope.launch {
+            val settings = withContext(Dispatchers.IO) {
+                ConnectionProfilesStorage.decode(MmkvManager.decodeSettingsString(AppConfig.PREF_CONNECTION_PROFILES))
+            }
+            model.update { it.copy(settings = settings) }
+        }
+        viewModelScope.launch {
+            networkRefresh.collectLatest { observeLink(application).collect { link -> model.update { it.copy(link = link) } } }
+        }
+        viewModelScope.launch {
+            val inputs = state.map { it.settings to it.link }.distinctUntilChanged()
+            val connection = vpn.uiState.map {
+                VpnSnapshot(it.selectedGuid, it.isRunning, it.connectionError, it.connectionTransition, it.profileManualStop)
+            }.distinctUntilChanged()
+            combine(inputs, connection, foreground, requests) { pair, snapshot, resumed, _ ->
+                Evaluation(pair.first, pair.second, snapshot, resumed)
+            }.collectLatest { condition ->
+                delay(850)
+                val settings = condition.settings ?: return@collectLatest
+                evaluate(settings, condition.link, condition.vpn, condition.foreground)
+            }
+        }
+    }
+
+    fun setForeground(value: Boolean) {
+        foreground.value = value
+        if (value) refreshNetworks()
+    }
+
+    fun refreshNetworks() { networkRefresh.update { it + 1 } }
+
+    fun refreshServers() {
+        viewModelScope.launch {
+            val servers = loadServers()
+            model.update { it.copy(servers = servers.values.toList()) }
+        }
+    }
+
+    fun select(mode: ProfileMode) {
+        viewModelScope.launch {
+            if (save { it.copy(mode = mode) }) {
+                pausedOn = null
+                lastRejected = null
+                attempted.clear()
+                requests.update { it + 1 }
+            }
+        }
+    }
+
+    suspend fun save(update: (ConnectionProfiles) -> ConnectionProfiles): Boolean = storageLock.withLock {
+        val previous = state.value.settings ?: return@withLock false
+        val updated = update(previous)
+        if (updated == previous) return@withLock true
+        val saved = withContext(Dispatchers.IO) {
+            MmkvManager.encodeSettings(AppConfig.PREF_CONNECTION_PROFILES, ConnectionProfilesStorage.encode(updated))
+        }
+        if (saved) model.update { it.copy(settings = updated) }
+        else {
+            LogUtil.w(AppConfig.TAG, "Failed to save network profiles")
+            toastError(R.string.glass_home_save_error)
+        }
+        saved
+    }
+
+    fun pauseAutomation() {
+        pausedOn = state.value.link.handle
+        wanted = false
+        pending = null
+        requests.update { it + 1 }
+    }
+
+    suspend fun manualStart(): ProfileStart {
+        val snapshot = state.value
+        val settings = snapshot.settings ?: return ProfileStart.Legacy
+        if (!withContext(Dispatchers.IO) { SettingsManager.isVpnMode() && !SettingsManager.isRootMode() }) {
+            return ProfileStart.Legacy
+        }
+        if (snapshot.link.network == ProfileNetwork.Offline && (settings.wifi.configured || settings.mobile.configured)) {
+            toastError(R.string.profile_offline)
+            return ProfileStart.Blocked
+        }
+        val profile = settings.profile(snapshot.link.network) ?: return ProfileStart.Legacy
+        val rules = settings.rules(profile)
+        if (!rules.configured) return ProfileStart.Legacy
+        val target = rules.candidates(loadServers(rules)).firstOrNull()
+        if (target == null) {
+            model.update { it.copy(notice = ProfileNotice.NoServer) }
+            toastError(R.string.profile_no_server)
+            return ProfileStart.Blocked
+        }
+        pausedOn = null
+        wanted = true
+        attempted.clear()
+        startAttempt(profile, target)
+        return ProfileStart.Selected(target.guid)
+    }
+
+    private suspend fun evaluate(
+        settings: ConnectionProfiles,
+        link: ProfileLink,
+        snapshot: VpnSnapshot,
+        resumed: Boolean,
+    ) {
+        if (!withContext(Dispatchers.IO) { SettingsManager.isVpnMode() && !SettingsManager.isRootMode() }) return
+        if (snapshot.manualStop != observedStop) {
+            observedStop = snapshot.manualStop
+            pausedOn = link.handle
+            wanted = false
+            pending = null
+        }
+        val profile = settings.profile(link.network)
+        val lockdown = if (snapshot.running && snapshot.transition == null) requestDaemon(AppConfig.MSG_PROFILE_PROTECTION) else null
+        model.update { it.copy(lockdown = lockdown) }
+        if (pausedOn != null && pausedOn != link.handle && link.network != ProfileNetwork.Offline) {
+            pausedOn = null
+        }
+        if (profile == null || snapshot.transition != null) return
+        val rules = settings.rules(profile)
+        if (!rules.configured) {
+            model.update { it.copy(notice = ProfileNotice.None, applied = null) }
+            return
+        }
+        val key = EvaluationKey(profile, link.handle, rules.copy(lastCountry = null))
+        val newChoice = evaluationKey != key
+        if (newChoice) {
+            evaluationKey = key
+            attempted.clear()
+            lastRejected = null
+            model.update { it.copy(notice = ProfileNotice.None) }
+        }
+        val candidates = rules.candidates(loadServers(rules))
+        val completed = pending
+        if (completed != null && ((snapshot.error && snapshot.guid == completed.server.guid) ||
+                SystemClock.elapsedRealtime() >= completed.deadline)
+        ) {
+            attempted.add(completed.server.guid)
+            pending = null
+        }
+        val active = if (snapshot.running) candidates.firstOrNull { it.guid == snapshot.guid } else null
+        if (active != null && ((model.value.applied == profile && !newChoice) || active == candidates.firstOrNull() ||
+                completed?.let { it.profile == profile && it.server == active } == true)
+        ) {
+            wanted = true
+            pending = null
+            attempted.clear()
+            model.update { it.copy(applied = profile, notice = ProfileNotice.None) }
+            if (rules.keepCountry && active.country != null && active.country != rules.lastCountry) {
+                save { current ->
+                    current.edit(profile, current.rules(profile).copy(lastCountry = active.country))
+                }
+            }
+            return
+        }
+        if (!snapshot.running) model.update { it.copy(applied = null) }
+        if (pausedOn != null || pending != null) return
+        val target = candidates.firstOrNull { it.guid !in attempted }
+        if (target == null) {
+            model.update {
+                it.copy(notice = if (candidates.isEmpty()) ProfileNotice.NoServer else ProfileNotice.Failed)
+            }
+            return
+        }
+        val action = profileNetworkAction(
+            running = snapshot.running,
+            lockdown = lockdown,
+            foreground = resumed,
+            wantsConnection = wanted || settings.canAutoConnect(profile, link.network, link.ssid),
+            trusted = settings.isTrusted(link.network, link.ssid),
+        )
+        if (action == ProfileNetworkAction.RequireProtection) {
+            wanted = true
+            model.update { it.copy(notice = ProfileNotice.ProtectionRequired) }
+            return
+        }
+        if (action == ProfileNetworkAction.ProtectedSwitch) {
+            wanted = true
+            if (lastRejected == target.guid) return
+            lastRejected = target.guid
+            model.update { it.copy(notice = ProfileNotice.Switching) }
+            startAttempt(profile, target)
+            // The ordered daemon command checks lockdown again before it changes the live connection.
+            val sent = requestDaemon(AppConfig.MSG_PROFILE_RESTART, target.guid)
+            if (!sent) {
+                pending = null
+                model.update { it.copy(notice = ProfileNotice.ProtectionRequired) }
+            }
+            return
+        }
+        if (action != ProfileNetworkAction.Connect) return
+        if (VpnService.prepare(app) != null) {
+            model.update { it.copy(notice = ProfileNotice.PermissionRequired) }
+            return
+        }
+        startAttempt(profile, target)
+        if (!vpn.selectConfiguredServer(target.guid)) {
+            pending = null
+            model.update { it.copy(notice = ProfileNotice.Failed) }
+            return
+        }
+        vpn.beginConnectionTransition(ConnectionTransition.Connecting)
+        LauncherManager.startService(app)
+    }
+
+    private fun startAttempt(profile: ProfileMode, target: ProfileServer) {
+        val wait = Pending(profile, target, SystemClock.elapsedRealtime() + 12_000L)
+        pending = wait
+        attempted.add(target.guid)
+        viewModelScope.launch {
+            delay(12_000)
+            if (pending == wait) requests.update { it + 1 }
+        }
+    }
+
+    private suspend fun requestDaemon(command: Int, content: String = ""): Boolean =
+        kotlinx.coroutines.withTimeoutOrNull(4_000L) {
+            suspendCancellableCoroutine { continuation ->
+                MessageHelper.sendMsg2ServiceForResult(app, command, content) { accepted ->
+                    if (continuation.isActive) continuation.resume(accepted)
+                }
+            }
+        } ?: false
+
+    private suspend fun loadServers(rules: ProfileRules? = null): Map<String, ProfileServer> = withContext(Dispatchers.IO) {
+        val countries = ServerBrowserPolicy.decode(MmkvManager.decodeSettingsString(AppConfig.PREF_SERVER_BROWSER)).countries
+        val guids = if (rules == null) MmkvManager.decodeAllServerList() else listOfNotNull(rules.primary) + rules.reserves
+        guids.distinct().mapNotNull { guid ->
+            val profile = MmkvManager.decodeServerConfig(guid) ?: return@mapNotNull null
+            ProfileServer(guid, profile.remarks, countries[guid] ?: countryFromProfileFlag(profile.remarks))
+        }.associateBy(ProfileServer::guid)
+    }
+
+    private data class VpnSnapshot(
+        val guid: String?, val running: Boolean, val error: Boolean,
+        val transition: ConnectionTransition?, val manualStop: Int,
+    )
+    private data class Evaluation(val settings: ConnectionProfiles?, val link: ProfileLink, val vpn: VpnSnapshot, val foreground: Boolean)
+    private data class EvaluationKey(val profile: ProfileMode, val networkHandle: Long, val rules: ProfileRules)
+    private data class Pending(val profile: ProfileMode, val server: ProfileServer, val deadline: Long)
+
+    class Factory(private val application: Application, private val vpn: MainViewModel) : ViewModelProvider.Factory {
+        override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T {
+            require(modelClass == ConnectionProfilesViewModel::class.java)
+            @Suppress("UNCHECKED_CAST")
+            return ConnectionProfilesViewModel(application, vpn) as T
+        }
+    }
+}
+
+private fun observeLink(context: Context) = callbackFlow<ProfileLink> {
+    val manager = ContextCompat.getSystemService(context, ConnectivityManager::class.java)
+    if (manager == null) {
+        trySend(ProfileLink())
+        close()
+        return@callbackFlow
+    }
+    fun publish(network: Network?, capabilities: NetworkCapabilities?) {
+        val type = when {
+            network == null || capabilities == null -> ProfileNetwork.Offline
+            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> ProfileNetwork.Wifi
+            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> ProfileNetwork.Mobile
+            else -> ProfileNetwork.Other
+        }
+        val name = if (type == ProfileNetwork.Wifi) readWifiName(context, capabilities) else null
+        trySend(ProfileLink(type, network?.networkHandle ?: -1, name))
+    }
+    fun initial(lost: Network? = null) {
+        val current = manager.activeNetwork
+        val available = current?.takeUnless { it == lost }
+        publish(available, available?.let(manager::getNetworkCapabilities))
+    }
+    initial()
+    val delegate = object {
+        fun changed(network: Network, capabilities: NetworkCapabilities) { publish(network, capabilities) }
+        fun lost(network: Network) { initial(network) }
+    }
+    val callback = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        object : ConnectivityManager.NetworkCallback(ConnectivityManager.NetworkCallback.FLAG_INCLUDE_LOCATION_INFO) {
+            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+                delegate.changed(network, capabilities)
+            }
+            override fun onLost(network: Network) { delegate.lost(network) }
+        }
+    } else {
+        object : ConnectivityManager.NetworkCallback() {
+            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+                delegate.changed(network, capabilities)
+            }
+            override fun onLost(network: Network) { delegate.lost(network) }
+        }
+    }
+    val registered = runCatching { manager.registerDefaultNetworkCallback(callback) }
+        .onFailure { LogUtil.w(AppConfig.TAG, "Failed to observe the connection profile network", it) }.isSuccess
+    awaitClose {
+        if (registered) runCatching { manager.unregisterNetworkCallback(callback) }
+            .onFailure { LogUtil.w(AppConfig.TAG, "Failed to release the profile network callback", it) }
+    }
+}
+
+private fun readWifiName(context: Context, capabilities: NetworkCapabilities?): String? {
+    val info = try {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) capabilities?.transportInfo as? WifiInfo
+        else legacyWifiInfo(context)
+    } catch (_: SecurityException) {
+        null
+    }
+    return info?.ssid?.let(ConnectionProfilesStorage::normalizedSsid)
+}
+
+/** Before Android 12 the callback lacks location access. Remove when minSdk reaches 31. */
+@Suppress("DEPRECATION")
+private fun legacyWifiInfo(context: Context): WifiInfo? =
+    ContextCompat.getSystemService(context.applicationContext, WifiManager::class.java)?.connectionInfo

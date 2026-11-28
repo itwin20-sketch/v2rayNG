@@ -38,6 +38,7 @@ data class MainUiState(
     val connectionTest: ConnectionTestResult? = null,
     val connectionError: Boolean = false,
     val connectionTransition: ConnectionTransition? = null,
+    val profileManualStop: Int = 0,
     val isTesting: Boolean = false,
     val status: MainStatus = MainStatus.Disconnected,
     val searchQuery: String = "",
@@ -99,6 +100,7 @@ sealed class MainServiceEvent {
     data object StateStartSuccess : MainServiceEvent()
     data class StateStartFailure(val message: String? = null) : MainServiceEvent()
     data object StateStopSuccess : MainServiceEvent()
+    data object ProfileManualStop : MainServiceEvent()
     data class ProxyTraffic(val sample: ProxyTrafficSample) : MainServiceEvent()
     data class MeasureDelayResult(val result: ConnectionTestResult, val requestId: String) : MainServiceEvent()
     data class MeasureDelayCancelled(val requestId: String) : MainServiceEvent()

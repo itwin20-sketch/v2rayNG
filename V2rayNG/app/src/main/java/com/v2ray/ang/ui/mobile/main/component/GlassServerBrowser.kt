@@ -87,7 +87,7 @@ internal enum class ServerBrowserTab(@StringRes val label: Int) {
 }
 
 @StringRes
-private fun ServerRegion.label(): Int = when (this) {
+internal fun ServerRegion.label(): Int = when (this) {
     ServerRegion.Europe -> R.string.browser_europe
     ServerRegion.Asia -> R.string.browser_asia
     ServerRegion.NorthAmerica -> R.string.browser_north_america

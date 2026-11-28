@@ -100,11 +100,15 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import java.util.Locale
 import com.v2ray.ang.vm.ServiceChecksViewModel
+import com.v2ray.ang.vm.ConnectionProfilesViewModel
 
 @Composable
 internal fun GlassVpnHome(
     layout: HomeLayout,
     serviceChecks: ServiceChecksViewModel,
+    profiles: ConnectionProfilesViewModel,
+    onAndroidSettings: () -> Unit,
+    onRequestWifiPermission: () -> Unit,
     server: ServerRowUiModel?,
     uiState: MainUiState,
     traffic: HomeTraffic?,
@@ -171,7 +175,7 @@ internal fun GlassVpnHome(
                 }
                 GlassHeaderAction(
                     R.drawable.ic_logcat_24dp, R.string.glass_home_diagnostics, palette,
-                ) { onNavigate(MainDestination.Logcat) }
+                ) { onNavigate(MainDestination.Diagnostics) }
                 if (onEdit != null) {
                     GlassHeaderAction(R.drawable.ic_edit_24dp, R.string.glass_home_edit, palette, onEdit)
                 }
@@ -181,7 +185,7 @@ internal fun GlassVpnHome(
             }
 
             if (HomeBlock.Profiles in visibleBlocks && visibleBlocks.first() == HomeBlock.Profiles) {
-                GlassProfileStrip(palette)
+                GlassConnectionProfiles(profiles, palette, onAndroidSettings, onRequestWifiPermission)
             }
 
             Column(
@@ -223,7 +227,7 @@ internal fun GlassVpnHome(
             for (block in visibleBlocks) {
                 when (block) {
                     HomeBlock.Profiles -> {
-                        if (visibleBlocks.first() != block) GlassProfileStrip(palette)
+                        if (visibleBlocks.first() != block) GlassConnectionProfiles(profiles, palette, onAndroidSettings, onRequestWifiPermission)
                     }
                     HomeBlock.Server -> GlassSelectedServer(
                         server, favorite, palette, inset, onServers, onFavorite,
@@ -308,29 +312,6 @@ private fun ConnectionDuration(startedAt: Long, palette: GlassPalette) {
         }
     }
     Text(DateUtils.formatElapsedTime(elapsed), color = palette.secondary, style = MaterialTheme.typography.labelMedium)
-}
-
-@Composable
-private fun GlassProfileStrip(palette: GlassPalette) {
-    GlassHomeSection(palette, 10.dp) {
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                stringResource(R.string.glass_home_profiles_networks),
-                modifier = Modifier.weight(1f),
-                color = palette.foreground,
-                style = MaterialTheme.typography.labelMedium,
-            )
-            Text(
-                stringResource(R.string.glass_home_pending),
-                color = palette.secondary,
-                style = MaterialTheme.typography.labelSmall,
-            )
-        }
-    }
 }
 
 @Composable
@@ -773,7 +754,7 @@ private fun GlassConnectionOrb(
         animationSpec = tween(if (reducedEffects) 0 else 220),
         label = "Connection glow",
     )
-    Canvas(Modifier.size(96.dp)) {
+    Canvas(Modifier.size(76.8.dp)) {
         val radius = size.minDimension / 2f
         val edgeWidth = 1.dp.toPx()
         val fill = if (isRunning) palette.activeControl else palette.idleControl
@@ -826,7 +807,7 @@ internal fun GlassHomeNavigation(
     onHome: () -> Unit,
     onServers: () -> Unit,
     onSubscriptions: () -> Unit,
-    onLogs: () -> Unit,
+    onDiagnostics: () -> Unit,
     onSettings: () -> Unit,
 ) {
     val palette = glassPalette(dark)
@@ -839,7 +820,7 @@ internal fun GlassHomeNavigation(
         GlassTab(R.drawable.ic_nav_home_24dp, stringResource(R.string.glass_home), section == MainSection.Home, onHome),
         GlassTab(R.drawable.ic_nav_servers_24dp, stringResource(R.string.glass_servers), section == MainSection.Servers, onServers),
         GlassTab(R.drawable.ic_subscriptions_24dp, stringResource(R.string.glass_subscriptions), section == MainSection.Subscriptions, onSubscriptions),
-        GlassTab(MainDestination.Logcat.iconRes, stringResource(R.string.glass_logs), section == MainSection.Logs, onLogs),
+        GlassTab(MainDestination.Diagnostics.iconRes, stringResource(R.string.glass_home_diagnostics), section == MainSection.Diagnostics, onDiagnostics),
         GlassTab(MainDestination.Settings.iconRes, stringResource(R.string.title_settings), section == MainSection.Settings, onSettings),
     )
     Box(
