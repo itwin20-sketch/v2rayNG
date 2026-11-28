@@ -1,6 +1,9 @@
 package com.v2ray.ang.handler
 
 import com.google.gson.JsonParser
+import com.v2ray.ang.dto.DoctorEgress
+import java.net.Inet4Address
+import java.net.Inet6Address
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -60,6 +63,43 @@ internal class ServiceCheckTransport(
         } catch (error: IOException) {
             val (issue, code) = classify(error, resolver = false)
             unavailable(issue, code)
+        }
+    }
+
+    /** Each request uses the same authenticated loopback-only transport as the service catalog. */
+    suspend fun egress(): DoctorEgress = coroutineScope {
+        val ipv4 = async { egressFamily("https://api.ipify.org/", 1) }
+        val ipv6 = async { egressFamily("https://api6.ipify.org/", 28) }
+        val geo = async { egressBody("https://api.ip.sb/geoip") }
+        val v4 = ipv4.await()
+        val v6 = ipv6.await()
+        val geoDoc = geo.await()?.let { runCatching { JsonParser.parseString(it).asJsonObject }.getOrNull() }
+        val geoIp = publicDnsAddress(geoDoc?.get("ip")?.takeIf { it.isJsonPrimitive }?.asString.orEmpty())?.hostAddress
+        val country = geoDoc?.get("country_code")?.takeIf { it.isJsonPrimitive }?.asString
+            ?.takeIf { it.matches(Regex("[A-Z]{2}")) && geoIp != null && geoIp in listOf(v4.first, v6.first) }
+        DoctorEgress(v4.first, v6.first, country, v4.second || v6.second)
+    }
+
+    private suspend fun egressFamily(url: String, type: Int): Pair<String?, Boolean> {
+        val host = url.toHttpUrl().host
+        val lookup = resolveType(resolver, host, type)
+        val raw = egressBody(url, lookup.addresses)?.trim().orEmpty()
+        val address = publicDnsAddress(raw)
+        val expected = if (type == 1) address is Inet4Address else address is Inet6Address
+        return address?.hostAddress?.takeIf { expected } to lookup.addresses.isNotEmpty()
+    }
+
+    private suspend fun egressBody(url: String, candidates: List<InetAddress>? = null): String? {
+        val uri = url.toHttpUrl()
+        val addresses = candidates ?: resolve(uri.host).addresses
+        if (addresses.isEmpty()) return null
+        return try {
+            client(uri.host, addresses).fetch(Request.Builder().url(uri).build()) { response ->
+                val source = response.body.source()
+                if (response.isSuccessful && !source.request(4097)) source.readUtf8() else null
+            }
+        } catch (_: IOException) {
+            null
         }
     }
 

@@ -1,5 +1,8 @@
 package com.v2ray.ang.vm
 
+import java.util.UUID
+import com.v2ray.ang.dto.DoctorProbe
+import com.v2ray.ang.dto.DoctorRequest
 import android.app.Application
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -117,6 +120,7 @@ class MainViewModel(
     private val preloadDispatcher: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(1)
 
     // Probe results are finite and must remain lossless until the ViewModel coalesces them.
+    private var doctorReply: Pair<String, CompletableDeferred<DoctorProbe?>>? = null
     private var smartHealthReply: Pair<String, CompletableDeferred<Boolean?>>? = null
     private val mainServiceEventChannel = Channel<MainServiceEvent>(Channel.UNLIMITED)
 
@@ -134,6 +138,8 @@ class MainViewModel(
 
                 AppConfig.MSG_STATE_STOP_SUCCESS -> MainServiceEvent.StateStopSuccess
                 AppConfig.MSG_PROFILE_MANUAL_STOP -> MainServiceEvent.ProfileManualStop
+                AppConfig.MSG_DOCTOR_RESULT ->
+                    safeIntent.serializable<DoctorProbe>("content")?.let { MainServiceEvent.Doctor(requestId, it) }
                 AppConfig.MSG_SMART_HEALTH_RESULT ->
                     MainServiceEvent.SmartHealth(requestId, when (safeIntent.getStringExtra("content")) {
                         "ok" -> true
@@ -291,6 +297,9 @@ class MainViewModel(
             }
 
             MainServiceEvent.StateStopSuccess -> updateRunningState(false)
+            is MainServiceEvent.Doctor -> {
+                doctorReply?.takeIf { it.first == event.id }?.second?.complete(event.probe)
+            }
             is MainServiceEvent.SmartHealth -> {
                 smartHealthReply?.takeIf { it.first == event.id }?.second?.complete(event.healthy)
             }
@@ -1231,6 +1240,25 @@ class MainViewModel(
         val guid = withContext(ioDispatcher) { getSelectServer() }
         _uiState.update {
             if (it.selectedGuid == guid) it else it.copy(selectedGuid = guid, connectionTest = null)
+        }
+    }
+
+    internal suspend fun doctorProbe(mode: DoctorRequest): DoctorProbe? {
+        val request = UUID.randomUUID().toString() to CompletableDeferred<DoctorProbe?>()
+        doctorReply = request
+        return try {
+            MessageHelper.sendMsg2ServiceForResult(app, AppConfig.MSG_DOCTOR_PROBE, mode.name, request.first,
+                AppConfig.BROADCAST_ACTION_DOCTOR) { accepted ->
+                if (!accepted) request.second.complete(null)
+            }
+            withTimeoutOrNull(when (mode) {
+                DoctorRequest.Deep -> 85_000L
+                DoctorRequest.Latency -> 50_000L
+                DoctorRequest.Quick, DoctorRequest.Monitor -> 26_000L
+            }) { request.second.await() }
+        } finally {
+            if (!request.second.isCompleted) MessageHelper.cancelDoctor(app, request.first)
+            if (doctorReply === request) doctorReply = null
         }
     }
 

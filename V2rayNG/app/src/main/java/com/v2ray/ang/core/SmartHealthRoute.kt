@@ -7,7 +7,7 @@ private val smartProxyProtocols = setOf("vless", "vmess", "trojan", "shadowsocks
     "http", "wireguard", "hysteria", "hysteria2", "masque")
 
 /** Native HTTP checks have no inbound tag. Accept only configurations that guarantee a proxy route. */
-internal fun canProbeSmartRoute(config: String): Boolean = runCatching {
+internal fun canProbeSmartRoute(config: String, inboundTags: Set<String> = emptySet()): Boolean = runCatching {
     val root = JsonParser.parseString(config).asJsonObject
     val outbounds = root.getAsJsonArray("outbounds") ?: return false
     val primary = outbounds.firstOrNull()?.asJsonObject ?: return false
@@ -18,7 +18,7 @@ internal fun canProbeSmartRoute(config: String): Boolean = runCatching {
     val rules = root.getAsJsonObject("routing")?.getAsJsonArray("rules") ?: return true
     rules.all { entry ->
         val rule = entry.asJsonObject
-        rule.getAsJsonArray("inboundTag")?.size()?.let { it > 0 } == true ||
+        rule.getAsJsonArray("inboundTag")?.takeIf { it.size() > 0 }?.none { it.asString in inboundTags } == true ||
             rule.get("network")?.asString == "udp" ||
             (rule.get("outboundTag")?.asString == AppConfig.TAG_PROXY && !rule.has("balancerTag"))
     }

@@ -12,11 +12,22 @@ import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.system.OsConstants
 import androidx.core.content.ContextCompat
+import android.os.SystemClock
+import com.google.gson.JsonParser
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.contracts.IDialerService
 import com.v2ray.ang.contracts.ServiceControl
 import com.v2ray.ang.dto.ConnectionTestResult
 import com.v2ray.ang.dto.OutboundTrafficStat
+import com.v2ray.ang.dto.DoctorProbe
+import com.v2ray.ang.dto.DoctorRequest
+import com.v2ray.ang.dto.DoctorSample
+import com.v2ray.ang.dto.ProbeFailure
+import com.v2ray.ang.handler.ServiceAvailability
+import com.v2ray.ang.handler.ServiceCatalog
+import com.v2ray.ang.handler.ServiceCheckResult
+import com.v2ray.ang.handler.ServiceCheckTransport
+import com.v2ray.ang.handler.ServiceIssue
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.enums.BrowserDialerMode
 import com.v2ray.ang.extension.delay
@@ -40,6 +51,14 @@ import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
+import okhttp3.Credentials
 import libv2ray.CoreCallbackHandler
 import libv2ray.CoreController
 import libv2ray.ProcessFinder
@@ -59,6 +78,15 @@ object CoreServiceManager {
     @Volatile
     private var smartRouteVerified = false
     private var smartHealthJob: Job? = null
+    private var doctorJob: Job? = null
+    private var doctorRequestId: String? = null
+    private val doctorReceiver = DoctorReceiver()
+    private var doctorOwner: Service? = null
+    private val healthLock = Mutex()
+    @Volatile
+    private var cachedHealth: Pair<Long, DoctorSample>? = null
+    @Volatile
+    private var doctorTransport: ServiceCheckTransport? = null
     private val restartScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var restartJob: Job? = null
 
@@ -133,6 +161,11 @@ object CoreServiceManager {
         ContextCompat.registerReceiver(service, mMsgReceive, mFilter, Utils.receiverFlags())
 
         currentVpnInterface = vpnInterface
+        if (service is VpnService && doctorOwner !== service) {
+            ContextCompat.registerReceiver(service, doctorReceiver, IntentFilter(AppConfig.BROADCAST_ACTION_DOCTOR),
+                ContextCompat.RECEIVER_NOT_EXPORTED)
+            doctorOwner = service
+        }
         launchCore(service, vpnInterface)
         startNetworkMonitor(service)
     }
@@ -165,7 +198,9 @@ object CoreServiceManager {
         if (dialerAddr.isNotNullEmpty()) {
             CoreNativeManager.reconcileBrowserDialer(dialerAddr)
         }
+        cachedHealth = null
         smartRouteVerified = canProbeSmartRoute(result.content)
+        doctorTransport = if (service is VpnService) createDoctorTransport(result.content) else null
         coreController.startLoop(result.content, tunFd)
 
         if (!isRunning()) {
@@ -205,8 +240,10 @@ object CoreServiceManager {
     fun stopCoreLoop(): Boolean {
         smartHealthScope.coroutineContext.cancelChildren()
         smartRouteVerified = false
+        doctorTransport = null
         connectionTestScope.coroutineContext.cancelChildren()
         val service = getService() ?: return false
+        cancelSmartHealth(service)
 
         networkMonitor?.unregister()
         networkMonitor = null
@@ -276,6 +313,8 @@ object CoreServiceManager {
             val tunFd = currentVpnInterface
 
             isReloading = true
+            smartHealthScope.coroutineContext.cancelChildren()
+            doctorTransport = null
             connectionTestScope.coroutineContext.cancelChildren()
             LogUtil.i(AppConfig.TAG, "StartCore-Manager: Core reload start...")
 
@@ -326,15 +365,40 @@ object CoreServiceManager {
         return result
     }
 
-    // The native latency probe uses core.Dial. A proxy or TLS failure never starts a direct request.
+    // Both consumers use the same active native probe, with a short cache to avoid overlapping tests.
+    private suspend fun sampleHealth(fresh: Boolean): DoctorSample? = healthLock.withLock {
+        if (!isRunning() || !smartRouteVerified || isReloading) return@withLock null
+        val now = SystemClock.elapsedRealtime()
+        val recent = cachedHealth
+        if (!fresh && recent != null && recent.second.latency != null && now - recent.first <= 15_000) return@withLock recent.second
+        val measured = try {
+            val latency = coreController.measureDelay(AppConfig.DELAY_TEST_URL)
+            DoctorSample(System.currentTimeMillis(), latency.takeIf { it >= 0 },
+                ProbeFailure.Other.takeIf { latency < 0 })
+        } catch (error: Exception) {
+            val text = error.message.orEmpty().lowercase(java.util.Locale.ROOT)
+            val failure = when {
+                "no such host" in text || "dns" in text -> ProbeFailure.Dns
+                "tls" in text || "x509" in text -> ProbeFailure.Tls
+                "timeout" in text || "deadline exceeded" in text -> ProbeFailure.Timeout
+                else -> ProbeFailure.Other
+            }
+            DoctorSample(System.currentTimeMillis(), failure = failure)
+        }
+        kotlin.coroutines.coroutineContext.ensureActive()
+        cachedHealth = SystemClock.elapsedRealtime() to measured
+        measured
+    }
+
     private fun checkSmartHealth(service: Service, requestId: String) {
         if (service !is VpnService || requestId.isBlank() || smartHealthJob?.isActive == true) return
         smartHealthJob = smartHealthScope.launch {
             if (isReloading) return@launch
+            val sample = sampleHealth(fresh = false)
             val result = when {
                 !isRunning() -> "failed"
-                !smartRouteVerified -> "unknown"
-                runCatching { coreController.measureDelay(AppConfig.DELAY_TEST_URL) >= 0L }.getOrDefault(false) -> "ok"
+                sample == null -> "unknown"
+                sample.latency != null -> "ok"
                 else -> "failed"
             }
             ensureActive()
@@ -342,8 +406,100 @@ object CoreServiceManager {
         }
     }
 
+    private fun createDoctorTransport(config: String): ServiceCheckTransport? {
+        val port = SettingsManager.getHttpPort()
+        if (!Utils.isXray() || port !in 1..65535 || currentConfig?.configType == com.v2ray.ang.enums.EConfigType.CUSTOM ||
+            !canProbeSmartRoute(config, setOf("socks"))
+        ) return null
+        val hasListener = runCatching {
+            JsonParser.parseString(config).asJsonObject.getAsJsonArray("inbounds").any {
+                val inbound = it.asJsonObject
+                inbound.get("tag")?.asString == "socks" && inbound.get("protocol")?.asString == "socks" &&
+                    inbound.get("port")?.asInt == port
+            }
+        }.getOrDefault(false)
+        if (!hasListener) return null
+        val username = SettingsManager.getSocksUsername()
+        val password = SettingsManager.getSocksPassword()
+        return ServiceCheckTransport(port, if (username != null && password != null) Credentials.basic(username, password) else null)
+    }
+
+    private fun checkDoctor(service: Service, mode: DoctorRequest, id: String): Boolean {
+        if (service !is VpnService || id.length != 36 || doctorJob?.isActive == true || isReloading) return false
+        doctorRequestId = id
+        doctorJob = smartHealthScope.launch {
+            val descriptor = currentVpnInterface
+            val running = isRunning()
+            val tun = descriptor?.fileDescriptor?.valid() == true
+            val snapshot = DoctorProbe(System.currentTimeMillis(), running, tun,
+                hasVpnLockdown(service).takeIf { Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q }, smartRouteVerified)
+            if (!running || !tun) {
+                MessageHelper.sendMsg2UI(service, AppConfig.MSG_DOCTOR_RESULT, snapshot, id)
+                return@launch
+            }
+            val transport = doctorTransport
+            val result = coroutineScope {
+                val extra = async { if (mode == DoctorRequest.Quick || mode == DoctorRequest.Deep) transport?.egress() else null }
+                val services = async {
+                    if (mode != DoctorRequest.Deep || transport == null) return@async emptyMap()
+                    val workers = Semaphore(3)
+                    ServiceCatalog.defaults.map { entry ->
+                        async {
+                            entry.id to workers.withPermit {
+                                try {
+                                    transport.check(entry)
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (error: Exception) {
+                                    LogUtil.w(AppConfig.TAG, "Doctor service check ${entry.id}: ${error.javaClass.simpleName}")
+                                    ServiceCheckResult(ServiceAvailability.Unavailable, System.currentTimeMillis(),
+                                        issue = ServiceIssue.Transport)
+                                }
+                            }
+                        }
+                    }.awaitAll().toMap()
+                }
+                val samples = List(if (mode == DoctorRequest.Deep || mode == DoctorRequest.Latency) 3 else 1) { index ->
+                    sampleHealth(fresh = index > 0)
+                }.filterNotNull()
+                snapshot.copy(samples = samples, egress = extra.await(), services = services.await())
+            }
+            ensureActive()
+            if (descriptor === currentVpnInterface && !isReloading && isRunning()) {
+                MessageHelper.sendMsg2UI(service, AppConfig.MSG_DOCTOR_RESULT, result, id)
+            }
+        }
+        return true
+    }
+
     internal fun cancelSmartHealth(service: Service) {
         if (getService() === service) smartHealthScope.coroutineContext.cancelChildren()
+        if (doctorOwner === service) {
+            doctorOwner = null
+            doctorRequestId = null
+            try {
+                service.unregisterReceiver(doctorReceiver)
+            } catch (error: IllegalArgumentException) {
+                LogUtil.w(AppConfig.TAG, "VPN diagnostics receiver cleanup", error)
+            }
+        }
+    }
+
+    private class DoctorReceiver : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val service = doctorOwner ?: return
+            val message = intent ?: return
+            when (message.getIntExtra("key", 0)) {
+                AppConfig.MSG_DOCTOR_PROBE -> {
+                    val mode = DoctorRequest.entries.firstOrNull { it.name == message.getStringExtra("content") }
+                    val id = message.getStringExtra(MessageHelper.EXTRA_REQUEST_ID).orEmpty()
+                    if (isOrderedBroadcast && mode != null && checkDoctor(service, mode, id)) resultCode = Activity.RESULT_OK
+                }
+                AppConfig.MSG_DOCTOR_CANCEL -> {
+                    if (doctorRequestId == message.getStringExtra("content")) doctorJob?.cancel()
+                }
+            }
+        }
     }
 
     /**

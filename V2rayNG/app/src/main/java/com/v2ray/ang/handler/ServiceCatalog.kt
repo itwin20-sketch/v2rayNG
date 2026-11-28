@@ -89,7 +89,7 @@ internal data class ServiceCheckResult(
     val latencyMillis: Long? = null,
     val issue: ServiceIssue? = null,
     val code: Int? = null,
-) {
+) : java.io.Serializable {
     companion object {
         fun http(code: Int, elapsedMillis: Long, now: Long): ServiceCheckResult {
             val issue = when (code) {

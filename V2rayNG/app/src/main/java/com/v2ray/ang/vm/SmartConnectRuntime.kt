@@ -24,6 +24,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -44,13 +46,21 @@ internal data class SmartJournalEntry(val time: Long, val event: SmartEvent)
 
 internal object SmartJournal {
     private val version = MutableStateFlow(0)
+    private val storage = Mutex()
     val revision = version.asStateFlow()
 
     suspend fun read(): List<SmartJournalEntry> = withContext(Dispatchers.IO) { readStored() }
 
     suspend fun append(event: SmartEvent) = withContext(Dispatchers.IO) {
-        val entry = SmartJournalEntry(System.currentTimeMillis(), event)
-        val encoded = (listOf(entry) + readStored()).take(60).joinToString("\n") { "${it.time}|${it.event.name}" }
+        storage.withLock {
+            val entry = SmartJournalEntry(System.currentTimeMillis(), event)
+            write((listOf(entry) + readStored()).take(60).joinToString("\n") { "${it.time}|${it.event.name}" })
+        }
+    }
+
+    suspend fun clear() = withContext(Dispatchers.IO) { storage.withLock { write("") } }
+
+    private fun write(encoded: String) {
         if (MmkvManager.encodeSettings(AppConfig.PREF_SMART_JOURNAL, encoded)) {
             version.update { it + 1 }
         } else {
@@ -63,7 +73,7 @@ internal object SmartJournal {
             val time = row.substringBefore('|').toLongOrNull() ?: return@mapNotNull null
             val event = SmartEvent.entries.find { it.name == row.substringAfter('|') } ?: return@mapNotNull null
             SmartJournalEntry(time, event)
-        }.toList()
+        }.filter { it.time >= System.currentTimeMillis() - com.v2ray.ang.ui.mobile.doctor.DOCTOR_RETENTION_MS }.toList()
 }
 
 /** Recovery scheduling belongs to the mobile task. Probes and guarded switching belong to the daemon. */

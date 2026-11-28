@@ -55,6 +55,8 @@ object AppConfig {
     const val PREF_SPEED_ENABLED = "pref_speed_enabled"
     const val PREF_HOME_LAYOUT = "pref_home_layout"
     const val PREF_VPN_STOP_TOKEN = "pref_vpn_stop_token"
+    const val PREF_DOCTOR_HISTORY = "pref_doctor_history"
+    const val PREF_DOCTOR_MONITOR = "pref_doctor_monitor"
     const val PREF_SMART_JOURNAL = "pref_smart_journal"
     const val PREF_CONNECTION_PROFILES = "pref_connection_profiles"
     const val PREF_SERVICE_LAYOUT = "pref_service_layout"
@@ -109,6 +111,7 @@ object AppConfig {
 
     /** Broadcast actions. */
     const val BROADCAST_ACTION_SERVICE = "$ANG_PACKAGE.action.service"
+    const val BROADCAST_ACTION_DOCTOR = "$ANG_PACKAGE.action.doctor"
     const val BROADCAST_ACTION_ACTIVITY = "$ANG_PACKAGE.action.activity"
     const val BROADCAST_ACTION_WIDGET_CLICK = "$ANG_PACKAGE.action.widget.click"
 
@@ -210,6 +213,9 @@ object AppConfig {
     const val MSG_PROFILE_MANUAL_STOP = 85
     const val MSG_SMART_HEALTH = 86
     const val MSG_SMART_HEALTH_RESULT = 87
+    const val MSG_DOCTOR_PROBE = 88
+    const val MSG_DOCTOR_RESULT = 89
+    const val MSG_DOCTOR_CANCEL = 90
     const val MSG_MEASURE_DELAY = 6
     const val MSG_MEASURE_DELAY_RESULT = 61
     const val MSG_MEASURE_DELAY_CANCEL = 62

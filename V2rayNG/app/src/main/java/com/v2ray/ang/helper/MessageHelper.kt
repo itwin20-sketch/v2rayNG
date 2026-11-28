@@ -38,6 +38,7 @@ object MessageHelper {
         what: Int,
         content: Serializable,
         requestId: String? = null,
+        action: String = AppConfig.BROADCAST_ACTION_SERVICE,
         onResult: (handled: Boolean) -> Unit,
     ) {
         val resultReceiver = object : BroadcastReceiver() {
@@ -47,7 +48,7 @@ object MessageHelper {
         }
         try {
             ctx.sendOrderedBroadcast(
-                messageIntent(AppConfig.BROADCAST_ACTION_SERVICE, what, content).apply {
+                messageIntent(action, what, content).apply {
                     requestId?.let { putExtra(EXTRA_REQUEST_ID, it) }
                 },
                 null,
@@ -61,6 +62,10 @@ object MessageHelper {
             LogUtil.e(AppConfig.TAG, "Failed to send ordered message to service", e)
             onResult(false)
         }
+    }
+
+    internal fun cancelDoctor(ctx: Context, id: String) {
+        sendMsg(ctx, AppConfig.BROADCAST_ACTION_DOCTOR, AppConfig.MSG_DOCTOR_CANCEL, id)
     }
 
     /**
