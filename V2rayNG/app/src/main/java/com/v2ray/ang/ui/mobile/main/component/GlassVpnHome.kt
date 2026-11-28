@@ -3,7 +3,11 @@ package com.v2ray.ang.ui.mobile.main.component
 import android.os.SystemClock
 import android.text.format.DateUtils
 import android.text.format.Formatter
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -88,7 +92,9 @@ import com.v2ray.ang.ui.mobile.compose.glassSurface
 import com.v2ray.ang.ui.mobile.main.HomeBlock
 import com.v2ray.ang.ui.mobile.main.HomeLayout
 import com.v2ray.ang.ui.mobile.main.HomeTraffic
+import com.v2ray.ang.ui.mobile.main.ConnectionTransition
 import com.v2ray.ang.ui.mobile.main.MainAction
+import com.v2ray.ang.ui.mobile.main.serverCountryFlag
 import com.v2ray.ang.ui.mobile.main.MainUiState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -556,8 +562,8 @@ private fun GlassTrafficChart(rates: List<Long>, accent: Color, secondary: Color
 @Composable
 internal fun GlassConnectionDock(
     server: ServerRowUiModel?,
-    isRunning: Boolean,
-    connectionError: Boolean,
+    state: MainUiState,
+    country: String?,
     traffic: HomeTraffic?,
     dark: Boolean,
     onServers: (() -> Unit)?,
@@ -565,6 +571,8 @@ internal fun GlassConnectionDock(
     onTest: () -> Unit,
     onToggle: () -> Unit,
 ) {
+    val isRunning = state.isRunning
+    val transition = state.connectionTransition
     val toggleLabel = stringResource(if (isRunning) R.string.glass_disconnect else R.string.glass_connect)
     val palette = glassPalette(dark)
     val expandLabel = stringResource(R.string.glass_home_statistics)
@@ -572,7 +580,9 @@ internal fun GlassConnectionDock(
     val context = LocalContext.current
     val status = stringResource(
         when {
-            connectionError -> R.string.toast_services_failure
+            transition == ConnectionTransition.Connecting -> R.string.dock_connecting
+            transition == ConnectionTransition.Reconnecting -> R.string.dock_reconnecting
+            state.connectionError -> R.string.toast_services_failure
             isRunning -> R.string.connection_connected_tv
             else -> R.string.connection_not_connected
         }
@@ -581,13 +591,29 @@ internal fun GlassConnectionDock(
         val aggregate = it.downloadBytesPerSecond + it.uploadBytesPerSecond
         stringResource(R.string.glass_traffic_rate, Formatter.formatShortFileSize(context, aggregate))
     }
-    val ping = server?.testDelayMillis?.takeIf { it > 0 }?.let {
+    val delay = state.connectionTest?.delayMillis?.takeIf { it >= 0L }
+        ?: server?.testDelayMillis?.takeIf { it > 0 }
+    val ping = delay?.let {
         stringResource(R.string.server_test_delay_value, it)
     }
     val detail = listOfNotNull(status, ping, speed).joinToString(" · ")
     val foreground = palette.foreground
     val secondary = palette.secondary
-    val failureColor = if (connectionError) MaterialTheme.colorScheme.error else null
+    val pulse = if (transition == ConnectionTransition.Connecting && !rememberReducedGlassEffects()) {
+        val light by rememberInfiniteTransition(label = "VPN connecting").animateFloat(
+            initialValue = 0.66f, targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(760), RepeatMode.Reverse),
+            label = "VPN connecting color",
+        )
+        light
+    } else 1f
+    val stateColor = when {
+        transition == ConnectionTransition.Connecting -> palette.accent.copy(alpha = pulse)
+        transition == ConnectionTransition.Reconnecting -> Color(0xFFBB671E)
+        state.connectionError -> MaterialTheme.colorScheme.error
+        isRunning -> palette.connected
+        else -> secondary
+    }
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         Row(
             Modifier
@@ -625,15 +651,18 @@ internal fun GlassConnectionDock(
             ) {
                 Box(
                     Modifier.size(7.dp).background(
-                        failureColor ?: if (isRunning) palette.connected else secondary, CircleShape
+                        stateColor, CircleShape
                     ),
                 )
+                (country ?: server?.countryFromLabel)?.let { code ->
+                    Text(serverCountryFlag(code), style = MaterialTheme.typography.titleMedium)
+                }
                 GlassServerText(
                     server, foreground, secondary, Modifier.weight(1f),
                     supportingText = detail,
                 )
             }
-            if (isRunning) {
+            if (isRunning && transition == null) {
                 IconButton(onClick = onTest) {
                     Icon(
                         painterResource(R.drawable.ic_stopwatch_24dp),
@@ -644,8 +673,12 @@ internal fun GlassConnectionDock(
             }
             IconButton(
                 onClick = onToggle,
+                enabled = transition == null,
                 modifier = Modifier
-                    .glassControl(palette, active = isRunning, failureColor = failureColor)
+                    .glassControl(
+                        palette, active = isRunning,
+                        failureColor = if (transition != null || state.connectionError) stateColor else null,
+                    )
                     .semantics { contentDescription = toggleLabel },
             ) {
                 Canvas(Modifier.size(22.dp)) {
@@ -786,7 +819,7 @@ private fun DrawScope.drawPowerSymbol(color: Color, radius: Float, strokeWidth: 
 
 @Composable
 internal fun GlassHomeNavigation(
-    showServers: Boolean,
+    section: MainSection,
     dark: Boolean,
     onHome: () -> Unit,
     onServers: () -> Unit,
@@ -801,11 +834,11 @@ internal fun GlassHomeNavigation(
     val labelStyle = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp)
     val textMeasurer = rememberTextMeasurer()
     val items = listOf(
-        GlassTab(R.drawable.ic_nav_home_24dp, stringResource(R.string.glass_home), !showServers, onHome),
-        GlassTab(R.drawable.ic_nav_servers_24dp, stringResource(R.string.glass_servers), showServers, onServers),
-        GlassTab(R.drawable.ic_subscriptions_24dp, stringResource(R.string.glass_subscriptions), false, onSubscriptions),
-        GlassTab(MainDestination.Logcat.iconRes, stringResource(R.string.glass_logs), false, onLogs),
-        GlassTab(MainDestination.Settings.iconRes, stringResource(R.string.title_settings), false, onSettings),
+        GlassTab(R.drawable.ic_nav_home_24dp, stringResource(R.string.glass_home), section == MainSection.Home, onHome),
+        GlassTab(R.drawable.ic_nav_servers_24dp, stringResource(R.string.glass_servers), section == MainSection.Servers, onServers),
+        GlassTab(R.drawable.ic_subscriptions_24dp, stringResource(R.string.glass_subscriptions), section == MainSection.Subscriptions, onSubscriptions),
+        GlassTab(MainDestination.Logcat.iconRes, stringResource(R.string.glass_logs), section == MainSection.Logs, onLogs),
+        GlassTab(MainDestination.Settings.iconRes, stringResource(R.string.title_settings), section == MainSection.Settings, onSettings),
     )
     Box(
         Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars),

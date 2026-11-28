@@ -1,0 +1,82 @@
+package com.v2ray.ang.ui.main
+
+import com.v2ray.ang.ui.mobile.main.ServerBrowserPolicy
+import com.v2ray.ang.ui.mobile.main.ServerCandidate
+import com.v2ray.ang.ui.mobile.main.ServerRegion
+import com.v2ray.ang.ui.mobile.main.countryFromProfileFlag
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
+
+class ServerBrowserPolicyTest {
+    @Test
+    fun automaticSelectionHonorsPriorityAndExclusions() {
+        val germany = ServerCandidate("de", "Berlin", "VLESS", 38, "DE")
+        val france = ServerCandidate("fr", "Paris", "VLESS", 51, "FR")
+        val japan = ServerCandidate("jp", "Tokyo", "VLESS", 18, "JP")
+        val unknown = ServerCandidate("unknown", "Private", "VLESS", 1, null)
+        val unavailable = france.copy(guid = "offline", delay = -1)
+        val untested = france.copy(guid = "untested", delay = 0)
+        val candidates = listOf(germany, france, japan, unknown, unavailable, untested)
+        val policy = ServerBrowserPolicy(excludedCountries = setOf("DE"), excludedRegions = setOf(ServerRegion.Asia))
+
+        assertEquals(france, policy.best(candidates, null))
+        assertNull(policy.best(candidates, ServerRegion.Asia))
+        assertNull(policy.best(listOf(germany, unknown, unavailable, untested), null))
+        val asiaFirst = policy.copy(
+            excludedRegions = emptySet(),
+            priorities = listOf(ServerRegion.Asia, ServerRegion.Europe),
+        )
+        assertEquals(japan, asiaFirst.best(candidates, null))
+        assertEquals(france, asiaFirst.best(candidates, ServerRegion.Europe))
+    }
+
+    @Test
+    fun importedFlagsUseOnlyValidCountryCodes() {
+        assertEquals("JP", countryFromProfileFlag("VPN 🇯🇵 Tokyo"))
+        assertEquals("SE", countryFromProfileFlag("🇸🇪 Stockholm"))
+        assertNull(countryFromProfileFlag("Stockholm"))
+        assertNull(countryFromProfileFlag("🏳️‍🌈 Regional"))
+        assertNull(countryFromProfileFlag("🇿🇿 Example"))
+    }
+
+    @Test
+    fun favoritesMigrateAndKeepManualOrderWithinPinBuckets() {
+        val old = ServerBrowserPolicy.decode(null, setOf("c", "b", "a"))
+        assertEquals(listOf("a", "b", "c"), old.favorites)
+        val pinned = old.togglePin("b").togglePin("c")
+        assertEquals(pinned, pinned.moveFavorite("c", "a"))
+        val ordered = pinned.moveFavorite("c", "b").copy(
+            countries = mapOf("c" to "SE"),
+            excludedCountries = setOf("US"),
+            excludedRegions = setOf(ServerRegion.Europe),
+            hideUnavailable = true,
+        )
+        assertEquals(ordered, ServerBrowserPolicy.decode(ordered.encode(), setOf("legacy")))
+        val rows = listOf("a", "b", "c", "d").map { ServerCandidate(it, it, "VLESS", 10, "SE") }
+        assertEquals(listOf("c", "b", "a"), ordered.filtered(rows, true, null, "").map { it.guid })
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = [100, 500, 1000])
+    fun searchesAndSortsLargeListsWithoutLosingUnmeasuredServers(size: Int) {
+        val candidates = (1..size).map { number ->
+            val sweden = number % 2 == 0
+            val country = if (sweden) "SE" else "JP"
+            ServerCandidate(
+                "guid-$number", "Profile $number", if (sweden) "VLESS Reality" else "VMESS",
+                when (number) { 2 -> -1L; 4 -> 0L; else -> (size - number + 1).toLong() },
+                country, if (sweden) "Швеция" else "Япония",
+            )
+        }
+        val policy = ServerBrowserPolicy(sortByDelay = true, hideUnavailable = true)
+        val result = policy.filtered(candidates, false, ServerRegion.Europe, "швеция ReALity")
+        assertEquals(size / 2 - 1, result.size)
+        assertEquals("guid-$size", result.first().guid)
+        assertEquals("guid-4", result.last().guid)
+        assertTrue(result.dropLast(1).zipWithNext().all { (first, second) -> first.delay <= second.delay })
+    }
+}

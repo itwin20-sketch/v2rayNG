@@ -37,7 +37,8 @@ import com.v2ray.ang.handler.MmkvManager.rememberMmkvBool
 import com.v2ray.ang.handler.MmkvManager.rememberMmkvString
 import com.v2ray.ang.handler.SettingsChangeManager
 import com.v2ray.ang.root.RootManager
-import com.v2ray.ang.ui.mobile.base.BaseComponentActivity
+import com.v2ray.ang.ui.mobile.base.DockedSectionActivity
+import com.v2ray.ang.ui.mobile.main.component.MainSection
 import com.v2ray.ang.ui.mobile.compose.AppTopBar
 import com.v2ray.ang.ui.mobile.compose.CollapsiblePreferenceGroupHeader
 import com.v2ray.ang.ui.mobile.compose.NavigationBarsSpacer
@@ -52,7 +53,8 @@ import com.v2ray.ang.util.Utils
 import com.v2ray.ang.vm.SettingsViewModel
 import kotlinx.coroutines.launch
 
-class SettingsActivity : BaseComponentActivity() {
+class SettingsActivity : DockedSectionActivity() {
+    override val mainSection = MainSection.Settings
 
     private val viewModel: SettingsViewModel by viewModels()
 
@@ -66,7 +68,7 @@ class SettingsActivity : BaseComponentActivity() {
     }
 
     @Composable
-    override fun ScreenContent() {
+    override fun SectionContent() {
         SettingsScreen(
             viewModel = viewModel,
             onBackClick = { finish() },

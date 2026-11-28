@@ -26,6 +26,8 @@ internal data class HomeTraffic(
 /**
  * Main UI state
  */
+enum class ConnectionTransition { Connecting, Reconnecting }
+
 data class MainUiState(
     val groups: List<GroupMapItem> = emptyList(),
     val selectedGroupId: String = "",
@@ -35,6 +37,7 @@ data class MainUiState(
     val connectedAtElapsedMillis: Long? = null,
     val connectionTest: ConnectionTestResult? = null,
     val connectionError: Boolean = false,
+    val connectionTransition: ConnectionTransition? = null,
     val isTesting: Boolean = false,
     val status: MainStatus = MainStatus.Disconnected,
     val searchQuery: String = "",

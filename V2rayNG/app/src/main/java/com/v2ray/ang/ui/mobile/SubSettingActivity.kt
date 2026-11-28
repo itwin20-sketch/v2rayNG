@@ -44,7 +44,8 @@ import com.v2ray.ang.R
 import com.v2ray.ang.extension.toTrafficString
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.MmkvManager.rememberMmkvBool
-import com.v2ray.ang.ui.mobile.base.BaseComponentActivity
+import com.v2ray.ang.ui.mobile.base.DockedSectionActivity
+import com.v2ray.ang.ui.mobile.main.component.MainSection
 import com.v2ray.ang.ui.mobile.compose.AppTopBar
 import com.v2ray.ang.ui.mobile.compose.DeleteConfirmDialog
 import com.v2ray.ang.ui.mobile.compose.ItemDivider
@@ -66,7 +67,8 @@ private enum class SubscriptionShareAction(@StringRes val labelRes: Int) {
 
 private data class SubscriptionDeleteTarget(val guid: String, val name: String)
 
-class SubSettingActivity : BaseComponentActivity() {
+class SubSettingActivity : DockedSectionActivity() {
+    override val mainSection = MainSection.Subscriptions
     private val viewModel: SubscriptionsViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -74,7 +76,7 @@ class SubSettingActivity : BaseComponentActivity() {
     }
 
     @Composable
-    override fun ScreenContent() {
+    override fun SectionContent() {
         val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
         SubSettingScreen(
             viewModel = viewModel,
