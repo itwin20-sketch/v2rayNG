@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="soft_show_services">显示服务</string>
+    <string name="soft_import">导入</string>
+    <string name="soft_update_all">全部更新</string>
+    <string name="soft_update">更新</string>
+</resources>

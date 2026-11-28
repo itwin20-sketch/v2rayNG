@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="soft_show_services">نمایش سرویس‌ها</string>
+    <string name="soft_import">وارد کردن</string>
+    <string name="soft_update_all">به‌روزرسانی همه</string>
+    <string name="soft_update">به‌روزرسانی</string>
+</resources>

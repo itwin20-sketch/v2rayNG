@@ -4,7 +4,6 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,13 +16,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -65,19 +59,23 @@ import com.v2ray.ang.ui.mobile.compose.glassSurface
 import com.v2ray.ang.ui.mobile.compose.reorderableDragHandle
 import com.v2ray.ang.ui.mobile.main.MainAction
 import com.v2ray.ang.ui.mobile.main.MainUiState
+import com.v2ray.ang.ui.mobile.main.ProfileMode
+import com.v2ray.ang.ui.mobile.main.ProfileRules
+import com.v2ray.ang.ui.mobile.main.ProfileServer
+import com.v2ray.ang.ui.mobile.main.catalogProfileRules
 import com.v2ray.ang.ui.mobile.main.ServerBrowserPolicy
 import com.v2ray.ang.ui.mobile.main.ServerCandidate
 import com.v2ray.ang.ui.mobile.main.ServerRegion
-import com.v2ray.ang.ui.mobile.main.countryFromProfileFlag
 import com.v2ray.ang.ui.mobile.main.serverCountryCodes
 import com.v2ray.ang.ui.mobile.main.serverCountryFlag
+import com.v2ray.ang.vm.ConnectionProfilesViewModel
 import com.v2ray.ang.vm.MainViewModel
+import com.v2ray.ang.vm.ServiceChecksViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
-import sh.calvin.reorderable.rememberReorderableLazyGridState
 import java.util.Locale
 
 internal enum class ServerBrowserTab(@StringRes val label: Int) {
@@ -102,6 +100,7 @@ private data class BrowserFilterKey(
     val query: String,
     val region: ServerRegion?,
     val tab: ServerBrowserTab,
+    val rules: ProfileRules?,
 )
 
 private data class BrowserResults(val key: BrowserFilterKey, val shown: List<ServerCandidate>, val testGuids: List<String>)
@@ -110,6 +109,7 @@ private data class BrowserIndex(
     val group: String? = null,
     val rows: Map<String, ServerRowUiModel> = emptyMap(),
     val candidates: List<ServerCandidate> = emptyList(),
+    val profileServers: Map<String, ProfileServer> = emptyMap(),
 )
 
 @Composable
@@ -118,12 +118,22 @@ internal fun GlassServerBrowser(
     uiState: MainUiState,
     policy: ServerBrowserPolicy?,
     query: String,
+    onQueryChange: (String) -> Unit,
+    profiles: ConnectionProfilesViewModel,
+    selectedServer: ServerRowUiModel?,
+    serviceChecks: ServiceChecksViewModel,
+    showServices: Boolean,
+    reducedEffects: Boolean,
+    onToggleServices: () -> Unit,
     palette: GlassPalette,
     onAction: (MainAction) -> Unit,
     onMore: (String, ProfileItem) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var tab by rememberSaveable { mutableStateOf(ServerBrowserTab.All) }
+    var profileFilter by rememberSaveable { mutableStateOf(ProfileMode.Auto) }
+    val profileState by profiles.state.collectAsStateWithLifecycle()
+    val rules = catalogProfileRules(profileState.settings, profileState.link.network, profileFilter)
     var region by rememberSaveable { mutableStateOf<ServerRegion?>(null) }
     var groupId by rememberSaveable { mutableStateOf<String?>(null) }
     var dialog by rememberSaveable { mutableStateOf<String?>(null) }
@@ -155,18 +165,26 @@ internal fun GlassServerBrowser(
                 }.orEmpty()
                 ServerCandidate(row.guid, row.remarks, row.typeDescription, row.testDelayMillis, country, displayName)
             }
-            BrowserIndex(catalogGroup, rows.associateBy(ServerRowUiModel::guid), candidates)
+            BrowserIndex(
+                catalogGroup, rows.associateBy(ServerRowUiModel::guid), candidates,
+                candidates.associate { it.guid to ProfileServer(it.guid, it.name, it.country) },
+            )
         }
     }
-    val filterKey = BrowserFilterKey(catalogGroup, query, region, tab)
+    val filterKey = BrowserFilterKey(catalogGroup, query, region, tab, rules)
     val filtered by produceState<BrowserResults?>(null, index, currentPolicy, filterKey) {
         if (index.group != catalogGroup) return@produceState
         val requestedIndex = index
         if (query.isNotBlank()) delay(180)
         value = withContext(Dispatchers.Default) {
             val favoritesOnly = tab == ServerBrowserTab.Favorites
+            val relevant = if (rules == null) requestedIndex.candidates else {
+                val profileServers = requestedIndex.profileServers
+                val allowed = rules.candidates(profileServers).mapTo(hashSetOf(), ProfileServer::guid)
+                requestedIndex.candidates.filter { it.guid in allowed }
+            }
             val matching = currentPolicy.copy(hideUnavailable = false)
-                .filtered(requestedIndex.candidates, favoritesOnly, region, query)
+                .filtered(relevant, favoritesOnly, region, query)
             BrowserResults(
                 filterKey,
                 if (currentPolicy.hideUnavailable) matching.filter { it.delay >= 0 } else matching,
@@ -178,12 +196,10 @@ internal fun GlassServerBrowser(
     val shown = currentResults?.shown.orEmpty()
     val testGuids = currentResults?.testGuids.orEmpty()
     val listState = rememberLazyListState()
-    val gridState = rememberLazyGridState()
-    val twoColumns = uiState.doubleColumnDisplay && configuration.screenWidthDp >= 320
     val canReorder = policy != null && query.isBlank() && region == null && when (tab) {
         ServerBrowserTab.Favorites -> !currentPolicy.hideUnavailable && !currentPolicy.sortByDelay
         ServerBrowserTab.All -> false
-        ServerBrowserTab.Groups -> !currentPolicy.hideUnavailable && !currentPolicy.sortByDelay && catalogGroup.isNotEmpty()
+        ServerBrowserTab.Groups -> rules == null && !currentPolicy.hideUnavailable && !currentPolicy.sortByDelay && catalogGroup.isNotEmpty()
     }
     fun move(from: Any?, to: Any?) {
         if (!canReorder || from !is String || to !is String) return
@@ -194,14 +210,12 @@ internal fun GlassServerBrowser(
         }
     }
     val listDrag = rememberReorderableLazyListState(listState) { from, to -> move(from.key, to.key) }
-    val gridDrag = rememberReorderableLazyGridState(gridState) { from, to -> move(from.key, to.key) }
     LaunchedEffect(filterKey) {
         noMatch = false
         listState.scrollToItem(0)
-        gridState.scrollToItem(0)
     }
     LaunchedEffect(activeGroup) {
-        if (activeGroup != null && uiState.selectedGroupId != catalogGroup) {
+        if (tab == ServerBrowserTab.Groups && activeGroup != null && uiState.selectedGroupId != catalogGroup) {
             onAction(MainAction.SelectGroup(catalogGroup))
         }
     }
@@ -210,7 +224,7 @@ internal fun GlassServerBrowser(
         if (locate != null && catalogReady) {
             val indexOfRow = shown.indexOfFirst { it.guid == locate.serverGuid }
             if (indexOfRow >= 0) {
-                if (twoColumns) gridState.scrollToItem(indexOfRow) else listState.scrollToItem(indexOfRow)
+                listState.scrollToItem(indexOfRow + 1)
                 onAction(MainAction.LocateHandled(locate))
             } else if (tab != ServerBrowserTab.All || region != null) {
                 tab = ServerBrowserTab.All
@@ -226,72 +240,6 @@ internal fun GlassServerBrowser(
         modifier.fillMaxSize(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(horizontal = 12.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                ServerBrowserTab.entries.forEach { option ->
-                    BrowserChip(stringResource(option.label), tab == option, palette,
-                        Modifier.weight(1f)) {
-                        tab = option
-                        region = null
-                        noMatch = false
-                        if (option != ServerBrowserTab.Groups) onAction(MainAction.SelectGroup(""))
-                        else groupId?.let { onAction(MainAction.SelectGroup(it)) }
-                    }
-                }
-            }
-            if (!isGroupPicker) {
-                Row(
-                    Modifier.fillMaxWidth().padding(top = 7.dp).horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                ) {
-                    BrowserChip(stringResource(R.string.browser_all_regions), region == null, palette) {
-                        region = null
-                        noMatch = false
-                    }
-                    ServerRegion.entries.forEach { option ->
-                        BrowserChip(stringResource(option.label()), region == option, palette) {
-                            region = option
-                            noMatch = false
-                        }
-                    }
-                }
-            }
-            Row(
-                Modifier.fillMaxWidth().padding(vertical = 2.dp).horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                TextButton(onClick = { dialog = "filters" }) { Text(stringResource(R.string.browser_filters)) }
-                if (activeGroup != null) {
-                    TextButton(
-                        enabled = busy || testGuids.isNotEmpty(),
-                        onClick = {
-                            noMatch = false
-                            if (busy) onAction(MainAction.CancelTesting)
-                            else viewModel.testServerDelays(catalogGroup, testGuids)
-                        },
-                    ) {
-                        Text(stringResource(if (busy) android.R.string.cancel else R.string.browser_ping))
-                    }
-                    TextButton(
-                        enabled = policy != null && !busy && shown.isNotEmpty(),
-                        onClick = {
-                            val best = currentPolicy.best(shown, region)
-                            noMatch = best == null
-                            best?.let { onAction(MainAction.SelectServer(it.guid)) }
-                        },
-                    ) { Text(stringResource(R.string.browser_auto)) }
-                }
-                if (tab == ServerBrowserTab.Groups && activeGroup != null) {
-                    TextButton(onClick = { groupId = null }) { Text(stringResource(R.string.browser_groups)) }
-                }
-            }
-            if (noMatch) Text(
-                stringResource(R.string.browser_no_candidate),
-                Modifier.padding(vertical = 3.dp),
-                color = palette.secondary, style = MaterialTheme.typography.bodySmall,
-            )
-        }
         val rowContent: @Composable (ServerCandidate, Boolean, Modifier?) -> Unit = rowContent@{ candidate, dragging, handle ->
             val row = index.rows[candidate.guid] ?: return@rowContent
             GlassBrowserServerRow(
@@ -299,7 +247,6 @@ internal fun GlassServerBrowser(
                 row = row,
                 policy = currentPolicy,
                 favorite = row.guid in favorites,
-                narrow = twoColumns,
                 selected = uiState.selectedGuid == row.guid,
                 dragging = dragging,
                 dragHandle = handle,
@@ -316,48 +263,132 @@ internal fun GlassServerBrowser(
         }
         val listModifier = Modifier.widthIn(max = 560.dp).fillMaxWidth().weight(1f)
         val listPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 8.dp)
-        if (twoColumns && !isGroupPicker && shown.isNotEmpty()) {
-            LazyVerticalGrid(
-                GridCells.Fixed(2), listModifier, state = gridState, contentPadding = listPadding,
-                horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(5.dp),
-            ) {
-                items(shown, key = ServerCandidate::guid, contentType = { "profile" }) { candidate ->
-                    if (canReorder) ReorderableItem(gridDrag, key = candidate.guid) { dragging ->
-                        rowContent(candidate, dragging, reorderableDragHandle())
-                    } else rowContent(candidate, false, null)
-                }
-            }
-        } else {
-            LazyColumn(
-                listModifier, state = listState, contentPadding = listPadding,
-                verticalArrangement = Arrangement.spacedBy(5.dp),
-            ) {
-                if (isGroupPicker) {
-                    val matchingGroups = groups.filter { it.remarks.contains(query, ignoreCase = true) }
-                    items(matchingGroups, key = { it.id }) { group ->
-                        Box(Modifier.fillMaxWidth().glassSurface(palette, GlassCardShape)
-                            .clickable {
-                                groupId = group.id
-                                onAction(MainAction.SelectGroup(group.id))
-                            }.padding(15.dp)) {
-                            Text(group.remarks, color = palette.foreground)
+        LazyColumn(
+            listModifier, state = listState, contentPadding = listPadding,
+            verticalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            item(contentType = "catalog controls") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SoftVpnSummary(uiState, selectedServer, palette)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        ProfileMode.entries.forEach { mode ->
+                            val label = when (mode) {
+                                ProfileMode.Auto -> R.string.profile_auto
+                                ProfileMode.Wifi -> R.string.profile_wifi
+                                ProfileMode.Mobile -> R.string.soft_lte
+                            }
+                            BrowserChip(stringResource(label), profileFilter == mode, palette, Modifier.weight(1f)) {
+                                profileFilter = mode
+                            }
                         }
                     }
-                    if (matchingGroups.isEmpty()) item { BrowserEmpty(palette, R.string.browser_no_groups) }
-                } else if (shown.isEmpty()) {
-                    item {
-                        BrowserEmpty(palette, when {
-                            !catalogReady || currentResults == null -> R.string.browser_loading
-                            tab == ServerBrowserTab.Favorites && currentPolicy.favorites.isEmpty() -> R.string.browser_no_favorites
-                            else -> R.string.browser_empty
-                        })
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = onQueryChange,
+                        modifier = Modifier.fillMaxWidth(),
+                        placeholder = { Text(stringResource(R.string.menu_item_search)) },
+                        leadingIcon = { Icon(painterResource(R.drawable.ic_search_24dp), null) },
+                        trailingIcon = if (query.isEmpty()) null else {
+                            { TextButton(onClick = { onQueryChange("") }) { Text(stringResource(android.R.string.cancel)) } }
+                        },
+                        singleLine = true,
+                        shape = GlassCardShape,
+                    )
+                    var regionsOpen by rememberSaveable { mutableStateOf(false) }
+                    var actionsOpen by rememberSaveable { mutableStateOf(false) }
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        BrowserChip(stringResource(R.string.browser_favorites), tab == ServerBrowserTab.Favorites,
+                            palette, Modifier.weight(1f)) {
+                            tab = if (tab == ServerBrowserTab.Favorites) ServerBrowserTab.All else ServerBrowserTab.Favorites
+                            onAction(MainAction.SelectGroup(""))
+                        }
+                        Box(Modifier.weight(1f)) {
+                            BrowserChip(stringResource(region?.label() ?: R.string.browser_all_regions),
+                                region != null, palette, Modifier.fillMaxWidth()) { regionsOpen = true }
+                            DropdownMenu(regionsOpen, onDismissRequest = { regionsOpen = false }) {
+                                (listOf(null) + ServerRegion.entries).forEach { option ->
+                                    DropdownMenuItem(text = { Text(stringResource(option?.label() ?: R.string.browser_all_regions)) },
+                                        onClick = { region = option; regionsOpen = false })
+                                }
+                            }
+                        }
+                        Box {
+                            IconButton(onClick = { actionsOpen = true }) {
+                                Icon(painterResource(R.drawable.ic_more_vert_24dp), stringResource(R.string.browser_filters),
+                                    tint = palette.secondary)
+                            }
+                            DropdownMenu(actionsOpen, onDismissRequest = { actionsOpen = false }) {
+                                val section = if (tab == ServerBrowserTab.Groups) ServerBrowserTab.All else ServerBrowserTab.Groups
+                                DropdownMenuItem(text = { Text(stringResource(section.label)) }, onClick = {
+                                    actionsOpen = false
+                                    tab = section
+                                    groupId = null
+                                    region = null
+                                    if (section == ServerBrowserTab.All) onAction(MainAction.SelectGroup(""))
+                                })
+                                DropdownMenuItem(text = { Text(stringResource(R.string.browser_filters)) },
+                                    onClick = { actionsOpen = false; dialog = "filters" })
+                                DropdownMenuItem(text = { Text(stringResource(if (busy) android.R.string.cancel else R.string.browser_ping)) },
+                                    enabled = !isGroupPicker && (busy || testGuids.isNotEmpty()), onClick = {
+                                        actionsOpen = false
+                                        if (busy) onAction(MainAction.CancelTesting)
+                                        else viewModel.testServerDelays(catalogGroup, testGuids)
+                                    })
+                                DropdownMenuItem(text = { Text(stringResource(R.string.browser_auto)) },
+                                    enabled = !isGroupPicker && policy != null && !busy && shown.isNotEmpty(), onClick = {
+                                        actionsOpen = false
+                                        val best = currentPolicy.best(shown, region)
+                                        noMatch = best == null
+                                        best?.let { onAction(MainAction.SelectServer(it.guid)) }
+                                    })
+                                if (!showServices) {
+                                    DropdownMenuItem(text = { Text(stringResource(R.string.soft_show_services)) },
+                                        onClick = { actionsOpen = false; onToggleServices() })
+                                }
+                            }
+                        }
                     }
-                } else {
-                    items(shown, key = ServerCandidate::guid, contentType = { "profile" }) { candidate ->
-                        if (canReorder) ReorderableItem(listDrag, key = candidate.guid) { dragging ->
-                            rowContent(candidate, dragging, reorderableDragHandle())
-                        } else rowContent(candidate, false, null)
+                    if (tab == ServerBrowserTab.Groups && activeGroup != null) {
+                        TextButton(onClick = { groupId = null }) { Text(stringResource(R.string.browser_groups)) }
                     }
+                    if (noMatch) Text(stringResource(R.string.browser_no_candidate), color = palette.secondary)
+                    if (showServices) {
+                        GlassServiceChecks(serviceChecks, palette, 10.dp, reducedEffects, onHide = onToggleServices)
+                    }
+                    Text(stringResource(tab.label), Modifier.padding(start = 3.dp, top = 3.dp),
+                        color = palette.foreground, style = MaterialTheme.typography.titleSmall)
+                }
+            }
+            if (isGroupPicker) {
+                val matchingGroups = groups.filter { it.remarks.contains(query, ignoreCase = true) }
+                items(matchingGroups, key = { it.id }) { group ->
+                    Box(Modifier.fillMaxWidth().glassSurface(palette, GlassCardShape)
+                        .clickable {
+                            groupId = group.id
+                            onAction(MainAction.SelectGroup(group.id))
+                        }.padding(15.dp)) {
+                        Text(group.remarks, color = palette.foreground)
+                    }
+                }
+                if (matchingGroups.isEmpty()) item { BrowserEmpty(palette, R.string.browser_no_groups) }
+            } else if (shown.isEmpty()) {
+                item {
+                    BrowserEmpty(palette, when {
+                        !catalogReady || currentResults == null -> R.string.browser_loading
+                        tab == ServerBrowserTab.Favorites && currentPolicy.favorites.isEmpty() -> R.string.browser_no_favorites
+                        rules != null && !rules.configured -> R.string.profile_no_server
+                        else -> R.string.browser_empty
+                    })
+                }
+            } else {
+                items(shown, key = ServerCandidate::guid, contentType = { "profile" }) { candidate ->
+                    if (canReorder) ReorderableItem(listDrag, key = candidate.guid) { dragging ->
+                        rowContent(candidate, dragging, reorderableDragHandle())
+                    } else rowContent(candidate, false, null)
                 }
             }
         }
@@ -410,7 +441,6 @@ private fun GlassBrowserServerRow(
     row: ServerRowUiModel,
     policy: ServerBrowserPolicy,
     favorite: Boolean,
-    narrow: Boolean,
     selected: Boolean,
     dragging: Boolean,
     dragHandle: Modifier?,
@@ -447,8 +477,8 @@ private fun GlassBrowserServerRow(
                 .background(palette.accent.copy(alpha = if (selected || dragging) 0.13f else 0f))
                 .semantics { this.selected = selected }
                 .combinedClickable(onLongClick = { expanded = true }, onClick = onSelect)
-                .heightIn(min = if (policy.compact) 55.dp else 76.dp)
-                .padding(start = 9.dp, end = 2.dp, top = 4.dp, bottom = 4.dp),
+                .heightIn(min = if (policy.compact) 56.dp else 60.dp)
+                .padding(start = 9.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp),
         ) {
@@ -466,13 +496,12 @@ private fun GlassBrowserServerRow(
                 val description = listOf(candidate.countryName, row.typeDescription).filter(String::isNotBlank).joinToString(" · ")
                 Text(description, color = palette.secondary, style = MaterialTheme.typography.labelSmall,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (narrow) Text(measured, color = delayColor, style = MaterialTheme.typography.labelSmall)
                 if (!policy.compact && row.statistics.isNotBlank()) {
                     Text(row.statistics, color = palette.secondary, style = MaterialTheme.typography.bodySmall,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-            if (!narrow) Column(horizontalAlignment = Alignment.End) {
+            Column(horizontalAlignment = Alignment.End) {
                 Text(measured, color = delayColor, style = MaterialTheme.typography.labelSmall)
                 if (pinned) Text(stringResource(R.string.browser_pinned), color = palette.accent,
                     style = MaterialTheme.typography.labelSmall)
@@ -484,7 +513,7 @@ private fun GlassBrowserServerRow(
                     dragHandle.size(30.dp).padding(5.dp), tint = palette.secondary)
             }
             val favoriteLabel = stringResource(if (favorite) R.string.glass_home_unfavorite else R.string.glass_home_favorite)
-            if (!narrow) IconButton(
+            IconButton(
                 onClick = onFavorite,
                 modifier = Modifier.size(44.dp).semantics { contentDescription = favoriteLabel },
             ) {

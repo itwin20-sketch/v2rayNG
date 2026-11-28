@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="soft_show_services">إظهار الخدمات</string>
+    <string name="soft_import">استيراد</string>
+    <string name="soft_update_all">تحديث الكل</string>
+    <string name="soft_update">تحديث</string>
+</resources>

@@ -94,6 +94,30 @@ class SubscriptionsViewModel(application: Application) : BaseViewModel(applicati
         }
     }
 
+    internal fun importClipboard() = importText(Utils.getClipboard(app))
+
+    internal fun importText(text: String) {
+        launchLoading {
+            try {
+                val (profiles, importedSubscriptions) = withContext(Dispatchers.IO) {
+                    AngConfigManager.importBatchConfig(text, "", true)
+                }
+                if (profiles + importedSubscriptions > 0) {
+                    SettingsChangeManager.makeSetupGroupTab()
+                    reload()
+                    toastSuccess(R.string.toast_success)
+                } else {
+                    toastError(R.string.toast_failure)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                LogUtil.e(AppConfig.TAG, "Subscription import failed: ${error.javaClass.simpleName}")
+                toastError(R.string.toast_failure)
+            }
+        }
+    }
+
     fun updateSubscriptions(subId: String? = null) {
         val autoTestAfterUpdateSubscription = MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_TEST_AFTER_UPDATE_SUBSCRIPTION, false)
 

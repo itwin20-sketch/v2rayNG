@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -36,11 +37,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -56,6 +59,7 @@ import com.v2ray.ang.ui.mobile.compose.GlassCardShape
 import com.v2ray.ang.ui.mobile.compose.GlassPalette
 import com.v2ray.ang.ui.mobile.compose.LocalDarkTheme
 import com.v2ray.ang.ui.mobile.compose.glassPalette
+import com.v2ray.ang.ui.mobile.compose.softAccentSurface
 import com.v2ray.ang.ui.mobile.compose.glassSurface
 import com.v2ray.ang.ui.mobile.compose.rememberReducedGlassEffects
 import com.v2ray.ang.ui.mobile.main.ProfileNetwork
@@ -171,7 +175,7 @@ internal fun DoctorScreen(
             if (snapshot == null) item {
                 DoctorPanel(palette) { Text(stringResource(R.string.doctor_intro), color = palette.secondary) }
             } else {
-                items(checks.size) { index ->
+                items(checks.size, key = { checks[it].title }) { index ->
                     AnimatedVisibility(index < revealed) { DoctorCheckRow(checks[index], palette) }
                 }
                 item {
@@ -310,8 +314,8 @@ private fun ScoreCard(score: DoctorScore?, reduced: Boolean, palette: GlassPalet
         else -> MaterialTheme.colorScheme.error
     }
     val progress by animateFloatAsState((score?.value ?: 0) / 100f, tween(if (reduced) 0 else 620), label = "doctor score")
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(13.dp)) {
+    Row(Modifier.fillMaxWidth().softAccentSurface(palette).padding(6.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         val scoreText = score?.let { stringResource(R.string.doctor_score_number, it.value) }
             ?: stringResource(R.string.doctor_insufficient)
         Box(Modifier.size(98.dp).semantics { contentDescription = scoreText }, contentAlignment = Alignment.Center) {
@@ -369,15 +373,24 @@ private fun DoctorCheckRow(check: DoctorCheck, palette: GlassPalette) {
 
 @Composable
 private fun Finding(title: String, status: CheckStatus, note: String, at: Long?, palette: GlassPalette, detail: String?) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+    var expanded by rememberSaveable(title) { mutableStateOf(false) }
+    Column(
+        Modifier.fillMaxWidth().clickable(role = Role.Button) { expanded = !expanded },
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth()) {
             Text(title, Modifier.weight(1f), color = palette.foreground, style = MaterialTheme.typography.titleSmall)
             Text(stringResource(status.label), color = status.color(palette), style = MaterialTheme.typography.labelMedium)
+            Icon(painterResource(R.drawable.ic_expand_more_24dp), null, Modifier.size(18.dp).rotate(if (expanded) 180f else 0f),
+                tint = palette.secondary)
         }
-        if (detail != null) Text(detail, color = palette.foreground, style = MaterialTheme.typography.bodyMedium)
-        Text(note, color = palette.secondary, style = MaterialTheme.typography.bodySmall)
-        if (at != null) Text(stringResource(R.string.svc_last_at, doctorTime(at)), color = palette.secondary,
-            style = MaterialTheme.typography.labelSmall)
+        if (expanded) {
+            if (detail != null) Text(detail, color = palette.foreground, style = MaterialTheme.typography.bodyMedium)
+            Text(note, color = palette.secondary, style = MaterialTheme.typography.bodySmall)
+            if (at != null) Text(stringResource(R.string.svc_last_at, doctorTime(at)), color = palette.secondary,
+                style = MaterialTheme.typography.labelSmall)
+        }
     }
 }
 

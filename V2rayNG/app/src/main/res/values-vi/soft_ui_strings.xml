@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="soft_show_services">Hiện dịch vụ</string>
+    <string name="soft_import">Nhập</string>
+    <string name="soft_update_all">Cập nhật tất cả</string>
+    <string name="soft_update">Cập nhật</string>
+</resources>

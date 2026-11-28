@@ -5,6 +5,7 @@ import android.os.Bundle
 import androidx.activity.viewModels
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,6 +17,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -50,6 +55,7 @@ import com.v2ray.ang.ui.mobile.compose.GlassSectionControls
 import com.v2ray.ang.ui.mobile.compose.GlassSectionHeader
 import com.v2ray.ang.ui.mobile.compose.LocalDarkTheme
 import com.v2ray.ang.ui.mobile.compose.glassPalette
+import com.v2ray.ang.ui.mobile.compose.softAccentSurface
 import com.v2ray.ang.ui.mobile.compose.glassSurface
 import com.v2ray.ang.ui.mobile.compose.reorderableDragHandle
 import com.v2ray.ang.ui.mobile.compose.QRCodeDialog
@@ -85,6 +91,8 @@ class SubSettingActivity : DockedSectionActivity() {
                 isLoading = isLoading,
                 onBackClick = { finish() },
                 onAddClick = { startActivity(Intent(this, SubEditActivity::class.java)) },
+                onImportClipboard = viewModel::importClipboard,
+                onImportQr = { launchQRCodeScanner { scan -> scan?.let(viewModel::importText) } },
                 onSubUpdate = { viewModel.updateSubscriptions() },
                 onSingleSubUpdate = { subId -> viewModel.updateSubscriptions(subId) },
                 onEditSub = { subId ->
@@ -113,6 +121,8 @@ fun SubSettingScreen(
     isLoading: Boolean,
     onBackClick: () -> Unit,
     onAddClick: () -> Unit,
+    onImportClipboard: () -> Unit,
+    onImportQr: () -> Unit,
     onSubUpdate: () -> Unit,
     onSingleSubUpdate: (String) -> Unit,
     onEditSub: (String) -> Unit,
@@ -121,6 +131,7 @@ fun SubSettingScreen(
     onShareClipboard: (String) -> Unit
 ) {
     val subscriptions by viewModel.subsFlow.collectAsStateWithLifecycle()
+    var showImport by remember { mutableStateOf(false) }
     var showUpdateDialog by remember { mutableStateOf(false) }
     var pendingUpdateSubId by remember { mutableStateOf<String?>(null) }
     var removeTarget by remember { mutableStateOf<SubscriptionDeleteTarget?>(null) }
@@ -145,18 +156,7 @@ fun SubSettingScreen(
                 title = stringResource(R.string.glass_subscriptions),
                 onBack = onBackClick,
                 loading = isLoading,
-            ) {
-                IconButton(onClick = onAddClick) {
-                    Icon(painterResource(R.drawable.ic_add_24dp), stringResource(R.string.acc_add_subscription),
-                        tint = palette.accent)
-                }
-                IconButton(enabled = subscriptions.isNotEmpty() && !isLoading, onClick = {
-                    pendingUpdateSubId = null
-                    showUpdateDialog = true
-                }) {
-                    Icon(painterResource(R.drawable.ic_restore_24dp), stringResource(R.string.acc_update_subscriptions))
-                }
-            }
+            )
         },
     ) { innerPadding ->
         LazyColumn(
@@ -165,13 +165,40 @@ fun SubSettingScreen(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(9.dp),
         ) {
+            item(contentType = "subscription actions") {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.weight(1f)) {
+                        Button(onClick = { showImport = true }, enabled = !isLoading, modifier = Modifier.fillMaxWidth(),
+                            shape = GlassCardShape) {
+                            Text(stringResource(R.string.soft_import))
+                        }
+                        DropdownMenu(showImport, onDismissRequest = { showImport = false }) {
+                            val methods = listOf(
+                                R.string.menu_item_import_config_clipboard to onImportClipboard,
+                                R.string.menu_item_import_config_qrcode to onImportQr,
+                                R.string.acc_add_subscription to onAddClick,
+                            )
+                            methods.forEach { (label, action) ->
+                                DropdownMenuItem(text = { Text(stringResource(label)) }, onClick = {
+                                    showImport = false
+                                    action()
+                                })
+                            }
+                        }
+                    }
+                    OutlinedButton(onClick = { pendingUpdateSubId = null; showUpdateDialog = true },
+                        enabled = subscriptions.isNotEmpty() && !isLoading, modifier = Modifier.weight(1f),
+                        shape = GlassCardShape) {
+                        Text(stringResource(R.string.soft_update_all))
+                    }
+                }
+            }
             if (subscriptions.isEmpty()) item {
-                Column(Modifier.fillMaxWidth().glassSurface(palette, GlassCardShape).padding(16.dp),
+                Column(Modifier.fillMaxWidth().softAccentSurface(palette).padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(painterResource(R.drawable.ic_subscriptions_24dp), null, tint = palette.accent)
                     Text(stringResource(R.string.title_update_subscription_no_subscription), color = palette.foreground,
                         style = MaterialTheme.typography.titleMedium)
-                    TextButton(onClick = onAddClick) { Text(stringResource(R.string.acc_add_subscription)) }
                 }
             }
             items(items = subscriptions, key = { it.guid }) { cache ->
@@ -188,8 +215,7 @@ fun SubSettingScreen(
                             Column(Modifier.weight(1f)) {
                                 Text(subscription.remarks, color = palette.foreground,
                                     style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                if (subscription.url.isNotEmpty()) Text(subscription.url, color = palette.secondary,
-                                    style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+
                             }
                             Switch(
                                 checked = subscription.enabled,
@@ -212,27 +238,36 @@ fun SubSettingScreen(
                             Text(Utils.formatTimestamp(subscription.lastUpdated), color = palette.secondary,
                                 style = MaterialTheme.typography.labelMedium)
                         }
+                        var showCardActions by remember { mutableStateOf(false) }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End,
                             verticalAlignment = Alignment.CenterVertically) {
                             if (subscription.url.isNotEmpty()) {
-                                IconButton(enabled = !isLoading, onClick = {
+                                TextButton(enabled = !isLoading, onClick = {
                                     pendingUpdateSubId = cache.guid
                                     showUpdateDialog = true
                                 }) {
-                                    Icon(painterResource(R.drawable.ic_refresh_24dp), stringResource(R.string.title_sub_update))
-                                }
-                                IconButton(onClick = { shareTarget = cache.guid to subscription.url }) {
-                                    Icon(painterResource(R.drawable.ic_share_24dp), stringResource(R.string.acc_share_subscription))
+                                    Text(stringResource(R.string.soft_update))
                                 }
                             }
-                            IconButton(onClick = { onEditSub(cache.guid) }) {
-                                Icon(painterResource(R.drawable.ic_edit_24dp), stringResource(R.string.acc_edit))
-                            }
-                            IconButton(onClick = {
-                                if (confirmRemove) removeTarget = SubscriptionDeleteTarget(cache.guid, subscription.remarks)
-                                else onRemoveSub(cache.guid)
-                            }) {
-                                Icon(painterResource(R.drawable.ic_delete_24dp), stringResource(R.string.acc_delete))
+                            Box {
+                                IconButton(onClick = { showCardActions = true }) {
+                                    Icon(painterResource(R.drawable.ic_more_vert_24dp), stringResource(R.string.acc_more))
+                                }
+                                DropdownMenu(showCardActions, onDismissRequest = { showCardActions = false }) {
+                                    DropdownMenuItem(text = { Text(stringResource(R.string.acc_edit)) }, onClick = {
+                                        showCardActions = false
+                                        onEditSub(cache.guid)
+                                    })
+                                    if (subscription.url.isNotEmpty()) {
+                                        DropdownMenuItem(text = { Text(stringResource(R.string.acc_share_subscription)) },
+                                            onClick = { showCardActions = false; shareTarget = cache.guid to subscription.url })
+                                    }
+                                    DropdownMenuItem(text = { Text(stringResource(R.string.acc_delete)) }, onClick = {
+                                        showCardActions = false
+                                        if (confirmRemove) removeTarget = SubscriptionDeleteTarget(cache.guid, subscription.remarks)
+                                        else onRemoveSub(cache.guid)
+                                    })
+                                }
                             }
                             Icon(painterResource(R.drawable.ic_menu_24dp), stringResource(R.string.browser_reorder),
                                 handle.padding(12.dp), tint = palette.secondary)

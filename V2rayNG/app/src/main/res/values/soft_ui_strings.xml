@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="soft_show_services">Show services</string>
+    <string name="soft_import">Import</string>
+    <string name="soft_update_all">Update all</string>
+    <string name="soft_update">Update</string>
+    <string name="soft_lte" translatable="false">LTE</string>
+</resources>

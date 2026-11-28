@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.v2ray.ang.core.LauncherManager
@@ -20,7 +19,6 @@ import com.v2ray.ang.ui.mobile.compose.glassPalette
 import com.v2ray.ang.ui.mobile.compose.rememberReducedGlassEffects
 import com.v2ray.ang.ui.mobile.main.MainActivity
 import com.v2ray.ang.ui.mobile.main.component.MainSection
-import com.v2ray.ang.ui.mobile.main.component.ServerRowUiModel
 import com.v2ray.ang.ui.mobile.main.component.SharedGlassBottomBar
 import com.v2ray.ang.ui.mobile.main.component.connectionTestText
 import com.v2ray.ang.vm.MainViewModel
@@ -42,10 +40,6 @@ abstract class DockedSectionActivity : VpnConnectionActivity() {
     final override fun ScreenContent() {
         val state by connectionViewModel.uiState.collectAsStateWithLifecycle()
         val traffic by connectionViewModel.homeTraffic.collectAsStateWithLifecycle()
-        val guid = state.selectedGuid
-        val server by produceState<ServerRowUiModel?>(null, guid) {
-            value = guid?.let { connectionViewModel.loadDockServer(it) }
-        }
         val dark = LocalDarkTheme.current
         Column(Modifier.fillMaxSize().glassBackdrop(glassPalette(dark), rememberReducedGlassEffects())) {
             Box(Modifier.weight(1f).consumeWindowInsets(WindowInsets.navigationBars)) {
@@ -54,8 +48,6 @@ abstract class DockedSectionActivity : VpnConnectionActivity() {
             SharedGlassBottomBar(
                 section = mainSection,
                 state = state,
-                server = server?.takeIf { it.guid == guid },
-                country = null,
                 traffic = traffic,
                 testText = connectionViewModel.connectionTestText(state),
                 dark = dark,

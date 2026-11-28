@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="soft_show_services">সেবা দেখান</string>
+    <string name="soft_import">আমদানি</string>
+    <string name="soft_update_all">সব হালনাগাদ করুন</string>
+    <string name="soft_update">হালনাগাদ করুন</string>
+</resources>

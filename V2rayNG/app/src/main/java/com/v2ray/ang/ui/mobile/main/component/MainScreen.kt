@@ -2,7 +2,6 @@ package com.v2ray.ang.ui.mobile.main.component
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ModalNavigationDrawer
@@ -34,6 +33,7 @@ import com.v2ray.ang.ui.mobile.compose.QRCodeDialog
 import com.v2ray.ang.ui.mobile.compose.glassBackdrop
 import com.v2ray.ang.ui.mobile.compose.glassPalette
 import com.v2ray.ang.ui.mobile.compose.rememberReducedGlassEffects
+import com.v2ray.ang.ui.mobile.main.HomeBlock
 import com.v2ray.ang.ui.mobile.main.HomeLayout
 import com.v2ray.ang.ui.mobile.main.MainAction
 import kotlinx.coroutines.launch
@@ -61,7 +61,7 @@ internal fun MainScreen(
     val reducedEffects = rememberReducedGlassEffects()
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
-    var showServers by rememberSaveable { mutableStateOf(false) }
+    var showServers by rememberSaveable { mutableStateOf(true) }
     val serverListState = rememberSaveableStateHolder()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val loadedServer by produceState<ServerRowUiModel?>(null, lifecycle, selectedGuid, showServers, uiState.isTesting) {
@@ -77,11 +77,9 @@ internal fun MainScreen(
     var savingLayout by remember { mutableStateOf(false) }
     val draft = draftEncoding?.let { HomeLayout.decode(it) }
     val showServerList = { showServers = true }
-    var showSearch by rememberSaveable { mutableStateOf(false) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     val closeSearch = {
         searchQuery = ""
-        showSearch = false
     }
     LaunchedEffect(serverPageRequest) {
         if (serverPageRequest != 0) {
@@ -90,15 +88,14 @@ internal fun MainScreen(
         }
     }
     val showHome = {
-        if (showSearch) closeSearch()
+        closeSearch()
         showServers = false
     }
     BackHandler(enabled = !showServers && draft != null && !savingLayout && drawerState.isClosed) {
         draftEncoding = null
     }
-    BackHandler(enabled = showServers && drawerState.isClosed) {
-        if (showSearch) closeSearch() else showHome()
-    }
+    BackHandler(enabled = showServers && searchQuery.isNotEmpty() && drawerState.isClosed) { closeSearch() }
+    BackHandler(enabled = !showServers && draft == null && drawerState.isClosed) { showServerList() }
     var showDelAllConfirm by remember { mutableStateOf(false) }
     var showDelDuplicateConfirm by remember { mutableStateOf(false) }
     var showDelInvalidConfirm by remember { mutableStateOf(false) }
@@ -165,11 +162,6 @@ internal fun MainScreen(
                 if (showServers) MainTopBar(
                     palette = palette,
                     isLoading = isLoading,
-                    showSearch = showSearch,
-                    searchQuery = searchQuery,
-                    onSearchQueryChange = { searchQuery = it },
-                    onSearchClose = closeSearch,
-                    onSearchToggle = { show: Boolean -> showSearch = show },
                     onMenuClick = { scope.launch { drawerState.open() } },
                     onAction = onAction,
                     onMoreMenuAction = { action ->
@@ -195,8 +187,6 @@ internal fun MainScreen(
                 SharedGlassBottomBar(
                     section = if (showServers) MainSection.Servers else MainSection.Home,
                     state = uiState,
-                    server = selectedServer,
-                    country = selectedGuid?.let { serverPolicy?.countries?.get(it) },
                     traffic = traffic,
                     testText = testText,
                     dark = isDarkTheme,
@@ -228,6 +218,19 @@ internal fun MainScreen(
                         uiState = uiState,
                         policy = serverPolicy,
                         query = searchQuery,
+                        onQueryChange = { searchQuery = it },
+                        profiles = profiles,
+                        selectedServer = selectedServer,
+                        serviceChecks = serviceChecks,
+                        showServices = savedLayout?.let { HomeBlock.Services !in it.hidden } == true,
+                        reducedEffects = reducedEffects,
+                        onToggleServices = {
+                            savedLayout?.let { stored ->
+                                val hidden = if (HomeBlock.Services in stored.hidden) stored.hidden - HomeBlock.Services
+                                    else stored.hidden + HomeBlock.Services
+                                scope.launch { mainViewModel.saveHomeLayout(stored.copy(hidden = hidden)) }
+                            }
+                        },
                         palette = palette,
                         onAction = onAction,
                         onMore = { guid, profile -> shareTarget = Triple(guid, profile, true) },

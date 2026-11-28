@@ -3,17 +3,10 @@ package com.v2ray.ang.ui.mobile.main.component
 import android.os.SystemClock
 import android.text.format.DateUtils
 import android.text.format.Formatter
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -46,28 +39,23 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -87,10 +75,9 @@ import com.v2ray.ang.R
 import com.v2ray.ang.ui.mobile.compose.GlassCardShape
 import com.v2ray.ang.ui.mobile.compose.GlassNavigationShape
 import com.v2ray.ang.ui.mobile.compose.GlassPalette
-import com.v2ray.ang.ui.mobile.compose.glassControl
 import com.v2ray.ang.ui.mobile.compose.glassPalette
 import com.v2ray.ang.ui.mobile.compose.glassSurface
-import com.v2ray.ang.ui.mobile.compose.rememberReducedGlassEffects
+import com.v2ray.ang.ui.mobile.compose.softAccentSurface
 import com.v2ray.ang.ui.mobile.main.HomeBlock
 import com.v2ray.ang.ui.mobile.main.HomeLayout
 import com.v2ray.ang.ui.mobile.main.HomeTraffic
@@ -98,7 +85,6 @@ import com.v2ray.ang.ui.mobile.main.ConnectionTransition
 import com.v2ray.ang.ui.mobile.main.SmartPhase
 import com.v2ray.ang.vm.SmartConnectStatus
 import com.v2ray.ang.ui.mobile.main.MainAction
-import com.v2ray.ang.ui.mobile.main.serverCountryFlag
 import com.v2ray.ang.ui.mobile.main.MainUiState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -128,9 +114,6 @@ internal fun GlassVpnHome(
     modifier: Modifier = Modifier,
 ) {
     val palette = glassPalette(dark)
-    val smart by SmartConnectStatus.phase.collectAsStateWithLifecycle()
-    val status = stringResource(vpnStatusLabel(uiState, smart))
-    val statusColor = vpnStatusColor(uiState, smart, palette)
     val visibleBlocks = layout.order.filterNot(layout.hidden::contains)
     val trafficIndex = visibleBlocks.indexOf(HomeBlock.Traffic)
     val chartInTraffic = trafficIndex >= 0 && visibleBlocks.getOrNull(trafficIndex + 1) == HomeBlock.Chart
@@ -183,41 +166,7 @@ internal fun GlassVpnHome(
                 GlassConnectionProfiles(profiles, palette, onAndroidSettings, onRequestWifiPermission)
             }
 
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-                modifier = Modifier.padding(vertical = if (layout.compact) 5.dp else 12.dp),
-            ) {
-                Box(
-                    Modifier.clip(CircleShape)
-                        .clickable(
-                            role = Role.Button,
-                            onClick = { onAction(MainAction.ToggleService) },
-                        )
-                        .semantics { contentDescription = status },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    GlassConnectionOrb(uiState.isRunning, palette, reducedEffects)
-                }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Box(Modifier.size(7.dp).background(statusColor, CircleShape))
-                    Text(status, color = palette.foreground, style = MaterialTheme.typography.titleMedium)
-                }
-                if (uiState.isRunning) {
-                    val startedAt = uiState.connectedAtElapsedMillis
-                    if (startedAt != null) {
-                        ConnectionDuration(startedAt, palette)
-                    } else {
-                        Text(
-                            stringResource(R.string.glass_home_duration_missing),
-                            color = palette.secondary, style = MaterialTheme.typography.labelMedium,
-                        )
-                    }
-                }
-            }
+            SoftVpnSummary(uiState, server, palette)
 
             for (block in visibleBlocks) {
                 when (block) {
@@ -536,7 +485,7 @@ private fun GlassTrafficChart(rates: List<Long>, accent: Color, secondary: Color
     }
 }
 
-private fun vpnStatusLabel(state: MainUiState, smart: SmartPhase?): Int = when {
+internal fun vpnStatusLabel(state: MainUiState, smart: SmartPhase?): Int = when {
     smart == SmartPhase.Recovering -> R.string.smart_recovering
     smart == SmartPhase.Reserve -> R.string.smart_reserve
     smart == SmartPhase.NoInternet -> R.string.smart_no_internet
@@ -549,7 +498,7 @@ private fun vpnStatusLabel(state: MainUiState, smart: SmartPhase?): Int = when {
 }
 
 @Composable
-private fun vpnStatusColor(state: MainUiState, smart: SmartPhase?, palette: GlassPalette): Color =
+internal fun vpnStatusColor(state: MainUiState, smart: SmartPhase?, palette: GlassPalette): Color =
     when (vpnStatusLabel(state, smart)) {
         R.string.smart_recovering, R.string.smart_reserve -> Color(0xFFC2752A)
         R.string.smart_unstable -> Color(0xFFDAA73C)
@@ -560,119 +509,28 @@ private fun vpnStatusColor(state: MainUiState, smart: SmartPhase?, palette: Glas
     }
 
 @Composable
-internal fun GlassConnectionDock(
-    server: ServerRowUiModel?,
-    state: MainUiState,
-    country: String?,
-    traffic: HomeTraffic?,
-    dark: Boolean,
-    onServers: (() -> Unit)?,
-    onExpand: () -> Unit,
-    onTest: () -> Unit,
-    onToggle: () -> Unit,
-) {
-    val isRunning = state.isRunning
-    val transition = state.connectionTransition
+internal fun SoftVpnSummary(state: MainUiState, server: ServerRowUiModel?, palette: GlassPalette) {
     val smart by SmartConnectStatus.phase.collectAsStateWithLifecycle()
-    val busyRecovery = smart == SmartPhase.Recovering || smart == SmartPhase.Reserve
-    val toggleLabel = stringResource(if (isRunning || busyRecovery) R.string.glass_disconnect else R.string.glass_connect)
-    val palette = glassPalette(dark)
-    val expandLabel = stringResource(R.string.glass_home_statistics)
-    val expand by rememberUpdatedState(onExpand)
-    val context = LocalContext.current
     val status = stringResource(vpnStatusLabel(state, smart))
-    val speed = traffic?.sample?.let {
-        val aggregate = it.downloadBytesPerSecond + it.uploadBytesPerSecond
-        stringResource(R.string.glass_traffic_rate, Formatter.formatShortFileSize(context, aggregate))
-    }
-    val delay = state.connectionTest?.delayMillis?.takeIf { it >= 0L }
-        ?: server?.testDelayMillis?.takeIf { it > 0 }
-    val ping = delay?.let {
-        stringResource(R.string.server_test_delay_value, it)
-    }
-    val detail = listOfNotNull(status, ping, speed).joinToString(" · ")
-    val foreground = palette.foreground
-    val secondary = palette.secondary
-    val pulse = if (transition == ConnectionTransition.Connecting && !rememberReducedGlassEffects()) {
-        val light by rememberInfiniteTransition(label = "VPN connecting").animateFloat(
-            initialValue = 0.66f, targetValue = 1f,
-            animationSpec = infiniteRepeatable(tween(760), RepeatMode.Reverse),
-            label = "VPN connecting color",
-        )
-        light
-    } else 1f
-    val stateColor = vpnStatusColor(state, smart, palette).copy(alpha = pulse)
-    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        Row(
-            Modifier
-                .widthIn(max = 480.dp)
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 2.dp)
-                .glassSurface(palette)
-                .pointerInput(Unit) {
-                    val threshold = 28.dp.toPx()
-                    var upwardDistance = 0f
-                    detectVerticalDragGestures(
-                        onDragStart = { upwardDistance = 0f },
-                        onDragEnd = { if (upwardDistance >= threshold) expand() },
-                    ) { change, amount ->
-                        upwardDistance -= amount
-                        change.consume()
-                    }
-                }
-                .semantics {
-                    customActions = listOf(CustomAccessibilityAction(expandLabel) {
-                        expand()
-                        true
-                    })
-                }
-                .padding(start = 10.dp, end = 3.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Row(
-                Modifier.weight(1f).heightIn(min = 48.dp)
-                    .clip(CircleShape)
-                    .clickable(enabled = onServers != null, role = Role.Button) { onServers?.invoke() }
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Box(
-                    Modifier.size(7.dp).background(
-                        stateColor, CircleShape
-                    ),
-                )
-                (country ?: server?.countryFromLabel)?.let { code ->
-                    Text(serverCountryFlag(code), style = MaterialTheme.typography.titleMedium)
-                }
-                GlassServerText(
-                    server, foreground, secondary, Modifier.weight(1f),
-                    supportingText = detail,
-                )
-            }
-            if (isRunning && transition == null) {
-                IconButton(onClick = onTest) {
-                    Icon(
-                        painterResource(R.drawable.ic_stopwatch_24dp),
-                        contentDescription = stringResource(R.string.connection_test_pending),
-                        tint = secondary,
-                    )
-                }
-            }
-            IconButton(
-                onClick = onToggle,
-                enabled = transition == null,
-                modifier = Modifier
-                    .glassControl(
-                        palette, active = isRunning,
-                        failureColor = if (smart != null || transition != null || state.connectionError) stateColor else null,
-                    )
-                    .semantics { contentDescription = toggleLabel },
-            ) {
-                Canvas(Modifier.size(22.dp)) {
-                    drawPowerSymbol(Color.White, size.minDimension * 0.34f, 2.dp.toPx())
-                }
-            }
+    val statusColor = vpnStatusColor(state, smart, palette)
+    Row(
+        Modifier.fillMaxWidth().softAccentSurface(palette).heightIn(min = 58.dp)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(Modifier.size(9.dp).background(statusColor, CircleShape))
+        Column(Modifier.weight(1f)) {
+            Text(status, color = palette.foreground, style = MaterialTheme.typography.titleSmall)
+            val name = server?.remarks?.takeIf { it.isNotBlank() } ?: stringResource(R.string.glass_choose_server)
+            Text(name, color = palette.secondary, style = MaterialTheme.typography.labelMedium,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (state.isRunning) {
+            val startedAt = state.connectedAtElapsedMillis
+            if (startedAt != null) ConnectionDuration(startedAt, palette)
+            else Text(stringResource(R.string.glass_home_duration_missing),
+                color = palette.secondary, style = MaterialTheme.typography.labelMedium)
         }
     }
 }
@@ -748,45 +606,7 @@ private fun NextChevron(tint: Color) {
     )
 }
 
-@Composable
-private fun GlassConnectionOrb(
-    isRunning: Boolean,
-    palette: GlassPalette,
-    reducedEffects: Boolean,
-) {
-    val glow by animateFloatAsState(
-        targetValue = if (isRunning) 1f else 0.5f,
-        animationSpec = tween(if (reducedEffects) 0 else 220),
-        label = "Connection glow",
-    )
-    Canvas(Modifier.size(76.8.dp)) {
-        val radius = size.minDimension / 2f
-        val edgeWidth = 1.dp.toPx()
-        val fill = if (isRunning) palette.activeControl else palette.idleControl
-        drawCircle(fill.copy(alpha = if (reducedEffects) 0.82f else 0.52f), radius = radius - edgeWidth)
-        if (reducedEffects) {
-            drawCircle(palette.edgeLight, radius = radius - edgeWidth, style = Stroke(width = edgeWidth))
-        } else {
-            drawCircle(
-                Brush.radialGradient(
-                    listOf(palette.edgeLight.copy(alpha = 0.18f), Color.Transparent),
-                    center = center - Offset(radius * 0.36f, radius * 0.38f),
-                    radius = radius,
-                ),
-                radius = radius - edgeWidth,
-            )
-            drawCircle(
-                Brush.sweepGradient(listOf(palette.cyanGlow, palette.edgeLight, palette.violetGlow, palette.cyanGlow)),
-                radius = radius - edgeWidth,
-                style = Stroke(width = edgeWidth * 1.5f),
-                alpha = glow,
-            )
-        }
-        drawPowerSymbol(Color.White, radius * 0.29f, 2.dp.toPx())
-    }
-}
-
-private fun DrawScope.drawPowerSymbol(color: Color, radius: Float, strokeWidth: Float) {
+internal fun DrawScope.drawPowerSymbol(color: Color, radius: Float, strokeWidth: Float) {
     drawArc(
         color = color,
         startAngle = -49f,
@@ -822,10 +642,10 @@ internal fun GlassHomeNavigation(
     val labelStyle = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp)
     val textMeasurer = rememberTextMeasurer()
     val items = listOf(
-        GlassTab(R.drawable.ic_nav_home_24dp, stringResource(R.string.glass_home), section == MainSection.Home, onHome),
         GlassTab(R.drawable.ic_nav_servers_24dp, stringResource(R.string.glass_servers), section == MainSection.Servers, onServers),
+        GlassTab(R.drawable.ic_nav_home_24dp, stringResource(R.string.glass_home), section == MainSection.Home, onHome),
         GlassTab(R.drawable.ic_subscriptions_24dp, stringResource(R.string.glass_subscriptions), section == MainSection.Subscriptions, onSubscriptions),
-        GlassTab(MainDestination.Diagnostics.iconRes, stringResource(R.string.glass_home_diagnostics), section == MainSection.Diagnostics, onDiagnostics),
+        GlassTab(MainDestination.Diagnostics.iconRes, stringResource(R.string.doctor_title), section == MainSection.Diagnostics, onDiagnostics),
         GlassTab(MainDestination.Settings.iconRes, stringResource(R.string.title_settings), section == MainSection.Settings, onSettings),
     )
     Box(

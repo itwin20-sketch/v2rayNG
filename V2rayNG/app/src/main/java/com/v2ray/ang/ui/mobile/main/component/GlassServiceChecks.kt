@@ -27,6 +27,10 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -97,10 +101,12 @@ internal fun GlassServiceChecks(
     palette: GlassPalette,
     inset: Dp,
     reducedEffects: Boolean,
+    onHide: (() -> Unit)? = null,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val layout = state.layout
     val icons = installedServiceIcons()
+    var showActions by rememberSaveable { mutableStateOf(false) }
     var editing by rememberSaveable { mutableStateOf(false) }
     var detailsId by rememberSaveable { mutableStateOf<String?>(null) }
     val visible = remember(layout) { layout?.visible.orEmpty() }
@@ -111,11 +117,27 @@ internal fun GlassServiceChecks(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.glass_services), Modifier.weight(1f),
                 color = palette.foreground, fontWeight = FontWeight.SemiBold)
-            TextButton(onClick = { viewModel.check(visible) }, enabled = ready && visible.any { it.id !in state.running }) {
-                Text(stringResource(R.string.svc_check_all))
-            }
-            TextButton(onClick = { editing = true }, enabled = layout != null) {
-                Text(stringResource(R.string.svc_edit_short))
+            val canCheck = ready && visible.any { it.id !in state.running }
+            if (onHide == null) {
+                TextButton(onClick = { viewModel.check(visible) }, enabled = canCheck) {
+                    Text(stringResource(R.string.svc_check_all))
+                }
+                TextButton(onClick = { editing = true }, enabled = layout != null) {
+                    Text(stringResource(R.string.svc_edit_short))
+                }
+            } else {
+                TextButton(onClick = onHide) { Text(stringResource(R.string.svc_hide)) }
+                Box {
+                    IconButton(onClick = { showActions = true }) {
+                        Icon(painterResource(R.drawable.ic_more_vert_24dp), stringResource(R.string.acc_more))
+                    }
+                    DropdownMenu(showActions, onDismissRequest = { showActions = false }) {
+                        DropdownMenuItem(text = { Text(stringResource(R.string.svc_check_all)) }, enabled = canCheck,
+                            onClick = { showActions = false; viewModel.check(visible) })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.svc_edit_short)) }, enabled = layout != null,
+                            onClick = { showActions = false; editing = true })
+                    }
+                }
             }
         }
         val status = when (state.connection) {
@@ -187,9 +209,9 @@ private fun ServiceTile(
             .combinedClickable(role = Role.Button, onClick = { onClick(service) },
                 onLongClickLabel = editLabel, onLongClick = onEdit)
             .semantics { stateDescription = description }
-            .padding(vertical = 5.dp),
+            .padding(vertical = 3.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Box(contentAlignment = Alignment.BottomEnd) {
             ServiceBadge(service, icon, palette)
@@ -218,7 +240,7 @@ private fun ServiceTile(
 
 @Composable
 private fun ServiceBadge(service: InternetService, icon: ImageBitmap?, palette: GlassPalette, modifier: Modifier = Modifier) {
-    Box(modifier.size(44.dp).glassSurface(palette, GlassCardShape), contentAlignment = Alignment.Center) {
+    Box(modifier.size(34.dp).glassSurface(palette, GlassCardShape), contentAlignment = Alignment.Center) {
         val bundled = when (service.id) {
             "telegram" -> R.drawable.brand_service_telegram
             "whatsapp" -> R.drawable.brand_service_whatsapp
@@ -227,8 +249,8 @@ private fun ServiceBadge(service: InternetService, icon: ImageBitmap?, palette: 
             else -> null
         }
         when {
-            bundled != null -> Image(painterResource(bundled), null, Modifier.size(29.dp))
-            icon != null -> Image(icon, null, Modifier.size(34.dp))
+            bundled != null -> Image(painterResource(bundled), null, Modifier.size(26.dp))
+            icon != null -> Image(icon, null, Modifier.size(28.dp))
             else -> ServiceCategoryArt(service, palette)
         }
     }
@@ -245,7 +267,7 @@ private fun ServiceCategoryArt(service: InternetService, palette: GlassPalette) 
         "youtube" -> if (dark) Color(0xFFFF9F99) else Color(0xFFAA352E)
         else -> palette.accent
     }
-    Canvas(Modifier.size(25.dp)) {
+    Canvas(Modifier.size(23.dp)) {
         val u = size.minDimension / 24f
         val style = Stroke(width = 1.65f * u)
         fun point(x: Float, y: Float) = Offset(x * u, y * u)

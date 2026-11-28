@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="soft_show_services">Xidmətləri göstər</string>
+    <string name="soft_import">İdxal et</string>
+    <string name="soft_update_all">Hamısını yenilə</string>
+    <string name="soft_update">Yenilə</string>
+</resources>

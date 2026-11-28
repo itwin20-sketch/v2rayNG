@@ -6,6 +6,7 @@ import com.v2ray.ang.ui.mobile.main.ProfileMode
 import com.v2ray.ang.ui.mobile.main.ProfileNetwork
 import com.v2ray.ang.ui.mobile.main.ProfileNetworkAction
 import com.v2ray.ang.ui.mobile.main.profileNetworkAction
+import com.v2ray.ang.ui.mobile.main.catalogProfileRules
 import com.v2ray.ang.ui.mobile.main.ProfileRules
 import com.v2ray.ang.ui.mobile.main.ProfileServer
 import com.v2ray.ang.ui.mobile.main.ServerRegion
@@ -28,6 +29,22 @@ class ConnectionProfilesTest {
         assertNull(pinned.profile(ProfileNetwork.Offline))
         assertEquals("wifi", settings.rules(ProfileMode.Wifi).primary)
         assertEquals("lte", settings.rules(ProfileMode.Mobile).primary)
+    }
+
+    @Test
+    fun catalogFilterUsesPhysicalNetworkIndependentlyOfTheActiveVpnMode() {
+        val wifi = ProfileRules(primary = "wifi", excludedCountries = setOf("US"))
+        val mobile = ProfileRules(primary = "lte", excludedRegions = setOf(ServerRegion.Europe))
+        val settings = ConnectionProfiles(mode = ProfileMode.Mobile, wifi = wifi, mobile = mobile)
+
+        assertEquals(wifi, catalogProfileRules(settings, ProfileNetwork.Wifi, ProfileMode.Auto))
+        assertEquals(mobile, catalogProfileRules(settings, ProfileNetwork.Mobile, ProfileMode.Auto))
+        assertEquals(wifi, catalogProfileRules(settings, ProfileNetwork.Mobile, ProfileMode.Wifi))
+        assertEquals(mobile, catalogProfileRules(settings, ProfileNetwork.Wifi, ProfileMode.Mobile))
+        assertNull(catalogProfileRules(settings, ProfileNetwork.Offline, ProfileMode.Auto))
+        assertNull(catalogProfileRules(ConnectionProfiles(), ProfileNetwork.Wifi, ProfileMode.Auto))
+        assertEquals(ProfileRules(), catalogProfileRules(ConnectionProfiles(), ProfileNetwork.Mobile, ProfileMode.Mobile))
+        assertEquals(ProfileMode.Mobile, settings.profile(ProfileNetwork.Wifi))
     }
 
     @Test

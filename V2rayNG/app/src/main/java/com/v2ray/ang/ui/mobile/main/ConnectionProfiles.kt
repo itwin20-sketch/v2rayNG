@@ -71,6 +71,15 @@ internal data class ConnectionProfiles(
         rules(profile).autoConnect && !isTrusted(network, ssid)
 }
 
+/** List browsing uses the physical network for Auto without changing the saved VPN mode. */
+internal fun catalogProfileRules(settings: ConnectionProfiles?, network: ProfileNetwork, filter: ProfileMode): ProfileRules? =
+    when (filter) {
+        ProfileMode.Auto -> settings?.copy(mode = ProfileMode.Auto)?.let { profiles ->
+            profiles.profile(network)?.let(profiles::rules)?.takeIf(ProfileRules::configured)
+        }
+        ProfileMode.Wifi, ProfileMode.Mobile -> settings?.rules(filter) ?: ProfileRules()
+    }
+
 internal object ConnectionProfilesStorage {
     const val MAX_RESERVES = 8
     const val MAX_TRUSTED = 24

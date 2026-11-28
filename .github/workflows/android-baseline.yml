@@ -15,6 +15,7 @@ name: Android baseline APK
     branches:
       - stage-1/android-baseline-ci
       - release/glass-v1
+      - release/soft-ui-v1.1
   pull_request:
     branches:
       - master
@@ -74,17 +75,17 @@ jobs:
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
 
       - name: Test and assemble both debug variants
-        if: ${{ !inputs.screenshots && !inputs.navigation && github.ref_name != 'release/glass-v1' }}
+        if: ${{ !inputs.screenshots && !inputs.navigation && !startsWith(github.ref_name, 'release/') }}
         working-directory: V2rayNG
         run: ./gradlew :app:testPlaystoreDebugUnitTest :app:testFdroidDebugUnitTest :app:assemblePlaystoreDebug :app:assembleFdroidDebug --stacktrace
 
       - name: Test and assemble the navigation APK
-        if: ${{ inputs.navigation || github.ref_name == 'release/glass-v1' }}
+        if: ${{ inputs.navigation || startsWith(github.ref_name, 'release/') }}
         working-directory: V2rayNG
         run: ./gradlew :app:testPlaystoreDebugUnitTest :app:assemblePlaystoreDebug -PABI_FILTERS=x86_64 -PGLASS_RELEASE=true --stacktrace
 
       - name: Verify navigation on Android
-        if: ${{ inputs.navigation || github.ref_name == 'release/glass-v1' }}
+        if: ${{ inputs.navigation || startsWith(github.ref_name, 'release/') }}
         timeout-minutes: 15
         run: |
           sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
@@ -268,7 +269,7 @@ jobs:
           if-no-files-found: error
 
       - name: Upload ARM64 debug APK
-        if: ${{ !inputs.screenshots && !inputs.navigation && github.ref_name != 'release/glass-v1' }}
+        if: ${{ !inputs.screenshots && !inputs.navigation && !startsWith(github.ref_name, 'release/') }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: playstore-debug-arm64-v8a
@@ -276,7 +277,7 @@ jobs:
           if-no-files-found: error
 
       - name: Upload Play Store debug APK
-        if: ${{ !inputs.screenshots && !inputs.navigation && github.ref_name != 'release/glass-v1' }}
+        if: ${{ !inputs.screenshots && !inputs.navigation && !startsWith(github.ref_name, 'release/') }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: playstore-debug-universal
@@ -284,7 +285,7 @@ jobs:
           if-no-files-found: error
 
       - name: Upload F-Droid debug APK
-        if: ${{ !inputs.screenshots && !inputs.navigation && github.ref_name != 'release/glass-v1' }}
+        if: ${{ !inputs.screenshots && !inputs.navigation && !startsWith(github.ref_name, 'release/') }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: fdroid-debug-universal

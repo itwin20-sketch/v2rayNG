@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="soft_show_services">Показать сервисы</string>
+    <string name="soft_import">Импорт</string>
+    <string name="soft_update_all">Обновить все</string>
+    <string name="soft_update">Обновить</string>
+</resources>
