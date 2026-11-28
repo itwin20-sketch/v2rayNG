@@ -603,4 +603,5 @@
     <string name="glass_connect">Подключить</string>
     <string name="glass_disconnect">Отключить</string>
     <string name="glass_logs">Журнал</string>
+    <string name="glass_home">Главная</string>
 </resources>

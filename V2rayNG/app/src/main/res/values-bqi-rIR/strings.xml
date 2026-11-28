@@ -599,4 +599,5 @@
     <string name="glass_connect">وصل بو</string>
     <string name="glass_disconnect">قطع بو</string>
     <string name="glass_logs">گزارش</string>
+    <string name="glass_home">خونه</string>
 </resources>

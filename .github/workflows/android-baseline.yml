@@ -115,6 +115,7 @@ jobs:
           mkdir -p android-screenshots
 
           package=com.v2ray.ang
+          adb shell cmd locale set-app-locales "$package" --user 0 --locales ru
           activity="$package/.ui.mobile.main.MainActivity"
           for theme in light dark; do
             night=no
@@ -136,8 +137,11 @@ jobs:
           import sys
           import xml.etree.ElementTree as ET
 
-          for node in ET.parse(sys.argv[1]).iter("node"):
-              if "Servers" not in (node.get("text"), node.get("content-desc")):
+          root = ET.parse(sys.argv[1]).getroot()
+          if not any(node.get("text") == "Нет соединения" for node in root.iter("node")):
+              raise SystemExit("The preview should show the Russian home screen")
+          for node in root.iter("node"):
+              if "Серверы" not in (node.get("text"), node.get("content-desc")):
                   continue
               left, top, right, bottom = map(int, re.findall(r"[0-9]+", node.attrib["bounds"]))
               print((left + right) // 2, (top + bottom) // 2)
@@ -158,7 +162,7 @@ jobs:
           root = ET.parse(sys.argv[1]).getroot()
           for node in root.iter("node"):
               if node.get("selected") == "true" and any(
-                  "Servers" in (child.get("text"), child.get("content-desc"))
+                  "Серверы" in (child.get("text"), child.get("content-desc"))
                   for child in node.iter("node")
               ):
                   break

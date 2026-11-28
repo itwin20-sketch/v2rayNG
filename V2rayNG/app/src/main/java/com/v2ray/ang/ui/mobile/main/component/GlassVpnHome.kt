@@ -53,11 +53,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.v2ray.ang.R
 import com.v2ray.ang.ui.mobile.main.MainAction
 
@@ -459,6 +462,16 @@ internal fun GlassHomeNavigation(
 ) {
     val active = if (dark) Color(0xFFB1E4FF) else Color(0xFF103F9C)
     val inactive = if (dark) Color(0xFFD1DDF3) else Color(0xFF334F76)
+    val shape = RoundedCornerShape(14.dp)
+    val labelStyle = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp)
+    val textMeasurer = rememberTextMeasurer()
+    val items = listOf(
+        GlassTab(R.drawable.ic_nav_home_24dp, stringResource(R.string.glass_home), !showServers, onHome),
+        GlassTab(R.drawable.ic_nav_servers_24dp, stringResource(R.string.glass_servers), showServers, onServers),
+        GlassTab(R.drawable.ic_subscriptions_24dp, stringResource(R.string.glass_subscriptions), false, onSubscriptions),
+        GlassTab(MainDestination.Logcat.iconRes, stringResource(R.string.glass_logs), false, onLogs),
+        GlassTab(MainDestination.Settings.iconRes, stringResource(R.string.title_settings), false, onSettings),
+    )
     Box(
         Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars),
         contentAlignment = Alignment.Center,
@@ -467,98 +480,73 @@ internal fun GlassHomeNavigation(
             Modifier
                 .widthIn(max = 480.dp)
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 4.dp)
-                .glassCapsule(dark),
+                .padding(start = 8.dp, end = 8.dp, top = 1.dp, bottom = 2.dp)
+                .clip(shape)
+                .background(if (dark) Color(0xE5172540) else Color(0xEBF2F7FE))
+                .border(0.5.dp, if (dark) Color(0x745E89C2) else Color(0xB7A7BFE0), shape),
         ) {
-            val showLabels = maxWidth >= 320.dp && LocalDensity.current.fontScale <= 1.15f
+            val density = LocalDensity.current
+            val minimumTarget = with(density) { 48.dp.toPx() }
+            val labelPadding = with(density) { 8.dp.toPx() }
+            val itemWidths = items.map { item ->
+                maxOf(minimumTarget, textMeasurer.measure(item.label, labelStyle, maxLines = 1).size.width + labelPadding)
+            }
+            val showLabels = itemWidths.sum() <= with(density) { maxWidth.toPx() } &&
+                density.fontScale <= 1.3f
             Row(Modifier.fillMaxWidth().selectableGroup()) {
-                GlassNavigationItem(
-                    iconRes = R.drawable.ic_privacy_24dp,
-                    label = stringResource(R.string.glass_vpn),
-                    selected = !showServers,
-                    showLabel = showLabels,
-                    color = if (showServers) inactive else active,
-                    onClick = onHome,
-                    modifier = Modifier.weight(1f),
-                )
-                GlassNavigationItem(
-                    iconRes = R.drawable.ic_routing_24dp,
-                    label = stringResource(R.string.glass_servers),
-                    selected = showServers,
-                    showLabel = showLabels,
-                    color = if (showServers) active else inactive,
-                    onClick = onServers,
-                    modifier = Modifier.weight(1f),
-                )
-                GlassNavigationItem(
-                    iconRes = R.drawable.ic_subscriptions_24dp,
-                    label = stringResource(R.string.glass_subscriptions),
-                    showLabel = showLabels,
-                    color = inactive,
-                    onClick = onSubscriptions,
-                    modifier = Modifier.weight(1f),
-                )
-                GlassNavigationItem(
-                    iconRes = MainDestination.Logcat.iconRes,
-                    label = stringResource(R.string.glass_logs),
-                    showLabel = showLabels,
-                    color = inactive,
-                    onClick = onLogs,
-                    modifier = Modifier.weight(1f),
-                )
-                GlassNavigationItem(
-                    iconRes = MainDestination.Settings.iconRes,
-                    label = stringResource(R.string.title_settings),
-                    showLabel = showLabels,
-                    color = inactive,
-                    onClick = onSettings,
-                    modifier = Modifier.weight(1f),
-                )
+                items.forEachIndexed { index, item ->
+                    GlassNavigationItem(
+                        item = item,
+                        showLabel = showLabels,
+                        color = if (item.selected) active else inactive,
+                        labelStyle = labelStyle,
+                        modifier = Modifier.weight(if (showLabels) itemWidths[index] else 1f),
+                    )
+                }
             }
         }
     }
 }
 
+private data class GlassTab(
+    val iconRes: Int,
+    val label: String,
+    val selected: Boolean,
+    val onClick: () -> Unit,
+)
+
 @Composable
 private fun GlassNavigationItem(
-    iconRes: Int,
-    label: String,
+    item: GlassTab,
     showLabel: Boolean,
     color: Color,
-    onClick: () -> Unit,
+    labelStyle: TextStyle,
     modifier: Modifier,
-    selected: Boolean = false,
 ) {
     Column(
         modifier
             .heightIn(min = 48.dp)
-            .selectable(selected, role = Role.Tab, onClick = onClick)
-            .padding(horizontal = 2.dp, vertical = 3.dp),
+            .selectable(item.selected, role = Role.Tab, onClick = item.onClick)
+            .padding(horizontal = 3.dp, vertical = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(1.dp, Alignment.CenterVertically),
     ) {
         Box(
             Modifier.background(
-                if (selected) color.copy(alpha = 0.15f) else Color.Transparent,
-                CircleShape,
-            ).padding(horizontal = 9.dp, vertical = 2.dp),
+                if (item.selected) color.copy(alpha = 0.16f) else Color.Transparent,
+                RoundedCornerShape(7.dp),
+            ).padding(horizontal = 7.dp, vertical = 2.dp),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                painterResource(iconRes),
-                contentDescription = if (showLabel) null else label,
-                modifier = Modifier.size(19.dp),
+                painterResource(item.iconRes),
+                contentDescription = if (showLabel) null else item.label,
+                modifier = Modifier.size(18.dp),
                 tint = color,
             )
         }
         if (showLabel) {
-            Text(
-                label,
-                color = color,
-                style = MaterialTheme.typography.labelSmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Text(item.label, color = color, style = labelStyle, maxLines = 1)
         }
     }
 }

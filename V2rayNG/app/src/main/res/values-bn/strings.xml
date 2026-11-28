@@ -599,4 +599,5 @@
     <string name="glass_connect">সংযোগ করুন</string>
     <string name="glass_disconnect">সংযোগ বিচ্ছিন্ন করুন</string>
     <string name="glass_logs">লগ</string>
+    <string name="glass_home">হোম</string>
 </resources>

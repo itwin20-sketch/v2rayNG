@@ -599,4 +599,5 @@
     <string name="glass_connect">اتصال</string>
     <string name="glass_disconnect">قطع اتصال</string>
     <string name="glass_logs">گزارش</string>
+    <string name="glass_home">خانه</string>
 </resources>

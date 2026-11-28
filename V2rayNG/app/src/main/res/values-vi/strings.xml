@@ -597,4 +597,5 @@
     <string name="glass_connect">Kết nối</string>
     <string name="glass_disconnect">Ngắt kết nối</string>
     <string name="glass_logs">Nhật ký</string>
+    <string name="glass_home">Trang chủ</string>
 </resources>

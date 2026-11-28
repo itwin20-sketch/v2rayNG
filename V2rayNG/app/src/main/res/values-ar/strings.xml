@@ -607,4 +607,5 @@
     <string name="glass_connect">اتصال</string>
     <string name="glass_disconnect">قطع الاتصال</string>
     <string name="glass_logs">السجل</string>
+    <string name="glass_home">الرئيسية</string>
 </resources>

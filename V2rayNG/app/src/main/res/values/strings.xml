@@ -601,4 +601,5 @@
     <string name="glass_connect">Connect</string>
     <string name="glass_disconnect">Disconnect</string>
     <string name="glass_logs">Logs</string>
+    <string name="glass_home">Home</string>
 </resources>

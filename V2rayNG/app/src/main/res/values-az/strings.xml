@@ -601,4 +601,5 @@
     <string name="glass_connect">Qoşul</string>
     <string name="glass_disconnect">Bağlantını kəs</string>
     <string name="glass_logs">Jurnal</string>
+    <string name="glass_home">Ana səhifə</string>
 </resources>
