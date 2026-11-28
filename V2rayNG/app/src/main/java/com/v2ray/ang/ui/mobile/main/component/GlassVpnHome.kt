@@ -67,7 +67,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.customAccessibilityActions
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -89,6 +89,7 @@ import com.v2ray.ang.ui.mobile.compose.GlassPalette
 import com.v2ray.ang.ui.mobile.compose.glassControl
 import com.v2ray.ang.ui.mobile.compose.glassPalette
 import com.v2ray.ang.ui.mobile.compose.glassSurface
+import com.v2ray.ang.ui.mobile.compose.rememberReducedGlassEffects
 import com.v2ray.ang.ui.mobile.main.HomeBlock
 import com.v2ray.ang.ui.mobile.main.HomeLayout
 import com.v2ray.ang.ui.mobile.main.HomeTraffic
@@ -616,7 +617,7 @@ internal fun GlassConnectionDock(
                     }
                 }
                 .semantics {
-                    customAccessibilityActions = listOf(CustomAccessibilityAction(expandLabel) {
+                    customActions = listOf(CustomAccessibilityAction(expandLabel) {
                         expand()
                         true
                     })

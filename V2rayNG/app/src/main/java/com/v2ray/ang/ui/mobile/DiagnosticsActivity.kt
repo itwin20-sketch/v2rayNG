@@ -54,7 +54,7 @@ class DiagnosticsActivity : DockedSectionActivity() {
             TextButton(
                 onClick = { startActivity(Intent(this@DiagnosticsActivity, LogcatActivity::class.java)) },
                 modifier = Modifier.fillMaxWidth().glassSurface(palette, GlassCardShape),
-            ) { Text(stringResource(R.string.title_logcat)) }
+            ) { Text(stringResource(R.string.glass_logs)) }
         }
     }
 }

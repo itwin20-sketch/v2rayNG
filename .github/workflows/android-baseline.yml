@@ -179,6 +179,12 @@ jobs:
             sleep 1
             adb exec-out screencap -p > "android-screenshots/home-${theme}.png"
             file "android-screenshots/home-${theme}.png" | grep 'PNG image data'
+            tap_preview_label "Профили подключения"
+            adb shell uiautomator dump /sdcard/profile-preview.xml >/dev/null
+            adb exec-out cat /sdcard/profile-preview.xml > "$RUNNER_TEMP/profile-preview.xml"
+            grep -q 'Основной сервер' "$RUNNER_TEMP/profile-preview.xml"
+            adb exec-out screencap -p > "android-screenshots/profiles-${theme}.png"
+            adb shell input keyevent KEYCODE_BACK
             if [[ "$theme" == dark ]]; then
               tap_preview_label "Редактирование главной"
               adb shell uiautomator dump /sdcard/editor-preview.xml >/dev/null
@@ -208,6 +214,11 @@ jobs:
           PYTHON
             adb exec-out screencap -p > "android-screenshots/servers-${theme}.png"
             file "android-screenshots/servers-${theme}.png" | grep 'PNG image data'
+            tap_preview_label "Диагностика"
+            adb shell uiautomator dump /sdcard/diagnostics-preview.xml >/dev/null
+            adb exec-out cat /sdcard/diagnostics-preview.xml > "$RUNNER_TEMP/diagnostics-preview.xml"
+            grep -q 'Журнал' "$RUNNER_TEMP/diagnostics-preview.xml"
+            adb exec-out screencap -p > "android-screenshots/diagnostics-${theme}.png"
           done
 
       - name: Upload Android screenshots

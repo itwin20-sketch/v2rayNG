@@ -103,7 +103,7 @@ internal class ServiceChecksViewModel(
                     it.copy(connection = if (next == null) ServiceConnection.Unavailable else ServiceConnection.Ready)
                 }
                 if (next != null) {
-                    val layout = state.map(ServiceChecksState::layout).filterNotNull().first()
+                    val layout = model.map { it.layout }.filterNotNull().first()
                     check(layout.visible)
                 }
             }

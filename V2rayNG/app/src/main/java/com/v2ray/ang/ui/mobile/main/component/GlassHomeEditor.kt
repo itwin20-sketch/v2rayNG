@@ -24,7 +24,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.customAccessibilityActions
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.v2ray.ang.R
@@ -110,7 +110,7 @@ internal fun GlassHomeEditor(
                     Row(
                         Modifier.fillMaxWidth().glassSurface(palette, GlassCardShape)
                             .heightIn(min = 48.dp)
-                            .semantics { customAccessibilityActions = actions }
+                            .semantics { customActions = actions }
                             .padding(horizontal = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),

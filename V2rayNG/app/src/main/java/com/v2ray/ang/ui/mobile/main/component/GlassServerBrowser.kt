@@ -493,7 +493,7 @@ private fun GlassBrowserServerRow(
                     color = if (favorite) palette.accent else palette.secondary,
                     style = MaterialTheme.typography.titleLarge,
                     modifier = Modifier.semantics {
-                        selected = favorite
+                        this.selected = favorite
                     },
                 )
             }
