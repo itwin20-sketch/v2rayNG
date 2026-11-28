@@ -23,6 +23,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -42,12 +43,17 @@ internal object SmartConnectStatus {
 internal data class SmartJournalEntry(val time: Long, val event: SmartEvent)
 
 internal object SmartJournal {
+    private val version = MutableStateFlow(0)
+    val revision = version.asStateFlow()
+
     suspend fun read(): List<SmartJournalEntry> = withContext(Dispatchers.IO) { readStored() }
 
     suspend fun append(event: SmartEvent) = withContext(Dispatchers.IO) {
         val entry = SmartJournalEntry(System.currentTimeMillis(), event)
         val encoded = (listOf(entry) + readStored()).take(60).joinToString("\n") { "${it.time}|${it.event.name}" }
-        if (!MmkvManager.encodeSettings(AppConfig.PREF_SMART_JOURNAL, encoded)) {
+        if (MmkvManager.encodeSettings(AppConfig.PREF_SMART_JOURNAL, encoded)) {
+            version.update { it + 1 }
+        } else {
             LogUtil.w(AppConfig.TAG, "Failed to write Smart Connect journal")
         }
     }
@@ -148,10 +154,7 @@ internal class SmartConnectRuntime(
             }
             daemonMisses = 0
             when (probe) {
-                null -> {
-                    // Missing IPC is neither evidence of a dead upstream nor permission to switch.
-                    SmartConnectStatus.set(SmartPhase.Unstable)
-                }
+                null -> Unit // A missing or unverified probe provides no evidence about connectivity.
                 true -> {
                     if (budget.healthy()) record(SmartEvent.Recovered, notify = true)
                     SmartConnectStatus.set(null)

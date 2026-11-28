@@ -30,8 +30,6 @@ import com.v2ray.ang.ui.mobile.compose.glassPalette
 import com.v2ray.ang.ui.mobile.compose.glassSurface
 import com.v2ray.ang.ui.mobile.main.component.MainSection
 import com.v2ray.ang.ui.mobile.main.component.connectionTestText
-
-import com.v2ray.ang.vm.SmartConnectStatus
 import com.v2ray.ang.vm.SmartJournal
 import com.v2ray.ang.vm.SmartJournalEntry
 import com.v2ray.ang.vm.label
@@ -45,8 +43,8 @@ class DiagnosticsActivity : DockedSectionActivity() {
     override fun SectionContent() {
         val state by connectionViewModel.uiState.collectAsStateWithLifecycle()
         var showHistory by rememberSaveable { mutableStateOf(false) }
-        val phase by SmartConnectStatus.phase.collectAsStateWithLifecycle()
-        val history by produceState(emptyList<SmartJournalEntry>(), showHistory, phase) {
+        val revision by SmartJournal.revision.collectAsStateWithLifecycle()
+        val history by produceState(emptyList<SmartJournalEntry>(), showHistory, revision) {
             value = if (showHistory) SmartJournal.read() else emptyList()
         }
         val palette = glassPalette(LocalDarkTheme.current)

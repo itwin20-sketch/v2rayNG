@@ -358,10 +358,9 @@ private fun GlassSelectedServer(
 @Composable
 private fun GlassExternalIp(uiState: MainUiState, palette: GlassPalette, inset: Dp) {
     val result = uiState.connectionTest?.takeIf { uiState.isRunning && it.delayMillis >= 0 }
-    val context = LocalContext.current
     val configuration = LocalConfiguration.current
     val country = result?.country?.takeIf { it.length == 2 && it.all { letter -> letter in 'A'..'Z' || letter in 'a'..'z' } }
-    val locale = ConfigurationCompat.getLocales(configuration).get(0) ?: Locale.getDefault()
+    val locale = ConfigurationCompat.getLocales(configuration).get(0) ?: Locale.ENGLISH
     val countryName = country?.let { Locale.Builder().setRegion(it).build().getDisplayCountry(locale) }
     val info = listOfNotNull(result?.ipAddress?.takeIf { it.isNotBlank() }, countryName)
         .joinToString(" · ")
@@ -371,7 +370,7 @@ private fun GlassExternalIp(uiState: MainUiState, palette: GlassPalette, inset: 
     GlassHomeSection(palette, inset) {
         Text(stringResource(R.string.glass_home_external_ip), color = palette.foreground, style = MaterialTheme.typography.titleSmall)
         Text(
-            if (info.isBlank()) context.getString(R.string.glass_home_no_test)
+            if (info.isBlank()) stringResource(R.string.glass_home_no_test)
             else listOfNotNull(flag, info).joinToString(" "),
             color = palette.secondary, style = MaterialTheme.typography.bodySmall,
         )

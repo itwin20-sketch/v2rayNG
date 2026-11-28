@@ -50,7 +50,9 @@ object LauncherManager {
     fun startService(context: Context, guid: String? = null) = startService(context, guid, null)
 
     internal fun startService(context: Context, guid: String?, stopToken: String?) {
-        if (stopToken != null && manualStopToken() != stopToken) return
+        if (stopToken != null && (manualStopToken() != stopToken ||
+                SettingsManager.isRootMode() || !SettingsManager.isVpnMode())
+        ) return
         LogUtil.i(AppConfig.TAG, "LauncherManager: startService from ${context::class.java.simpleName}")
 
         if (guid != null) {
@@ -126,6 +128,7 @@ object LauncherManager {
             error(context.getString(R.string.toast_root_required))
         }
 
+        if (stopToken != null && (isRootMode || !SettingsManager.isVpnMode())) return
         val intent = if (isRootMode) {
             LogUtil.i(AppConfig.TAG, "LauncherManager: Starting Root service")
             Intent(context.applicationContext, CoreRootService::class.java)

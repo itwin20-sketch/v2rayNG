@@ -131,7 +131,7 @@ internal fun GlassServerBrowser(
     var noMatch by rememberSaveable { mutableStateOf(false) }
     var catalogReady by remember { mutableStateOf(false) }
     val configuration = LocalConfiguration.current
-    val locale = ConfigurationCompat.getLocales(configuration)[0] ?: Locale.getDefault()
+    val locale = ConfigurationCompat.getLocales(configuration)[0] ?: Locale.ENGLISH
     val currentPolicy = policy ?: ServerBrowserPolicy()
     val favorites = remember(currentPolicy.favorites) { currentPolicy.favorites.toHashSet() }
     val groups = uiState.groups.filter { it.id.isNotEmpty() }
