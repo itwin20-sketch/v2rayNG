@@ -27,6 +27,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.vm.MainViewModel
+import com.v2ray.ang.vm.ServiceChecksViewModel
 import com.v2ray.ang.ui.mobile.compose.LocalDarkTheme
 import com.v2ray.ang.ui.mobile.compose.QRCodeDialog
 import com.v2ray.ang.ui.mobile.compose.glassBackdrop
@@ -37,8 +38,9 @@ import com.v2ray.ang.ui.mobile.main.MainAction
 import kotlinx.coroutines.launch
 
 @Composable
-fun MainScreen(
+internal fun MainScreen(
     mainViewModel: MainViewModel,
+    serviceChecks: ServiceChecksViewModel,
     onAction: (MainAction) -> Unit,
     onNavigate: (MainDestination) -> Unit,
     serverPageRequest: Int = 0,
@@ -252,6 +254,7 @@ fun MainScreen(
             } else {
                 GlassVpnHome(
                     layout = savedLayout ?: HomeLayout(),
+                    serviceChecks = serviceChecks,
                     server = selectedServer,
                     uiState = uiState,
                     traffic = traffic,

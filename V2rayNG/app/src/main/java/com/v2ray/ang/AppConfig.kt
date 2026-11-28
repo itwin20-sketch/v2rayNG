@@ -54,6 +54,7 @@ object AppConfig {
     const val SUBSCRIPTION_MIN_INTERVAL_MINUTES = 15L
     const val PREF_SPEED_ENABLED = "pref_speed_enabled"
     const val PREF_HOME_LAYOUT = "pref_home_layout"
+    const val PREF_SERVICE_LAYOUT = "pref_service_layout"
     const val PREF_SERVER_BROWSER = "pref_server_browser"
     const val PREF_FAVORITE_SERVERS = "pref_favorite_servers"
     const val PREF_CONFIRM_REMOVE = "pref_confirm_remove"

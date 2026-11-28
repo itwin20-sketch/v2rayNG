@@ -23,6 +23,7 @@ import com.v2ray.ang.ui.mobile.base.VpnConnectionActivity
 import com.v2ray.ang.ui.mobile.CheckUpdateActivity
 import com.v2ray.ang.ui.mobile.LogcatActivity
 import com.v2ray.ang.vm.MainViewModel
+import com.v2ray.ang.vm.ServiceChecksViewModel
 import com.v2ray.ang.ui.mobile.PerAppProxyActivity
 import com.v2ray.ang.ui.mobile.RoutingSettingActivity
 import com.v2ray.ang.ui.mobile.server.ProfileEditorResult
@@ -54,6 +55,10 @@ open class MainActivity : VpnConnectionActivity() {
     }
 
     override val connectionViewModel: MainViewModel get() = mainViewModel
+
+    private val serviceChecks by viewModels<ServiceChecksViewModel> {
+        ServiceChecksViewModel.Factory(application, mainViewModel.uiState)
+    }
 
     private var serverPageRequest by mutableIntStateOf(0)
 
@@ -112,7 +117,7 @@ open class MainActivity : VpnConnectionActivity() {
         onAction: (MainAction) -> Unit,
         onNavigate: (MainDestination) -> Unit
     ) {
-        MainScreen(mainViewModel, onAction, onNavigate, serverPageRequest)
+        MainScreen(mainViewModel, serviceChecks, onAction, onNavigate, serverPageRequest)
     }
 
     private fun handleMainAction(action: MainAction) {

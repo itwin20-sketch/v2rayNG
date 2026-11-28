@@ -99,10 +99,12 @@ import com.v2ray.ang.ui.mobile.main.MainUiState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import java.util.Locale
+import com.v2ray.ang.vm.ServiceChecksViewModel
 
 @Composable
 internal fun GlassVpnHome(
     layout: HomeLayout,
+    serviceChecks: ServiceChecksViewModel,
     server: ServerRowUiModel?,
     uiState: MainUiState,
     traffic: HomeTraffic?,
@@ -250,7 +252,7 @@ internal fun GlassVpnHome(
                             }
                         }
                     }
-                    HomeBlock.Services -> GlassPendingBlock(block.label, R.drawable.ic_per_apps_24dp, palette, inset)
+                    HomeBlock.Services -> GlassServiceChecks(serviceChecks, palette, inset, reducedEffects)
                     HomeBlock.Diagnostics -> GlassHomeSection(palette, inset) {
                         Row(
                             Modifier.fillMaxWidth(),
