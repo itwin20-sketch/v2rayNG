@@ -187,22 +187,32 @@ whitespace outside touched declarations or reorder imports except as the diff re
   feature availability, and test both paths. After an API guard, opt-in, or lint suppression, run
   `:app:lintPlaystoreDebug` and also `:app:lintFdroidDebug` when behavior differs by distribution.
 
-## Fork development
+## Правила разработки форка
 
-- Use Codex Cloud for development and GitHub Actions for validation and APK builds.
-  Keep every change on a separate branch. Record the baseline commit and CI run in the pull
-  request, and preserve a revert path. Verify relevant tests and the build on the final commit.
-  For build changes, provide a downloadable APK from the workflow run.
-- Preserve the VPN core, native dependencies, and network behavior. Keep all existing features,
-  connection modes, configuration formats, and protocol support, including VLESS, REALITY
-  security, and XHTTP transport. Use the existing connection interfaces for planned features.
-- Begin UI work only after the fork produces a successful baseline ARM64 test APK and the owner
-  approves the design. Use Compose, support light and dark themes, and supply Russian and English
-  translations for all new screens. Follow the existing locale rules for shared resources.
-- Check accessibility and compare memory and battery usage for changes that could affect them.
-  Preserve existing Android TV behavior while mobile work is in progress.
-- Use synthetic profiles and subscription fixtures. Keep actual subscription URLs, credentials,
-  tokens, and private and signing keys out of commits, logs, screenshots, and exported
-  diagnostics. Store CI secrets in GitHub Actions secrets or protected environments.
-- Preserve GPL-3.0 notices and dependency attribution. Provide corresponding source when
-  distributing binaries and verify the license obligations of new components.
+- Работать из Codex Cloud в отдельной ветке. Завершённые этапы оформлять
+  отдельными коммитами. Сохранять возможность отката. После каждого этапа
+  давать краткий отчёт на русском и визуальное превью, если его можно получить.
+- Не запускать задачи сборки APK или эмуляторные workflows, которые собирают
+  APK, без явной команды владельца. До разрешения допустимы проверки исходников
+  и документации, а также явно обозначенные визуальные прототипы. После
+  разрешения сборку и проверку Android выполнять через GitHub Actions.
+- Сохранять VPN-ядро, поддержку VLESS, REALITY, XHTTP и остальных протоколов,
+  существующие режимы, форматы профилей и совместимость с подписками.
+  Переиспользовать интерфейсы проекта. Не менять ядро или сетевое поведение
+  попутно с работой над интерфейсом.
+- Использовать общие компоненты дизайн-системы. Сохранять светлую, тёмную и
+  системную темы и русскую и английскую локализацию. Следовать правилам
+  репозитория для остальных локалей. Предусматривать снижение нагрузки на
+  слабых устройствах. Не показывать фиктивные показатели как реальные
+  и обозначать состояния ожидания, ошибки и отсутствия данных.
+- Оценивать доступность интерфейса, расход памяти и аккумулятора. Сохранять
+  существующее поведение Android TV при изменениях мобильных экранов.
+- Хранить пароли, ключи, токены и приватные подписки вне исходников, журналов
+  сборки, скриншотов и экспортируемой диагностики. Для тестов использовать
+  синтетические профили и обезличенные данные.
+- Соблюдать GPL-3.0 и лицензии зависимостей и визуальных материалов.
+  При распространении APK предоставлять соответствующий исходный код.
+- Поддерживать DESIGN.md, FEATURES.md, ROADMAP.md и CHANGELOG.md на русском.
+  Отдельно учитывать существующее поведение, прототипы и запланированные
+  функции. Для проверок сервисов отличать сетевую доступность от гарантии
+  работоспособности сервиса, входа в аккаунт или действия подписки.
