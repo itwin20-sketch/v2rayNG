@@ -6,6 +6,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -29,58 +31,84 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.v2ray.ang.R
 import com.v2ray.ang.ui.mobile.main.MainAction
-import com.v2ray.ang.vm.MainViewModel
 
-internal fun glassHomeBackground(dark: Boolean): Brush = Brush.linearGradient(
-    if (dark) {
-        listOf(Color(0xFF071029), Color(0xFF102E63), Color(0xFF080F24), Color(0xFF123C56))
-    } else {
-        listOf(Color(0xFFF4F8FF), Color(0xFFC8DBFF), Color(0xFFE5EDFF), Color(0xFFCFEFF7))
+internal fun Modifier.glassHomeBackdrop(dark: Boolean): Modifier = drawWithCache {
+    val base = Brush.verticalGradient(
+        if (dark) listOf(Color(0xFF060C19), Color(0xFF0A1A32), Color(0xFF050C19))
+        else listOf(Color(0xFFF6FAFF), Color(0xFFE0EDFF), Color(0xFFF4F8FF))
+    )
+    val glow = Brush.radialGradient(
+        colors = if (dark) listOf(Color(0x733166DF), Color.Transparent)
+        else listOf(Color(0x797CA9F4), Color.Transparent),
+        center = Offset(size.width * 0.75f, size.height * 0.24f),
+        radius = (size.maxDimension * 0.57f).coerceAtLeast(1f),
+    )
+    val ribbon = Path().apply {
+        moveTo(0f, size.height * 0.40f)
+        cubicTo(size.width * 0.32f, size.height * 0.43f, size.width * 0.60f, size.height * 0.12f,
+            size.width, size.height * 0.10f)
+        lineTo(size.width, size.height * 0.25f)
+        cubicTo(size.width * 0.57f, size.height * 0.23f, size.width * 0.36f, size.height * 0.55f,
+            0f, size.height * 0.47f)
+        close()
     }
-)
+    val ribbonLight = Brush.horizontalGradient(
+        if (dark) listOf(Color.Transparent, Color(0x58478DEB), Color.Transparent)
+        else listOf(Color.Transparent, Color(0xBFFFFFFF), Color.Transparent)
+    )
+    onDrawBehind {
+        drawRect(base)
+        drawRect(glow)
+        drawPath(ribbon, ribbonLight)
+    }
+}
+
+private val DashboardCardShape = RoundedCornerShape(22.dp)
 
 @Composable
 internal fun GlassVpnHome(
-    mainViewModel: MainViewModel,
-    selectedGuid: String?,
+    server: ServerRowUiModel?,
     isRunning: Boolean,
     testText: String?,
     dark: Boolean,
     onAction: (MainAction) -> Unit,
     onServers: () -> Unit,
-    onSettings: () -> Unit,
+    onNavigate: (MainDestination) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val loadedServer by produceState<ServerRowUiModel?>(null, mainViewModel, selectedGuid) {
-        value = selectedGuid?.let { mainViewModel.loadHomeServer(it) }
-    }
-    val server = loadedServer?.takeIf { it.guid == selectedGuid }
-    val foreground = if (dark) Color(0xFFF2F7FF) else Color(0xFF10264A)
-    val secondary = if (dark) Color(0xFFCAD8F4) else Color(0xFF334F76)
-    val accent = if (dark) Color(0xFF8BDCFF) else Color(0xFF1254C3)
-    val actionLabel = stringResource(if (isRunning) R.string.glass_disconnect else R.string.glass_connect)
+    val foreground = if (dark) Color(0xFFF1F6FF) else Color(0xFF142C51)
+    val secondary = if (dark) Color(0xFFB7C7E5) else Color(0xFF3D5274)
+    val accent = if (dark) Color(0xFF91CFFF) else Color(0xFF1556B3)
+    val statusLabel = stringResource(
+        if (isRunning) R.string.connection_connected_tv else R.string.connection_not_connected
+    )
 
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Column(
@@ -88,22 +116,42 @@ internal fun GlassVpnHome(
                 .widthIn(max = 480.dp)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
+                .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Row(
                 Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                Box(
+                    Modifier.size(38.dp).glassCapsule(dark),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(painterResource(R.drawable.ic_privacy_24dp), null, tint = accent)
+                }
                 Text(
                     stringResource(R.string.glass_vpn),
+                    modifier = Modifier.weight(1f),
                     color = foreground,
-                    style = MaterialTheme.typography.headlineSmall,
+                    style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                 )
-                IconButton(onClick = onSettings, modifier = Modifier.glassCapsule(dark)) {
+                IconButton(
+                    onClick = { onNavigate(MainDestination.Logcat) },
+                    modifier = Modifier.glassCapsule(dark),
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_logcat_24dp),
+                        contentDescription = stringResource(R.string.title_logcat),
+                        tint = foreground,
+                    )
+                }
+                IconButton(
+                    onClick = { onNavigate(MainDestination.Settings) },
+                    modifier = Modifier.glassCapsule(dark),
+                ) {
                     Icon(
                         painterResource(R.drawable.ic_settings_24dp),
                         contentDescription = stringResource(R.string.title_settings),
@@ -112,100 +160,219 @@ internal fun GlassVpnHome(
                 }
             }
 
-            GlassConnectionOrb(isRunning, dark)
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
-                verticalAlignment = Alignment.CenterVertically,
+            Column(
+                Modifier.fillMaxWidth().glassCapsule(dark, DashboardCardShape).padding(10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(7.dp),
             ) {
                 Box(
                     Modifier
-                        .size(10.dp)
-                        .background(if (isRunning) accent else secondary, CircleShape)
-                )
-                Text(
-                    stringResource(
-                        if (isRunning) R.string.connection_connected_tv else R.string.connection_not_connected
-                    ),
-                    color = foreground,
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.SemiBold,
-                )
+                        .clip(CircleShape)
+                        .clickable(
+                            role = Role.Button,
+                            onClickLabel = stringResource(
+                                if (isRunning) R.string.glass_disconnect else R.string.glass_connect
+                            ),
+                            onClick = { onAction(MainAction.ToggleService) },
+                        )
+                        .semantics {
+                            contentDescription = statusLabel
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    GlassConnectionOrb(isRunning, dark)
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                ) {
+                    Box(Modifier.size(7.dp).background(
+                        if (isRunning) Color(0xFF2FA876) else secondary, CircleShape
+                    ))
+                    Text(
+                        statusLabel,
+                        color = foreground,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
             }
 
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .glassCapsule(dark)
+                    .glassCapsule(dark, DashboardCardShape)
                     .clickable(role = Role.Button, onClick = onServers)
-                    .padding(horizontal = 18.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(painterResource(R.drawable.ic_routing_24dp), null, tint = accent)
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        server?.remarks?.takeIf { it.isNotBlank() }
-                            ?: stringResource(R.string.glass_choose_server),
-                        color = foreground,
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (server != null) {
-                        Text(
-                            server.typeDescription,
-                            color = secondary,
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
-                }
+                GlassServerText(server, foreground, secondary, Modifier.weight(1f))
                 if (server != null && server.testDelayMillis > 0) {
                     Text(
                         stringResource(R.string.server_test_delay_value, server.testDelayMillis),
-                        color = secondary,
+                        color = accent,
                         style = MaterialTheme.typography.labelLarge,
                     )
                 }
+                NextChevron(accent)
             }
 
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 56.dp)
-                    .clip(CircleShape)
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(Color(0xFF2464CA), Color(0xFF103C9E), Color(0xFF214FC2))
-                        )
-                    )
-                    .border(1.dp, Color(0xFF86B8FF), CircleShape)
-                    .clickable(role = Role.Button) { onAction(MainAction.ToggleService) }
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
-                contentAlignment = Alignment.Center,
+            Column(
+                Modifier.fillMaxWidth().glassCapsule(dark, DashboardCardShape),
             ) {
-                Text(
-                    actionLabel,
-                    color = Color.White,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    textAlign = TextAlign.Center,
-                )
-            }
-
-            if (isRunning) {
-                TextButton(onClick = { onAction(MainAction.TestCurrentServer) }) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .clickable(
+                            enabled = isRunning,
+                            role = Role.Button,
+                            onClick = { onAction(MainAction.TestCurrentServer) },
+                        )
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(painterResource(R.drawable.ic_stopwatch_24dp), null, tint = accent)
                     Text(
                         stringResource(R.string.connection_test_pending),
-                        color = accent,
-                        textAlign = TextAlign.Center,
+                        modifier = Modifier.weight(1f),
+                        color = if (isRunning) foreground else secondary,
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    if (isRunning) NextChevron(accent)
+                }
+                if (testText != null) {
+                    Text(
+                        testText,
+                        modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp),
+                        color = secondary,
+                        style = MaterialTheme.typography.bodyMedium,
                     )
                 }
             }
-            if (testText != null) {
-                Text(testText, color = secondary, textAlign = TextAlign.Center)
+
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                for (destination in listOf(MainDestination.PerAppProxy, MainDestination.Routing)) {
+                    Row(
+                        Modifier
+                            .glassCapsule(dark)
+                            .clickable(role = Role.Button, onClick = { onNavigate(destination) })
+                            .heightIn(min = 48.dp)
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            painterResource(destination.iconRes), null,
+                            modifier = Modifier.size(18.dp), tint = accent,
+                        )
+                        Text(
+                            stringResource(destination.labelRes),
+                            color = foreground,
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    }
+                }
             }
         }
     }
+}
+
+@Composable
+internal fun GlassConnectionDock(
+    server: ServerRowUiModel?,
+    isRunning: Boolean,
+    dark: Boolean,
+    onServers: () -> Unit,
+    onToggle: () -> Unit,
+) {
+    val foreground = if (dark) Color(0xFFF1F6FF) else Color(0xFF142C51)
+    val secondary = if (dark) Color(0xFFB7C7E5) else Color(0xFF3D5274)
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Row(
+            Modifier
+                .widthIn(max = 480.dp)
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 3.dp)
+                .glassCapsule(dark)
+                .padding(start = 10.dp, end = 5.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                Modifier.weight(1f).heightIn(min = 48.dp)
+                    .clip(CircleShape).clickable(role = Role.Button, onClick = onServers)
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Box(
+                    Modifier.size(7.dp).background(
+                        if (isRunning) Color(0xFF2FA876) else secondary, CircleShape
+                    ),
+                )
+                GlassServerText(server, foreground, secondary, Modifier.weight(1f))
+            }
+            IconButton(
+                onClick = onToggle,
+                modifier = Modifier.clip(CircleShape).background(
+                    Brush.verticalGradient(listOf(Color(0xFF276EDB), Color(0xFF1645AD)))
+                ),
+            ) {
+                Icon(
+                    painterResource(if (isRunning) R.drawable.ic_stop_24dp else R.drawable.ic_play_24dp),
+                    contentDescription = stringResource(
+                        if (isRunning) R.string.glass_disconnect else R.string.glass_connect
+                    ),
+                    tint = Color.White,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun GlassServerText(
+    server: ServerRowUiModel?,
+    foreground: Color,
+    secondary: Color,
+    modifier: Modifier,
+) {
+    Column(modifier) {
+        Text(
+            server?.remarks?.takeIf { it.isNotBlank() } ?: stringResource(R.string.glass_choose_server),
+            color = foreground,
+            style = MaterialTheme.typography.titleSmall,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (server != null) {
+            Text(
+                server.typeDescription,
+                color = secondary,
+                style = MaterialTheme.typography.labelMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun NextChevron(tint: Color) {
+    Icon(
+        painterResource(R.drawable.ic_expand_more_24dp),
+        contentDescription = null,
+        modifier = Modifier.size(18.dp).rotate(
+            if (LocalLayoutDirection.current == LayoutDirection.Rtl) 90f else -90f
+        ),
+        tint = tint,
+    )
 }
 
 @Composable
@@ -215,7 +382,7 @@ private fun GlassConnectionOrb(isRunning: Boolean, dark: Boolean) {
         animationSpec = tween(240),
         label = "Connection glow",
     )
-    Canvas(Modifier.size(184.dp)) {
+    Canvas(Modifier.size(108.dp)) {
         val radius = size.minDimension / 2f
         val rim = if (dark) Color(0xFF79DCFF) else Color(0xFF438CF4)
         val edgeWidth = 2.dp.toPx()
@@ -237,10 +404,14 @@ private fun GlassConnectionOrb(isRunning: Boolean, dark: Boolean) {
             style = Stroke(width = edgeWidth),
             alpha = glow,
         )
-        drawOval(
-            Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.70f), Color.Transparent)),
-            topLeft = Offset(radius * 0.53f, radius * 0.28f),
-            size = Size(radius * 0.94f, radius * 0.49f),
+        drawArc(
+            color = Color.White.copy(alpha = if (dark) 0.58f else 0.88f),
+            startAngle = 213f,
+            sweepAngle = 76f,
+            useCenter = false,
+            topLeft = Offset(edgeWidth * 3, edgeWidth * 3),
+            size = Size(size.width - edgeWidth * 6, size.height - edgeWidth * 6),
+            style = Stroke(width = 1.dp.toPx(), cap = StrokeCap.Round),
         )
 
         val symbolColor = if (dark) Color(0xFFE1F5FF) else Color(0xFF1B4F9D)
@@ -272,6 +443,7 @@ internal fun GlassHomeNavigation(
     onHome: () -> Unit,
     onServers: () -> Unit,
     onSubscriptions: () -> Unit,
+    onSettings: () -> Unit,
 ) {
     val selected = if (dark) Color(0xFFB1E4FF) else Color(0xFF103F9C)
     val unselected = if (dark) Color(0xFFD1DDF3) else Color(0xFF334F76)
@@ -307,25 +479,32 @@ internal fun GlassHomeNavigation(
                 selected = showServers,
                 onClick = onServers,
                 icon = { Icon(painterResource(R.drawable.ic_routing_24dp), null) },
-                label = { Text(stringResource(R.string.glass_servers), maxLines = 1) },
+                label = { Text(stringResource(R.string.glass_servers), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 colors = colors,
             )
             NavigationBarItem(
                 selected = false,
                 onClick = onSubscriptions,
                 icon = { Icon(painterResource(R.drawable.ic_subscriptions_24dp), null) },
-                label = { Text(stringResource(R.string.glass_subscriptions), maxLines = 1) },
+                label = { Text(stringResource(R.string.glass_subscriptions), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                colors = colors,
+            )
+            NavigationBarItem(
+                selected = false,
+                onClick = onSettings,
+                icon = { Icon(painterResource(R.drawable.ic_settings_24dp), null) },
+                label = { Text(stringResource(R.string.title_settings), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 colors = colors,
             )
         }
     }
 }
 
-private fun Modifier.glassCapsule(dark: Boolean): Modifier = clip(CircleShape)
+private fun Modifier.glassCapsule(dark: Boolean, shape: Shape = CircleShape): Modifier = clip(shape)
     .background(
         Brush.verticalGradient(
-            if (dark) listOf(Color(0xCC284573), Color(0xE5122447))
-            else listOf(Color(0xEFFFFFFF), Color(0xBBEDF5FF))
+            if (dark) listOf(Color(0xAA263F66), Color(0xCC11223D))
+            else listOf(Color(0xEFFFFFFF), Color(0xC4E7F1FF))
         )
     )
     .border(
@@ -333,5 +512,5 @@ private fun Modifier.glassCapsule(dark: Boolean): Modifier = clip(CircleShape)
         Brush.linearGradient(
             listOf(Color.White.copy(alpha = if (dark) 0.38f else 0.95f), Color(0x6685B8FF))
         ),
-        CircleShape,
+        shape,
     )

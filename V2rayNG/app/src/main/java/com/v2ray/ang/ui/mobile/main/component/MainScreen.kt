@@ -1,7 +1,6 @@
 package com.v2ray.ang.ui.mobile.main.component
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -23,6 +22,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -68,6 +68,11 @@ fun MainScreen(
     val scope = rememberCoroutineScope()
     var showServers by rememberSaveable { mutableStateOf(false) }
     val serverListState = rememberSaveableStateHolder()
+    val loadedHomeServer by produceState<ServerRowUiModel?>(null, mainViewModel, selectedGuid, showServers) {
+        value = if (showServers) null else selectedGuid?.let { mainViewModel.loadHomeServer(it) }
+    }
+    val homeServer = loadedHomeServer?.takeIf { it.guid == selectedGuid }
+    val showServerList = { showServers = true }
     var showSearch by rememberSaveable { mutableStateOf(false) }
     val searchQuery = uiState.searchQuery
     val closeSearch = {
@@ -169,7 +174,7 @@ fun MainScreen(
         }
     ) {
         Scaffold(
-            modifier = if (showServers) Modifier else Modifier.background(glassHomeBackground(isDarkTheme)),
+            modifier = if (showServers) Modifier else Modifier.glassHomeBackdrop(isDarkTheme),
             containerColor = if (showServers) {
                 MaterialTheme.colorScheme.background
             } else {
@@ -203,13 +208,25 @@ fun MainScreen(
                 )
             },
             bottomBar = {
-                GlassHomeNavigation(
-                    showServers = showServers,
-                    dark = isDarkTheme,
-                    onHome = showHome,
-                    onServers = { showServers = true },
-                    onSubscriptions = { onNavigate(MainDestination.Subscriptions) },
-                )
+                Column {
+                    if (!showServers) {
+                        GlassConnectionDock(
+                            server = homeServer,
+                            isRunning = isRunning,
+                            dark = isDarkTheme,
+                            onServers = showServerList,
+                            onToggle = { onAction(MainAction.ToggleService) },
+                        )
+                    }
+                    GlassHomeNavigation(
+                        showServers = showServers,
+                        dark = isDarkTheme,
+                        onHome = showHome,
+                        onServers = showServerList,
+                        onSubscriptions = { onNavigate(MainDestination.Subscriptions) },
+                        onSettings = { onNavigate(MainDestination.Settings) },
+                    )
+                }
             },
         ) { innerPadding ->
             if (showServers) {
@@ -298,8 +315,7 @@ fun MainScreen(
                 }
             } else {
                 GlassVpnHome(
-                    mainViewModel = mainViewModel,
-                    selectedGuid = selectedGuid,
+                    server = homeServer,
                     isRunning = isRunning,
                     testText = when (uiState.status) {
                         MainStatus.Connected, MainStatus.Disconnected -> null
@@ -307,8 +323,8 @@ fun MainScreen(
                     },
                     dark = isDarkTheme,
                     onAction = onAction,
-                    onServers = { showServers = true },
-                    onSettings = { onNavigate(MainDestination.Settings) },
+                    onServers = showServerList,
+                    onNavigate = onNavigate,
                     modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding),
                 )
             }
