@@ -44,6 +44,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -281,10 +282,13 @@ internal fun GlassVpnHome(
 internal fun GlassConnectionDock(
     server: ServerRowUiModel?,
     isRunning: Boolean,
+    testText: String?,
     dark: Boolean,
-    onServers: () -> Unit,
+    onServers: (() -> Unit)?,
+    onTest: () -> Unit,
     onToggle: () -> Unit,
 ) {
+    val toggleLabel = stringResource(if (isRunning) R.string.glass_disconnect else R.string.glass_connect)
     val foreground = if (dark) Color(0xFFF1F6FF) else Color(0xFF142C51)
     val secondary = if (dark) Color(0xFFB7C7E5) else Color(0xFF3D5274)
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -299,7 +303,8 @@ internal fun GlassConnectionDock(
         ) {
             Row(
                 Modifier.weight(1f).heightIn(min = 48.dp)
-                    .clip(CircleShape).clickable(role = Role.Button, onClick = onServers)
+                    .clip(CircleShape)
+                    .clickable(enabled = onServers != null, role = Role.Button) { onServers?.invoke() }
                     .padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -309,21 +314,30 @@ internal fun GlassConnectionDock(
                         if (isRunning) Color(0xFF2FA876) else secondary, CircleShape
                     ),
                 )
-                GlassServerText(server, foreground, secondary, Modifier.weight(1f))
+                GlassServerText(
+                    server, foreground, secondary, Modifier.weight(1f),
+                    supportingText = testText,
+                )
+            }
+            if (isRunning) {
+                IconButton(onClick = onTest) {
+                    Icon(
+                        painterResource(R.drawable.ic_stopwatch_24dp),
+                        contentDescription = stringResource(R.string.connection_test_pending),
+                        tint = secondary,
+                    )
+                }
             }
             IconButton(
                 onClick = onToggle,
-                modifier = Modifier.clip(CircleShape).background(
-                    Brush.verticalGradient(listOf(Color(0xFF276EDB), Color(0xFF1645AD)))
-                ),
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(Brush.verticalGradient(listOf(Color(0xFF276EDB), Color(0xFF1645AD))))
+                    .semantics { contentDescription = toggleLabel },
             ) {
-                Icon(
-                    painterResource(if (isRunning) R.drawable.ic_stop_24dp else R.drawable.ic_play_24dp),
-                    contentDescription = stringResource(
-                        if (isRunning) R.string.glass_disconnect else R.string.glass_connect
-                    ),
-                    tint = Color.White,
-                )
+                Canvas(Modifier.size(22.dp)) {
+                    drawPowerSymbol(Color.White, size.minDimension * 0.34f, 2.dp.toPx())
+                }
             }
         }
     }
@@ -335,6 +349,7 @@ private fun GlassServerText(
     foreground: Color,
     secondary: Color,
     modifier: Modifier,
+    supportingText: String? = null,
 ) {
     Column(modifier) {
         Text(
@@ -344,12 +359,13 @@ private fun GlassServerText(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        if (server != null) {
+        val detail = supportingText ?: server?.typeDescription
+        if (detail != null) {
             Text(
-                server.typeDescription,
+                detail,
                 color = secondary,
                 style = MaterialTheme.typography.labelMedium,
-                maxLines = 1,
+                maxLines = if (supportingText == null) 1 else 2,
                 overflow = TextOverflow.Ellipsis,
             )
         }
@@ -408,25 +424,27 @@ private fun GlassConnectionOrb(isRunning: Boolean, dark: Boolean) {
         )
 
         val symbolColor = if (dark) Color(0xFFE1F5FF) else Color(0xFF1B4F9D)
-        val iconRadius = radius * 0.31f
-        val strokeWidth = 3.dp.toPx()
-        drawArc(
-            color = symbolColor,
-            startAngle = -49f,
-            sweepAngle = 278f,
-            useCenter = false,
-            topLeft = center - Offset(iconRadius, iconRadius) + Offset(0f, radius * 0.06f),
-            size = Size(iconRadius * 2f, iconRadius * 2f),
-            style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
-        )
-        drawLine(
-            symbolColor,
-            start = center - Offset(0f, radius * 0.38f),
-            end = center,
-            strokeWidth = strokeWidth,
-            cap = StrokeCap.Round,
-        )
+        drawPowerSymbol(symbolColor, radius * 0.31f, 3.dp.toPx())
     }
+}
+
+private fun DrawScope.drawPowerSymbol(color: Color, radius: Float, strokeWidth: Float) {
+    drawArc(
+        color = color,
+        startAngle = -49f,
+        sweepAngle = 278f,
+        useCenter = false,
+        topLeft = center - Offset(radius, radius * 0.81f),
+        size = Size(radius * 2f, radius * 2f),
+        style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
+    )
+    drawLine(
+        color,
+        start = center - Offset(0f, radius * 1.23f),
+        end = center,
+        strokeWidth = strokeWidth,
+        cap = StrokeCap.Round,
+    )
 }
 
 @Composable
