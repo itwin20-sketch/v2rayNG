@@ -1,4 +1,21 @@
-# Первая версия v2rayNG Glass
+# Soft UI 1.1.0 для Android ARM64
+
+Обновление канала v2rayNG Glass. Установите новый APK поверх версии 1.0.0
+без удаления приложения. Пакет com.v2ray.ang.glass сохраняется, код версии
+увеличен до 4000765, для подписи используется тот же сертификат.
+Форматы хранения серверов, подписок, избранного и персонализации сохраняются.
+
+[Страница выпуска Soft UI 1.1.0](https://github.com/itwin20-sketch/v2rayNG/releases/tag/soft-ui-v1.1.0)
+· [Исходная ветка](https://github.com/itwin20-sketch/v2rayNG/tree/release/soft-ui-v1.1)
+
+Точка восстановления исходников остаётся доступна по предыдущему тегу.
+Для перехода на более ранний APK с меньшим кодом версии сначала сделайте
+резервную копию. Android может потребовать удалить более новую версию.
+
+[Выпуск 1.0.0](https://github.com/itwin20-sketch/v2rayNG/releases/tag/glass-v1.0.0)
+· [Точка восстановления](https://github.com/itwin20-sketch/v2rayNG/tree/restore-before-soft-ui)
+
+## Первая версия v2rayNG Glass
 
 Релиз `glass-v1.0.0` предназначен для установки вручную на Android ARM64,
 в том числе на совместимые Samsung. Основа — v2rayNG. В релиз вошли общая
