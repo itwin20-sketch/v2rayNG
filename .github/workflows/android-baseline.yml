@@ -159,8 +159,6 @@ jobs:
               adb shell am start -W --activity-clear-top --activity-single-top -n "$activity"
               sleep 2
             fi
-            adb exec-out screencap -p > "android-screenshots/home-${theme}.png"
-            file "android-screenshots/home-${theme}.png" | grep 'PNG image data'
 
             adb shell uiautomator dump /sdcard/preview.xml >/dev/null
             adb exec-out cat /sdcard/preview.xml > "$RUNNER_TEMP/home-preview.xml"
@@ -189,6 +187,9 @@ jobs:
               raise SystemExit("Servers tab is missing from the Android accessibility hierarchy")
           PYTHON
             )
+            sleep 1
+            adb exec-out screencap -p > "android-screenshots/home-${theme}.png"
+            file "android-screenshots/home-${theme}.png" | grep 'PNG image data'
             read -r tab_x tab_y <<< "$server_tab"
             adb shell input tap "$tab_x" "$tab_y"
             sleep 1
