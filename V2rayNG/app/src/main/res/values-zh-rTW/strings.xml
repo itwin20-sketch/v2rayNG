@@ -598,4 +598,6 @@
     <string name="glass_disconnect">中斷連線</string>
     <string name="glass_logs">日誌</string>
     <string name="glass_home">首頁</string>
+    <string name="glass_services">服務</string>
+    <string name="glass_services_empty">選擇使用 VPN 的應用程式</string>
 </resources>

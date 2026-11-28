@@ -117,6 +117,29 @@ jobs:
           package=com.v2ray.ang
           adb shell cmd locale set-app-locales "$package" --user 0 --locales ru
           activity="$package/.ui.mobile.main.MainActivity"
+          tap_preview_label() {
+            adb shell uiautomator dump /sdcard/preview-label.xml >/dev/null
+            adb exec-out cat /sdcard/preview-label.xml > "$RUNNER_TEMP/preview-label.xml"
+            point=$(python3 - "$RUNNER_TEMP/preview-label.xml" "$1" <<'PYTHON'
+          import re
+          import sys
+          import xml.etree.ElementTree as ET
+
+          root = ET.parse(sys.argv[1]).getroot()
+          label = sys.argv[2]
+          for node in root.iter("node"):
+              for attr in ("text", "content-desc"):
+                  value = node.get(attr, "")
+                  if label == value or value.startswith(label + ","):
+                      left, top, right, bottom = map(int, re.findall(r"[0-9]+", node.attrib["bounds"]))
+                      print((left + right) // 2, (top + bottom) // 2)
+                      raise SystemExit(0)
+          raise SystemExit(f"Missing UI label: {label}")
+          PYTHON
+            )
+            read -r label_x label_y <<< "$point"
+            adb shell input tap "$label_x" "$label_y"
+          }
           for theme in light dark; do
             night=no
             if [[ "$theme" == dark ]]; then night=yes; fi
@@ -127,6 +150,15 @@ jobs:
             adb shell dumpsys activity activities > "$RUNNER_TEMP/ui-activities.txt"
             grep -E '(topResumedActivity|mResumedActivity).*com.v2ray.ang/.ui.mobile.main.MainActivity' \
               "$RUNNER_TEMP/ui-activities.txt"
+            if [[ "$theme" == light ]]; then
+              adb exec-out screencap -p > android-screenshots/services-empty-light.png
+              tap_preview_label "Сервисы"
+              sleep 2
+              tap_preview_label "Дополнительные параметры"
+              tap_preview_label "Выбрать все"
+              adb shell input keyevent KEYCODE_BACK
+              sleep 2
+            fi
             adb exec-out screencap -p > "android-screenshots/home-${theme}.png"
             file "android-screenshots/home-${theme}.png" | grep 'PNG image data'
 
@@ -140,6 +172,12 @@ jobs:
           root = ET.parse(sys.argv[1]).getroot()
           if not any(node.get("text") == "Нет соединения" for node in root.iter("node")):
               raise SystemExit("The preview should show the Russian home screen")
+          if not any(
+              re.search(r"\+[1-9][0-9]*", node.get(attr, ""))
+              for node in root.iter("node")
+              for attr in ("text", "content-desc")
+          ):
+              raise SystemExit("The Services card did not show the selected emulator apps")
           for node in root.iter("node"):
               if "Серверы" not in (node.get("text"), node.get("content-desc")):
                   continue

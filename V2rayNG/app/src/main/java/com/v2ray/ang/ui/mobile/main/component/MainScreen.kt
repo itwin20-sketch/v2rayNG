@@ -41,6 +41,7 @@ import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.vm.MainViewModel
 import com.v2ray.ang.ui.mobile.compose.LocalDarkTheme
 import com.v2ray.ang.ui.mobile.compose.QRCodeDialog
+import com.v2ray.ang.ui.mobile.main.HomeServices
 import com.v2ray.ang.ui.mobile.main.MainAction
 import com.v2ray.ang.ui.mobile.main.MainStatus
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -77,6 +78,13 @@ fun MainScreen(
         }
     }
     val selectedServer = loadedServer?.takeIf { it.guid == selectedGuid }
+    val homeServices by produceState(HomeServices(), lifecycle, mainViewModel, showServers) {
+        if (!showServers) {
+            lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                value = mainViewModel.loadHomeServices()
+            }
+        }
+    }
     val showServerList = { showServers = true }
     var showSearch by rememberSaveable { mutableStateOf(false) }
     val searchQuery = uiState.searchQuery
@@ -212,6 +220,13 @@ fun MainScreen(
             },
             bottomBar = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (!showServers) {
+                        GlassServicesCard(
+                            services = homeServices,
+                            dark = isDarkTheme,
+                            onClick = { onNavigate(MainDestination.PerAppProxy) },
+                        )
+                    }
                     GlassConnectionDock(
                         server = selectedServer,
                         isRunning = isRunning,

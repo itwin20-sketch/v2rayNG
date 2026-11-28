@@ -1,6 +1,7 @@
 package com.v2ray.ang.ui.mobile.main
 
 import android.graphics.Bitmap
+import com.v2ray.ang.dto.AppInfo
 import com.v2ray.ang.dto.ConnectionTestResult
 import com.v2ray.ang.dto.GroupMapItem
 import com.v2ray.ang.dto.LocateTarget
@@ -16,6 +17,11 @@ sealed interface MainStatus {
     data class TestProgress(val progress: String) : MainStatus
     data class ConnectionTest(val result: ConnectionTestResult) : MainStatus
 }
+
+internal data class HomeServices(
+    val apps: List<AppInfo> = emptyList(),
+    val bypass: Boolean = false,
+)
 
 /**
  * Main UI state

@@ -35,6 +35,7 @@ import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.SettingsManager
 import com.v2ray.ang.handler.SubscriptionUpdater
 import com.v2ray.ang.helper.MessageHelper
+import com.v2ray.ang.ui.mobile.main.HomeServices
 import com.v2ray.ang.ui.mobile.main.MainAction
 import com.v2ray.ang.ui.mobile.main.MainServiceEvent
 import com.v2ray.ang.ui.mobile.main.MainStatus
@@ -43,6 +44,7 @@ import com.v2ray.ang.ui.mobile.main.MainUiState
 import com.v2ray.ang.ui.mobile.main.component.ServerGroupUiState
 import com.v2ray.ang.ui.mobile.main.component.ServerRowUiModel
 import com.v2ray.ang.ui.mobile.main.component.buildServerRowUiModel
+import com.v2ray.ang.util.AppManagerUtil
 import com.v2ray.ang.util.LogUtil
 import com.v2ray.ang.util.Utils
 import kotlinx.coroutines.CancellationException
@@ -371,6 +373,22 @@ class MainViewModel(
         buildServersCache(listOf(guid)).firstOrNull()?.let { server ->
             buildServerRowUiModel(server, subscriptionRemarks = "")
         }
+    }
+
+    internal suspend fun loadHomeServices(): HomeServices = withContext(ioDispatcher) {
+        if (!SettingsManager.isVpnMode() || !MmkvManager.decodeSettingsBool(AppConfig.PREF_PER_APP_PROXY)) {
+            return@withContext HomeServices()
+        }
+        val selected = MmkvManager.decodeSettingsStringSet(AppConfig.PREF_PER_APP_PROXY_SET)
+            .orEmpty() - app.packageName
+        if (selected.isEmpty()) return@withContext HomeServices()
+        if (MmkvManager.decodeSettingsBool(AppConfig.PREF_BYPASS_APPS)) {
+            return@withContext HomeServices(bypass = true)
+        }
+        val apps = AppManagerUtil.loadNetworkAppList(app)
+            .filter { it.packageName in selected }
+            .sortedBy { it.appName.lowercase() }
+        HomeServices(apps = apps)
     }
 
     internal fun serverGroupState(groupId: String): StateFlow<ServerGroupUiState> =

@@ -600,4 +600,6 @@
     <string name="glass_disconnect">قطع اتصال</string>
     <string name="glass_logs">گزارش</string>
     <string name="glass_home">خانه</string>
+    <string name="glass_services">سرویس‌ها</string>
+    <string name="glass_services_empty">برنامه‌های VPN را انتخاب کنید</string>
 </resources>

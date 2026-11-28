@@ -604,4 +604,6 @@
     <string name="glass_disconnect">Отключить</string>
     <string name="glass_logs">Журнал</string>
     <string name="glass_home">Главная</string>
+    <string name="glass_services">Сервисы</string>
+    <string name="glass_services_empty">Настройте выбор приложений</string>
 </resources>

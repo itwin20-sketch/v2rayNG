@@ -608,4 +608,6 @@
     <string name="glass_disconnect">قطع الاتصال</string>
     <string name="glass_logs">السجل</string>
     <string name="glass_home">الرئيسية</string>
+    <string name="glass_services">الخدمات</string>
+    <string name="glass_services_empty">اختر تطبيقات للشبكة الخاصة الافتراضية</string>
 </resources>

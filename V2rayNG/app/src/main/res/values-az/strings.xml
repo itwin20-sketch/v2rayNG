@@ -602,4 +602,6 @@
     <string name="glass_disconnect">Bağlantını kəs</string>
     <string name="glass_logs">Jurnal</string>
     <string name="glass_home">Ana səhifə</string>
+    <string name="glass_services">Xidmətlər</string>
+    <string name="glass_services_empty">VPN üçün tətbiqləri seçin</string>
 </resources>

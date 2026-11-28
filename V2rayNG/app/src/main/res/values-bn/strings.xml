@@ -600,4 +600,6 @@
     <string name="glass_disconnect">সংযোগ বিচ্ছিন্ন করুন</string>
     <string name="glass_logs">লগ</string>
     <string name="glass_home">হোম</string>
+    <string name="glass_services">সেবা</string>
+    <string name="glass_services_empty">VPN-এর জন্য অ্যাপ বেছে নিন</string>
 </resources>

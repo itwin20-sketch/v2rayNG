@@ -602,4 +602,7 @@
     <string name="glass_disconnect">Disconnect</string>
     <string name="glass_logs">Logs</string>
     <string name="glass_home">Home</string>
+    <string name="glass_services">Services</string>
+    <string name="glass_services_empty">Choose apps for VPN</string>
+    <string name="glass_services_more" translatable="false">+%1$d</string>
 </resources>

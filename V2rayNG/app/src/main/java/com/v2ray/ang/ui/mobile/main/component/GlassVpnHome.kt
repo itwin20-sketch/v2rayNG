@@ -32,6 +32,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -46,6 +47,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
@@ -61,8 +63,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
 import com.v2ray.ang.R
+import com.v2ray.ang.ui.mobile.main.HomeServices
 import com.v2ray.ang.ui.mobile.main.MainAction
+import com.v2ray.ang.util.AppIconFetcher
 
 internal fun Modifier.glassHomeBackdrop(dark: Boolean): Modifier = drawWithCache {
     val base = Brush.verticalGradient(
@@ -276,6 +282,87 @@ internal fun GlassVpnHome(
                         color = secondary,
                         style = MaterialTheme.typography.bodyMedium,
                     )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun GlassServicesCard(
+    services: HomeServices,
+    dark: Boolean,
+    onClick: () -> Unit,
+) {
+    val foreground = if (dark) Color(0xFFF1F6FF) else Color(0xFF142C51)
+    val secondary = if (dark) Color(0xFFB7C7E5) else Color(0xFF3D5274)
+    val context = LocalContext.current
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Column(
+            Modifier
+                .widthIn(max = 480.dp)
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .glassCapsule(dark, DashboardCardShape)
+                .clickable(role = Role.Button, onClick = onClick)
+                .heightIn(min = 48.dp)
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    stringResource(R.string.glass_services),
+                    modifier = Modifier.weight(1f),
+                    color = foreground,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                NextChevron(secondary)
+            }
+            if (services.apps.isEmpty()) {
+                Text(
+                    stringResource(
+                        if (services.bypass) R.string.switch_bypass_apps_mode else R.string.glass_services_empty
+                    ),
+                    color = secondary,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            } else {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    val visibleApps = services.apps.take(5)
+                    for (app in visibleApps) {
+                        val model = remember(context, app.packageName) {
+                            ImageRequest.Builder(context)
+                                .data("appicon:${app.packageName}")
+                                .fetcherFactory(AppIconFetcher.Factory(context))
+                                .build()
+                        }
+                        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                            AsyncImage(
+                                model = model,
+                                contentDescription = app.appName,
+                                modifier = Modifier.size(32.dp),
+                                error = painterResource(R.drawable.ic_image_24dp),
+                            )
+                        }
+                    }
+                    val remaining = services.apps.size - visibleApps.size
+                    if (remaining > 0) {
+                        Text(
+                            stringResource(R.string.glass_services_more, remaining),
+                            modifier = Modifier.weight(1f),
+                            textAlign = TextAlign.Center,
+                            color = secondary,
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                    }
                 }
             }
         }
