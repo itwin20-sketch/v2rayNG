@@ -593,4 +593,9 @@
     <string name="action_more">আরও</string>
     <string name="action_clear">সাফ করুন</string>
     <string name="connection_connected_tv">সংযুক্ত</string>
+    <string name="glass_servers">সার্ভার</string>
+    <string name="glass_subscriptions">সাবস্ক্রিপশন</string>
+    <string name="glass_choose_server">সার্ভার বেছে নিন</string>
+    <string name="glass_connect">সংযোগ করুন</string>
+    <string name="glass_disconnect">সংযোগ বিচ্ছিন্ন করুন</string>
 </resources>

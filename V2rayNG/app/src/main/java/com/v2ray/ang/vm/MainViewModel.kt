@@ -367,6 +367,12 @@ class MainViewModel(
                 )
         }
 
+    internal suspend fun loadHomeServer(guid: String): ServerRowUiModel? = withContext(ioDispatcher) {
+        buildServersCache(listOf(guid)).firstOrNull()?.let { server ->
+            buildServerRowUiModel(server, subscriptionRemarks = "")
+        }
+    }
+
     internal fun serverGroupState(groupId: String): StateFlow<ServerGroupUiState> =
         mutableServerGroupState(groupId).asStateFlow()
 

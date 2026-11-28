@@ -601,4 +601,9 @@
     <string name="action_more">المزيد</string>
     <string name="action_clear">مسح</string>
     <string name="connection_connected_tv">متصل</string>
+    <string name="glass_servers">الخوادم</string>
+    <string name="glass_subscriptions">الاشتراكات</string>
+    <string name="glass_choose_server">اختيار خادم</string>
+    <string name="glass_connect">اتصال</string>
+    <string name="glass_disconnect">قطع الاتصال</string>
 </resources>

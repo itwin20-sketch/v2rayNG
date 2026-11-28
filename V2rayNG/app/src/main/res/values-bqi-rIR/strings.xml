@@ -593,4 +593,9 @@
     <string name="action_more">بیشتر</string>
     <string name="action_clear">پاک کردن</string>
     <string name="connection_connected_tv">منپیز هڌ</string>
+    <string name="glass_servers">سرورها</string>
+    <string name="glass_subscriptions">اشتراک‌ها</string>
+    <string name="glass_choose_server">یه سرور انتخاب کو</string>
+    <string name="glass_connect">وصل بو</string>
+    <string name="glass_disconnect">قطع بو</string>
 </resources>

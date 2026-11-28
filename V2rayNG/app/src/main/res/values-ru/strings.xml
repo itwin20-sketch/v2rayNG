@@ -597,4 +597,9 @@
     <string name="action_more">Ещё</string>
     <string name="action_clear">Очистить</string>
     <string name="connection_connected_tv">Соединено</string>
+    <string name="glass_servers">Серверы</string>
+    <string name="glass_subscriptions">Подписки</string>
+    <string name="glass_choose_server">Выбрать сервер</string>
+    <string name="glass_connect">Подключить</string>
+    <string name="glass_disconnect">Отключить</string>
 </resources>

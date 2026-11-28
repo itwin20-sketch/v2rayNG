@@ -594,4 +594,10 @@
     <string name="action_more">More</string>
     <string name="action_clear">Clear</string>
     <string name="connection_connected_tv">Connected</string>
+    <string name="glass_vpn" translatable="false">VPN</string>
+    <string name="glass_servers">Servers</string>
+    <string name="glass_subscriptions">Subscriptions</string>
+    <string name="glass_choose_server">Select a server</string>
+    <string name="glass_connect">Connect</string>
+    <string name="glass_disconnect">Disconnect</string>
 </resources>

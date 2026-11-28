@@ -595,4 +595,9 @@
     <string name="action_more">Daha çox</string>
     <string name="action_clear">Təmizlə</string>
     <string name="connection_connected_tv">Qoşuldu</string>
+    <string name="glass_servers">Serverlər</string>
+    <string name="glass_subscriptions">Abunəliklər</string>
+    <string name="glass_choose_server">Server seçin</string>
+    <string name="glass_connect">Qoşul</string>
+    <string name="glass_disconnect">Bağlantını kəs</string>
 </resources>

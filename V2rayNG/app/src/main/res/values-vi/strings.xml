@@ -591,4 +591,9 @@
     <string name="action_more">Thêm</string>
     <string name="action_clear">Xoá</string>
     <string name="connection_connected_tv">Đã kết nối</string>
+    <string name="glass_servers">Máy chủ</string>
+    <string name="glass_subscriptions">Đăng ký</string>
+    <string name="glass_choose_server">Chọn máy chủ</string>
+    <string name="glass_connect">Kết nối</string>
+    <string name="glass_disconnect">Ngắt kết nối</string>
 </resources>
