@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.v2ray.ang.R
+import com.v2ray.ang.dto.DoctorRequest
 import com.v2ray.ang.ui.mobile.base.DockedSectionActivity
 import com.v2ray.ang.ui.mobile.doctor.DoctorScreen
 import com.v2ray.ang.ui.mobile.main.component.MainSection
@@ -25,6 +26,10 @@ class DiagnosticsActivity : DockedSectionActivity() {
     override fun onPause() {
         doctor.setForeground(false)
         super.onPause()
+    }
+
+    override fun onDockTest() {
+        doctor.run(DoctorRequest.Latency)
     }
 
     @Composable

@@ -159,7 +159,8 @@ internal class DoctorViewModel(private val app: Application, private val vpn: Ma
                 val latest = vpn.uiState.value
                 val sameSession = sameConnection(session, latest) && before?.handle == physical.value?.handle
                 val probe = measured.takeIf { sameSession }
-                val snapshot = DoctorSnapshot(System.currentTimeMillis(), physical.value, link.takeIf { sameSession }, probe)
+                val snapshot = DoctorSnapshot(System.currentTimeMillis(), physical.value,
+                    link.takeIf { probe?.tunnel == true }, probe)
                 val network = before?.network ?: ProfileNetwork.Other
                 val observations = probe?.samples.orEmpty().mapNotNull { sample ->
                     val kind = when {

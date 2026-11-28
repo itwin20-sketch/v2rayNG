@@ -67,9 +67,13 @@ abstract class DockedSectionActivity : VpnConnectionActivity() {
                         LauncherManager.stopService(this@DockedSectionActivity)
                     } else prepareVpnConnection()
                 },
-                onTest = { connectionViewModel.testCurrentServerRealPing() },
+                onTest = ::onDockTest,
             )
         }
+    }
+
+    protected open fun onDockTest() {
+        connectionViewModel.testCurrentServerRealPing()
     }
 
     @Composable
