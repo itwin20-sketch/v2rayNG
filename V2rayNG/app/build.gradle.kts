@@ -17,6 +17,7 @@ android {
 
     defaultConfig {
         applicationId = "com.v2ray.ang"
+        resValue("string", "shortcut_target_package", "com.v2ray.ang")
         minSdk = 24
         targetSdk = 37
         versionCode = 763
@@ -59,12 +60,14 @@ android {
         create("fdroid") {
             dimension = "distribution"
             applicationIdSuffix = ".fdroid"
+            resValue("string", "shortcut_target_package", "com.v2ray.ang.fdroid")
             buildConfigField("String", "DISTRIBUTION", "\"F-Droid\"")
         }
         create("playstore") {
             dimension = "distribution"
             if (glassRelease.get()) {
                 applicationIdSuffix = ".glass"
+                resValue("string", "shortcut_target_package", "com.v2ray.ang.glass")
                 versionNameSuffix = "-glass.1"
                 versionCode = 764
             }

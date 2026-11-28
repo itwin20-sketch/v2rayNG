@@ -18,7 +18,7 @@ def screen():
     return ET.fromstring(adb("exec-out", "cat", REMOTE_LAYOUT))
 
 
-def locate(label, *, bottom=False):
+def locate(label, *, bottom=False, selected=False):
     deadline = time.monotonic() + 35
     while time.monotonic() < deadline:
         try:
@@ -26,9 +26,12 @@ def locate(label, *, bottom=False):
         except (subprocess.SubprocessError, ET.ParseError):
             continue
         matches = []
+        parents = {child: parent for parent in root.iter() for child in parent}
         for node in root.iter("node"):
             values = (node.get("text"), node.get("content-desc"))
             if label not in values:
+                continue
+            if selected and node.get("selected") != "true" and parents.get(node, root).get("selected") != "true":
                 continue
             left, top, right, bottom_y = map(int, re.findall(r"\d+", node.get("bounds", "")))
             if right > left and bottom_y > top:
@@ -55,7 +58,6 @@ def check_subscriptions():
     tap("Add subscription")
     tap("Remarks")
     adb("shell", "input", "text", "CI-glass-sub")
-    adb("shell", "input", "keyevent", "KEYCODE_BACK")
     tap("Save")
     locate("CI-glass-sub")
     tap("Edit")
@@ -75,8 +77,7 @@ def check_tabs():
     tap("Servers", bottom=True)
     locate("Favorites")
     tap("Home", bottom=True)
-    locate("Home", bottom=True)
-    locate("Services")
+    locate("Home", bottom=True, selected=True)
 
 
 def main():
