@@ -156,7 +156,7 @@ jobs:
               sleep 2
               tap_preview_label "Дополнительные параметры"
               tap_preview_label "Выбрать все"
-              adb shell input keyevent KEYCODE_BACK
+              adb shell am start -W --activity-clear-top --activity-single-top -n "$activity"
               sleep 2
             fi
             adb exec-out screencap -p > "android-screenshots/home-${theme}.png"
@@ -171,7 +171,8 @@ jobs:
 
           root = ET.parse(sys.argv[1]).getroot()
           if not any(node.get("text") == "Нет соединения" for node in root.iter("node")):
-              raise SystemExit("The preview should show the Russian home screen")
+              labels = [node.get("text", "") for node in root.iter("node") if node.get("text")]
+              raise SystemExit(f"The preview should show the Russian home screen. Visible text: {labels}")
           if not any(
               re.search(r"\+[1-9][0-9]*", node.get(attr, ""))
               for node in root.iter("node")
@@ -212,7 +213,7 @@ jobs:
           done
 
       - name: Upload Android screenshots
-        if: inputs.screenshots
+        if: ${{ always() && inputs.screenshots }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: android-screenshots
