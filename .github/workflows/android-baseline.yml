@@ -16,6 +16,7 @@ name: Android baseline APK
       - stage-1/android-baseline-ci
       - release/glass-v1
       - release/soft-ui-v1.1
+      - release/premium-minimal-v1.2
   pull_request:
     branches:
       - master
@@ -111,6 +112,14 @@ jobs:
           adb shell settings put global animator_duration_scale 0
           adb install -g V2rayNG/app/build/outputs/apk/playstore/debug/*_x86_64.apk
           python3 .github/scripts/check-glass-navigation.py
+
+      - name: Upload Premium Minimal interface screenshots
+        if: ${{ always() && github.ref_name == 'release/premium-minimal-v1.2' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: premium-minimal-android-screenshots
+          path: android-screenshots/*.png
+          if-no-files-found: warn
 
       - name: Test and assemble the emulator APK
         if: inputs.screenshots

@@ -9,6 +9,18 @@ import org.junit.jupiter.api.Test
 class ProfileReplacementTest {
 
     @Test
+    fun `unchanged subscriptions keep GUIDs only for matching payloads and raw content`() {
+        val previous = linkedMapOf("ambiguous" to profile(server = "same"), "keep" to profile(server = "same"))
+        val incoming = linkedMapOf(
+            "first" to profile(server = "same").copy(addedTime = 1),
+            "duplicate" to profile(server = "same").copy(addedTime = 2),
+            "different" to profile(server = "same", password = "changed"),
+        )
+        val ids = ProfileReplacement.unchangedProfileIds(previous, incoming) { old, _ -> old == "keep" }
+        assertEquals(mapOf("first" to "keep"), ids)
+    }
+
+    @Test
     fun `prefers a full match over a remarks-only match`() {
         val profiles = linkedMapOf(
             "remarks" to profile(remarks = "selected", server = "other"),

@@ -4,4 +4,6 @@
     <string name="soft_import">استيراد</string>
     <string name="soft_update_all">تحديث الكل</string>
     <string name="soft_update">تحديث</string>
+    <string name="soft_subscription">اشتراك</string>
+    <string name="soft_clipboard">استيراد من الحافظة</string>
 </resources>

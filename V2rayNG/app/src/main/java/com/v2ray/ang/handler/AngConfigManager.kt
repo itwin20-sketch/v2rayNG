@@ -185,7 +185,12 @@ object AngConfigManager {
      * @param append Whether to append the configurations.
      * @return A pair containing the number of configurations and subscriptions imported.
      */
-    fun importBatchConfig(server: String?, subid: String, append: Boolean): Pair<Int, Int> {
+    fun importBatchConfig(
+        server: String?,
+        subid: String,
+        append: Boolean,
+        onSubscriptionUpdate: ((SubscriptionUpdateResult) -> Unit)? = null,
+    ): Pair<Int, Int> {
         return try {
             var count = parseBatchConfig(Utils.decode(server), subid, append)
             if (count <= 0) {
@@ -195,15 +200,15 @@ object AngConfigManager {
                 count = parseCustomConfigServer(server, subid, append)
             }
 
-            var countSub = parseBatchSubscription(server)
-            if (countSub <= 0) {
-                countSub = parseBatchSubscription(Utils.decode(server))
-            }
-            if (countSub > 0) {
-                updateConfigViaSubAll()
+            val imported = parseBatchSubscription(server).ifEmpty { parseBatchSubscription(Utils.decode(server)) }
+            if (imported.isNotEmpty()) {
+                val result = imported.fold(SubscriptionUpdateResult()) { total, subscription ->
+                    total + updateConfigViaSub(subscription)
+                }
+                onSubscriptionUpdate?.invoke(result)
             }
 
-            count to countSub
+            count to imported.size
         } catch (e: ProfileStorageException) {
             LogUtil.e(AppConfig.TAG, "Failed to store imported profiles", e)
             0 to 0
@@ -216,25 +221,24 @@ object AngConfigManager {
      * @param servers The servers string.
      * @return The number of subscriptions parsed.
      */
-    private fun parseBatchSubscription(servers: String?): Int {
-        try {
-            if (servers == null) {
-                return 0
-            }
-
-            var count = 0
-            servers.lines()
-                .distinct()
-                .forEach { str ->
-                    if (Utils.isValidSubUrl(str)) {
-                        count += importUrlAsSubscription(str)
-                    }
-                }
-            return count
-        } catch (e: Exception) {
-            LogUtil.e(AppConfig.TAG, "Failed to parse batch subscription", e)
+    private fun parseBatchSubscription(servers: String?): List<SubscriptionCache> {
+        if (servers.isNullOrBlank()) return emptyList()
+        val existing = MmkvManager.decodeSubscriptions().mapTo(hashSetOf()) {
+            it.subscription.url.trim().substringBefore('#')
         }
-        return 0
+        return servers.lineSequence().map { it.trim().trimStart('﻿').trim() }
+            .filter(String::isNotEmpty)
+            .mapNotNull { url ->
+                if (!Utils.isValidSubUrl(url)) return@mapNotNull null
+                val uri = subscriptionLinkUri(url) ?: return@mapNotNull null
+                if (!existing.add(url.substringBefore('#'))) return@mapNotNull null
+                try {
+                    importUrlAsSubscription(url, uri)
+                } catch (error: Exception) {
+                    LogUtil.e(AppConfig.TAG, "Failed to store a subscription: ${error.javaClass.simpleName}")
+                    null
+                }
+            }.toList()
     }
 
     /**
@@ -490,13 +494,12 @@ object AngConfigManager {
 
             // Validate subscription info
             if (TextUtils.isEmpty(it.guid)
-                || TextUtils.isEmpty(it.subscription.remarks)
                 || TextUtils.isEmpty(it.subscription.url)
             ) {
                 return SubscriptionUpdateResult(skipCount = 1)
             }
 
-            val url = HttpUtil.toIdnUrl(it.subscription.url)
+            val url = HttpUtil.toIdnUrl(it.subscription.url.trim())
             if (!Utils.isValidUrl(url)) {
                 return SubscriptionUpdateResult(failureCount = 1)
             }
@@ -505,7 +508,6 @@ object AngConfigManager {
                     return SubscriptionUpdateResult(failureCount = 1)
                 }
             }
-            LogUtil.i(AppConfig.TAG, url)
             val userAgent = it.subscription.userAgent
             val requestHeaders = it.subscription.requestHeaders
             val proxyUsername = SettingsManager.getSocksUsername()
@@ -537,7 +539,7 @@ object AngConfigManager {
                     captureUsageInfo
                 )
             } catch (e: Exception) {
-                LogUtil.e(AppConfig.ANG_PACKAGE, "Update subscription: proxy not ready or other error", e)
+                LogUtil.e(AppConfig.TAG, "Subscription ${it.guid}: proxy request failed (${e.javaClass.simpleName})")
                 ""
             }
             if (configText.isEmpty()) {
@@ -551,7 +553,7 @@ object AngConfigManager {
                         captureUsageInfo
                     )
                 } catch (e: Exception) {
-                    LogUtil.e(AppConfig.TAG, "Update subscription: Failed to get URL content with user agent", e)
+                    LogUtil.e(AppConfig.TAG, "Subscription ${it.guid}: direct request failed (${e.javaClass.simpleName})")
                     ""
                 }
             }
@@ -565,7 +567,7 @@ object AngConfigManager {
                 // Replaced on every successful update so the box disappears if the panel stops sending the headers.
                 it.subscription.usageInfo = usageInfo
                 MmkvManager.encodeSubscription(it.guid, it.subscription)
-                LogUtil.i(AppConfig.TAG, "Subscription updated: ${it.subscription.remarks}, $count configs")
+                LogUtil.i(AppConfig.TAG, "Subscription ${it.guid} updated: $count configs")
                 return SubscriptionUpdateResult(
                     configCount = count,
                     successCount = 1
@@ -575,7 +577,7 @@ object AngConfigManager {
                 return SubscriptionUpdateResult(failureCount = 1)
             }
         } catch (e: Exception) {
-            LogUtil.e(AppConfig.TAG, "Failed to update config via subscription", e)
+            LogUtil.e(AppConfig.TAG, "Subscription ${it.guid}: update failed (${e.javaClass.simpleName})")
             return SubscriptionUpdateResult(failureCount = 1)
         }
     }
@@ -634,25 +636,11 @@ object AngConfigManager {
         return count
     }
 
-    /**
-     * Imports a URL as a subscription.
-     *
-     * @param url The URL.
-     * @return The number of subscriptions imported.
-     */
-    private fun importUrlAsSubscription(url: String): Int {
-        val subscriptions = MmkvManager.decodeSubscriptions()
-        subscriptions.forEach {
-            if (it.subscription.url == url) {
-                return 0
-            }
-        }
-        val uri = URI(Utils.fixIllegalUrl(url))
-        val subItem = SubscriptionItem()
-        subItem.remarks = uri.fragment ?: "import sub"
-        subItem.url = url
-        MmkvManager.encodeSubscription("", subItem)
-        return 1
+    private fun importUrlAsSubscription(url: String, uri: URI): SubscriptionCache {
+        val item = SubscriptionItem(remarks = uri.fragment?.trim()?.takeIf(String::isNotEmpty) ?: uri.host, url = url)
+        val guid = Utils.getUuid()
+        MmkvManager.encodeSubscription(guid, item)
+        return SubscriptionCache(guid, item)
     }
 
     /** Generates a description for the profile.

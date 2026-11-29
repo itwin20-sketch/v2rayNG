@@ -97,15 +97,22 @@ class SubscriptionsViewModel(application: Application) : BaseViewModel(applicati
     internal fun importClipboard() = importText(Utils.getClipboard(app))
 
     internal fun importText(text: String) {
+        if (isLoading.value) return
         launchLoading {
             try {
+                var update: SubscriptionUpdateResult? = null
                 val (profiles, importedSubscriptions) = withContext(Dispatchers.IO) {
-                    AngConfigManager.importBatchConfig(text, "", true)
+                    val input = text.trim().trimStart('﻿').trim()
+                    AngConfigManager.importBatchConfig(input, "", true) { update = it }
                 }
                 if (profiles + importedSubscriptions > 0) {
                     SettingsChangeManager.makeSetupGroupTab()
                     reload()
-                    toastSuccess(R.string.toast_success)
+                    val result = update
+                    if (result != null && result.failureCount > 0) {
+                        toast(getString(R.string.title_update_subscription_result, result.configCount,
+                            result.successCount, result.failureCount, result.skipCount))
+                    } else toastSuccess(R.string.toast_success)
                 } else {
                     toastError(R.string.toast_failure)
                 }
@@ -130,11 +137,12 @@ class SubscriptionsViewModel(application: Application) : BaseViewModel(applicati
     }
 
     fun updateSubscriptionsOnly(subId: String? = null) {
+        if (isLoading.value) return
         launchLoading {
             try {
                 val result = withContext(Dispatchers.IO) {
                     if (subId != null) {
-                        val subCache = subscriptions.find { it.guid == subId }
+                        val subCache = MmkvManager.decodeSubscription(subId)?.let { SubscriptionCache(subId, it) }
                         if (subCache != null) {
                             AngConfigManager.updateConfigViaSub(subCache)
                         } else {

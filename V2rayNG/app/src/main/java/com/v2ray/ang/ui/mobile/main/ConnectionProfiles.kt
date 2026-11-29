@@ -77,7 +77,7 @@ internal fun catalogProfileRules(settings: ConnectionProfiles?, network: Profile
         ProfileMode.Auto -> settings?.copy(mode = ProfileMode.Auto)?.let { profiles ->
             profiles.profile(network)?.let(profiles::rules)?.takeIf(ProfileRules::configured)
         }
-        ProfileMode.Wifi, ProfileMode.Mobile -> settings?.rules(filter) ?: ProfileRules()
+        ProfileMode.Wifi, ProfileMode.Mobile -> settings?.rules(filter)?.takeIf(ProfileRules::configured)
     }
 
 internal object ConnectionProfilesStorage {

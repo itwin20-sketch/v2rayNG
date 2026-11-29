@@ -4,4 +4,6 @@
     <string name="soft_import">导入</string>
     <string name="soft_update_all">全部更新</string>
     <string name="soft_update">更新</string>
+    <string name="soft_subscription">订阅</string>
+    <string name="soft_clipboard">从剪贴板导入</string>
 </resources>

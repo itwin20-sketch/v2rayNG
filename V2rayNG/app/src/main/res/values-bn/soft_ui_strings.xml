@@ -4,4 +4,6 @@
     <string name="soft_import">আমদানি</string>
     <string name="soft_update_all">সব হালনাগাদ করুন</string>
     <string name="soft_update">হালনাগাদ করুন</string>
+    <string name="soft_subscription">সাবস্ক্রিপশন</string>
+    <string name="soft_clipboard">ক্লিপবোর্ড থেকে আমদানি</string>
 </resources>

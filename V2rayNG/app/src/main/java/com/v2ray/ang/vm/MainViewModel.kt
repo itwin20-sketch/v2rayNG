@@ -37,6 +37,7 @@ import com.v2ray.ang.extension.matchesPattern
 import com.v2ray.ang.extension.serializable
 import com.v2ray.ang.handler.AngConfigManager
 import com.v2ray.ang.handler.MmkvManager
+import com.v2ray.ang.handler.subscriptionDisplayName
 import com.v2ray.ang.handler.SettingsManager
 import com.v2ray.ang.handler.SubscriptionUpdater
 import com.v2ray.ang.helper.MessageHelper
@@ -702,7 +703,7 @@ class MainViewModel(
                 val groups = getSubscriptions().map {
                     GroupMapItem(
                         id = it.guid,
-                        remarks = it.subscription.remarks,
+                        remarks = subscriptionDisplayName(it.subscription) ?: getString(R.string.soft_subscription),
                     )
                 }
                 val selectedGroup = resolveSelectedGroup(groups)
@@ -1107,11 +1108,13 @@ class MainViewModel(
     fun cancelAllPing() {
         bulkTestJob?.cancel()
         bulkTestJob = null
+        val hadBulk = testRequests.bulk != null
         testRequests.cancelBulk()
         testRequests.invalidateCurrent()
         cancelPendingTestResults()
         resetTestStatus()
         cancelAllPingService()
+        if (hadBulk) reloadMeasuredGroups()
     }
 
     private fun resetTestStatus() {
@@ -1142,19 +1145,6 @@ class MainViewModel(
     ) {
         if (serverGuids.isEmpty()) return
         cancelAllPing()
-        val resetGuids = serverGuids.toHashSet()
-        mutableServerGroupState(groupId).update { current ->
-            current.copy(
-                servers = current.servers.map { server ->
-                    if (server.guid !in resetGuids || server.testDelayMillis == 0L) server
-                    else server.copy(testDelayMillis = 0L)
-                },
-                rows = current.rows.map { row ->
-                    if (row.guid !in resetGuids || row.testDelayMillis == 0L) row
-                    else row.copy(testDelayMillis = 0L)
-                }
-            )
-        }
         val request = testRequests.beginBulk(groupId)
         val message = TestServiceMessage(
             key = AppConfig.MSG_MEASURE_CONFIG_START,
@@ -1169,17 +1159,6 @@ class MainViewModel(
             )
         }
         bulkTestJob = viewModelScope.launch {
-            withContext(ioDispatcher) {
-                clearAllTestDelayResults(serverGuids)
-                cacheMutex.withLock {
-                    groupDataCache[groupId]?.let { cached ->
-                        groupDataCache[groupId] = cached.map { server ->
-                            if (server.guid !in resetGuids || server.testDelayMillis == 0L) server
-                            else server.copy(testDelayMillis = 0L)
-                        }
-                    }
-                }
-            }
             sendMsg2TestService(message, request.id)
         }
     }
@@ -1200,6 +1179,10 @@ class MainViewModel(
     private fun onTestsFinished(requestId: String) {
         if (testRequests.completeBulk(requestId) == null) return
         resetTestStatus()
+        reloadMeasuredGroups()
+    }
+
+    private fun reloadMeasuredGroups() {
         viewModelScope.launch(ioDispatcher) {
             cacheMutex.withLock { groupDataCache.clear() }
             val groups = _uiState.value.groups.map { it.id }
@@ -1368,9 +1351,6 @@ class MainViewModel(
 
     private fun moveServerInGroup(groupId: String, fromGuid: String, toGuid: String) =
         MmkvManager.moveServerInGroup(groupId, fromGuid, toGuid)
-
-    private fun clearAllTestDelayResults(guids: List<String>) =
-        MmkvManager.clearAllTestDelayResults(guids)
 
     private fun getSubsList(): List<String> =
         MmkvManager.decodeSubsList()

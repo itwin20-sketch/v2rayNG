@@ -118,13 +118,12 @@ internal fun GlassServerBrowser(
     uiState: MainUiState,
     policy: ServerBrowserPolicy?,
     query: String,
-    onQueryChange: (String) -> Unit,
     profiles: ConnectionProfilesViewModel,
     selectedServer: ServerRowUiModel?,
     serviceChecks: ServiceChecksViewModel,
     showServices: Boolean,
     reducedEffects: Boolean,
-    onToggleServices: () -> Unit,
+    onConnectionDetails: () -> Unit,
     palette: GlassPalette,
     onAction: (MainAction) -> Unit,
     onMore: (String, ProfileItem) -> Unit,
@@ -139,6 +138,7 @@ internal fun GlassServerBrowser(
     var dialog by rememberSaveable { mutableStateOf<String?>(null) }
     var countryTarget by rememberSaveable { mutableStateOf<String?>(null) }
     var noMatch by rememberSaveable { mutableStateOf(false) }
+    var servicesExpanded by rememberSaveable { mutableStateOf(false) }
     var catalogReady by remember { mutableStateOf(false) }
     val configuration = LocalConfiguration.current
     val locale = ConfigurationCompat.getLocales(configuration)[0] ?: Locale.ENGLISH
@@ -153,7 +153,8 @@ internal fun GlassServerBrowser(
         viewModel.loadBrowserCatalog()
         catalogReady = true
     }
-    val index by produceState(BrowserIndex(), available.rows, currentPolicy.countries, locale, catalogGroup) {
+    val index by produceState(BrowserIndex(), available.rows, currentPolicy.countries, locale, catalogGroup, uiState.isTesting) {
+        if (uiState.isTesting && value.group == catalogGroup && value.rows.isNotEmpty()) return@produceState
         val rows = available.rows
         val countries = currentPolicy.countries
         value = withContext(Dispatchers.Default) {
@@ -210,10 +211,7 @@ internal fun GlassServerBrowser(
         }
     }
     val listDrag = rememberReorderableLazyListState(listState) { from, to -> move(from.key, to.key) }
-    LaunchedEffect(filterKey) {
-        noMatch = false
-        listState.scrollToItem(0)
-    }
+    LaunchedEffect(filterKey) { noMatch = false }
     LaunchedEffect(activeGroup) {
         if (tab == ServerBrowserTab.Groups && activeGroup != null && uiState.selectedGroupId != catalogGroup) {
             onAction(MainAction.SelectGroup(catalogGroup))
@@ -224,7 +222,7 @@ internal fun GlassServerBrowser(
         if (locate != null && catalogReady) {
             val indexOfRow = shown.indexOfFirst { it.guid == locate.serverGuid }
             if (indexOfRow >= 0) {
-                listState.scrollToItem(indexOfRow + 1)
+                listState.scrollToItem(indexOfRow)
                 onAction(MainAction.LocateHandled(locate))
             } else if (tab != ServerBrowserTab.All || region != null) {
                 tab = ServerBrowserTab.All
@@ -263,132 +261,129 @@ internal fun GlassServerBrowser(
         }
         val listModifier = Modifier.widthIn(max = 560.dp).fillMaxWidth().weight(1f)
         val listPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 8.dp)
-        LazyColumn(
-            listModifier, state = listState, contentPadding = listPadding,
-            verticalArrangement = Arrangement.spacedBy(5.dp),
+        Column(
+            Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(horizontal = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
-            item(contentType = "catalog controls") {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SoftVpnSummary(uiState, selectedServer, palette)
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                        ProfileMode.entries.forEach { mode ->
-                            val label = when (mode) {
-                                ProfileMode.Auto -> R.string.profile_auto
-                                ProfileMode.Wifi -> R.string.profile_wifi
-                                ProfileMode.Mobile -> R.string.soft_lte
-                            }
-                            BrowserChip(stringResource(label), profileFilter == mode, palette, Modifier.weight(1f)) {
-                                profileFilter = mode
-                            }
-                        }
+            SoftVpnSummary(uiState, selectedServer, palette, onConnectionDetails)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                ProfileMode.entries.forEach { mode ->
+                    val label = when (mode) {
+                        ProfileMode.Auto -> R.string.profile_auto
+                        ProfileMode.Wifi -> R.string.profile_wifi
+                        ProfileMode.Mobile -> R.string.soft_lte
                     }
-                    OutlinedTextField(
-                        value = query,
-                        onValueChange = onQueryChange,
-                        modifier = Modifier.fillMaxWidth(),
-                        placeholder = { Text(stringResource(R.string.menu_item_search)) },
-                        leadingIcon = { Icon(painterResource(R.drawable.ic_search_24dp), null) },
-                        trailingIcon = if (query.isEmpty()) null else {
-                            { TextButton(onClick = { onQueryChange("") }) { Text(stringResource(android.R.string.cancel)) } }
-                        },
-                        singleLine = true,
-                        shape = GlassCardShape,
-                    )
-                    var regionsOpen by rememberSaveable { mutableStateOf(false) }
-                    var actionsOpen by rememberSaveable { mutableStateOf(false) }
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        BrowserChip(stringResource(R.string.browser_favorites), tab == ServerBrowserTab.Favorites,
-                            palette, Modifier.weight(1f)) {
-                            tab = if (tab == ServerBrowserTab.Favorites) ServerBrowserTab.All else ServerBrowserTab.Favorites
-                            onAction(MainAction.SelectGroup(""))
-                        }
-                        Box(Modifier.weight(1f)) {
-                            BrowserChip(stringResource(region?.label() ?: R.string.browser_all_regions),
-                                region != null, palette, Modifier.fillMaxWidth()) { regionsOpen = true }
-                            DropdownMenu(regionsOpen, onDismissRequest = { regionsOpen = false }) {
-                                (listOf(null) + ServerRegion.entries).forEach { option ->
-                                    DropdownMenuItem(text = { Text(stringResource(option?.label() ?: R.string.browser_all_regions)) },
-                                        onClick = { region = option; regionsOpen = false })
-                                }
-                            }
-                        }
-                        Box {
-                            IconButton(onClick = { actionsOpen = true }) {
-                                Icon(painterResource(R.drawable.ic_more_vert_24dp), stringResource(R.string.browser_filters),
-                                    tint = palette.secondary)
-                            }
-                            DropdownMenu(actionsOpen, onDismissRequest = { actionsOpen = false }) {
-                                val section = if (tab == ServerBrowserTab.Groups) ServerBrowserTab.All else ServerBrowserTab.Groups
-                                DropdownMenuItem(text = { Text(stringResource(section.label)) }, onClick = {
-                                    actionsOpen = false
-                                    tab = section
-                                    groupId = null
-                                    region = null
-                                    if (section == ServerBrowserTab.All) onAction(MainAction.SelectGroup(""))
-                                })
-                                DropdownMenuItem(text = { Text(stringResource(R.string.browser_filters)) },
-                                    onClick = { actionsOpen = false; dialog = "filters" })
-                                DropdownMenuItem(text = { Text(stringResource(if (busy) android.R.string.cancel else R.string.browser_ping)) },
-                                    enabled = !isGroupPicker && (busy || testGuids.isNotEmpty()), onClick = {
-                                        actionsOpen = false
-                                        if (busy) onAction(MainAction.CancelTesting)
-                                        else viewModel.testServerDelays(catalogGroup, testGuids)
-                                    })
-                                DropdownMenuItem(text = { Text(stringResource(R.string.browser_auto)) },
-                                    enabled = !isGroupPicker && policy != null && !busy && shown.isNotEmpty(), onClick = {
-                                        actionsOpen = false
-                                        val best = currentPolicy.best(shown, region)
-                                        noMatch = best == null
-                                        best?.let { onAction(MainAction.SelectServer(it.guid)) }
-                                    })
-                                if (!showServices) {
-                                    DropdownMenuItem(text = { Text(stringResource(R.string.soft_show_services)) },
-                                        onClick = { actionsOpen = false; onToggleServices() })
-                                }
-                            }
-                        }
+                    BrowserChip(stringResource(label), profileFilter == mode, palette, Modifier.weight(1f)) {
+                        profileFilter = mode
                     }
-                    if (tab == ServerBrowserTab.Groups && activeGroup != null) {
-                        TextButton(onClick = { groupId = null }) { Text(stringResource(R.string.browser_groups)) }
-                    }
-                    if (noMatch) Text(stringResource(R.string.browser_no_candidate), color = palette.secondary)
-                    if (showServices) {
-                        GlassServiceChecks(serviceChecks, palette, 10.dp, reducedEffects, onHide = onToggleServices)
-                    }
-                    Text(stringResource(tab.label), Modifier.padding(start = 3.dp, top = 3.dp),
-                        color = palette.foreground, style = MaterialTheme.typography.titleSmall)
                 }
             }
-            if (isGroupPicker) {
-                val matchingGroups = groups.filter { it.remarks.contains(query, ignoreCase = true) }
-                items(matchingGroups, key = { it.id }) { group ->
-                    Box(Modifier.fillMaxWidth().glassSurface(palette, GlassCardShape)
-                        .clickable {
-                            groupId = group.id
-                            onAction(MainAction.SelectGroup(group.id))
-                        }.padding(15.dp)) {
-                        Text(group.remarks, color = palette.foreground)
+            var regionsOpen by rememberSaveable { mutableStateOf(false) }
+            var actionsOpen by rememberSaveable { mutableStateOf(false) }
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                BrowserChip(stringResource(R.string.browser_favorites), tab == ServerBrowserTab.Favorites,
+                    palette, Modifier.weight(1f)) {
+                    tab = if (tab == ServerBrowserTab.Favorites) ServerBrowserTab.All else ServerBrowserTab.Favorites
+                    onAction(MainAction.SelectGroup(""))
+                }
+                Box(Modifier.weight(1f)) {
+                    BrowserChip(stringResource(region?.label() ?: R.string.browser_all_regions),
+                        region != null, palette, Modifier.fillMaxWidth()) { regionsOpen = true }
+                    DropdownMenu(regionsOpen, onDismissRequest = { regionsOpen = false }) {
+                        (listOf(null) + ServerRegion.entries).forEach { option ->
+                            DropdownMenuItem(text = { Text(stringResource(option?.label() ?: R.string.browser_all_regions)) },
+                                onClick = { region = option; regionsOpen = false })
+                        }
                     }
                 }
-                if (matchingGroups.isEmpty()) item { BrowserEmpty(palette, R.string.browser_no_groups) }
-            } else if (shown.isEmpty()) {
-                item {
-                    BrowserEmpty(palette, when {
-                        !catalogReady || currentResults == null -> R.string.browser_loading
-                        tab == ServerBrowserTab.Favorites && currentPolicy.favorites.isEmpty() -> R.string.browser_no_favorites
-                        rules != null && !rules.configured -> R.string.profile_no_server
-                        else -> R.string.browser_empty
-                    })
+                Box {
+                    IconButton(onClick = { actionsOpen = true }) {
+                        Icon(painterResource(R.drawable.ic_routing_24dp), stringResource(R.string.browser_filters),
+                            tint = palette.secondary)
+                    }
+                    DropdownMenu(actionsOpen, onDismissRequest = { actionsOpen = false }) {
+                        val section = if (tab == ServerBrowserTab.Groups) ServerBrowserTab.All else ServerBrowserTab.Groups
+                        DropdownMenuItem(text = { Text(stringResource(section.label)) }, onClick = {
+                            actionsOpen = false
+                            tab = section
+                            groupId = null
+                            region = null
+                            if (section == ServerBrowserTab.All) onAction(MainAction.SelectGroup(""))
+                        })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.browser_filters)) },
+                            onClick = { actionsOpen = false; dialog = "filters" })
+                        DropdownMenuItem(text = { Text(stringResource(if (busy) android.R.string.cancel else R.string.browser_ping)) },
+                            enabled = !isGroupPicker && (busy || testGuids.isNotEmpty()), onClick = {
+                                actionsOpen = false
+                                if (busy) onAction(MainAction.CancelTesting)
+                                else viewModel.testServerDelays(catalogGroup, testGuids)
+                            })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.browser_auto)) },
+                            enabled = !isGroupPicker && policy != null && !busy && shown.isNotEmpty(), onClick = {
+                                actionsOpen = false
+                                val best = currentPolicy.best(shown, region)
+                                noMatch = best == null
+                                best?.let { onAction(MainAction.SelectServer(it.guid)) }
+                            })
+                        if (showServices) {
+                            DropdownMenuItem(text = { Text(stringResource(
+                                if (servicesExpanded) R.string.svc_hide else R.string.soft_show_services
+                            )) }, onClick = {
+                                actionsOpen = false
+                                servicesExpanded = !servicesExpanded
+                            })
+                        }
+                    }
                 }
-            } else {
-                items(shown, key = ServerCandidate::guid, contentType = { "profile" }) { candidate ->
-                    if (canReorder) ReorderableItem(listDrag, key = candidate.guid) { dragging ->
-                        rowContent(candidate, dragging, reorderableDragHandle())
-                    } else rowContent(candidate, false, null)
+            }
+            if (tab == ServerBrowserTab.Groups && activeGroup != null) {
+                TextButton(onClick = { groupId = null }) { Text(stringResource(R.string.browser_groups)) }
+            }
+            if (noMatch) Text(stringResource(R.string.browser_no_candidate), color = palette.secondary)
+        }
+        if (!isGroupPicker && currentResults == null) {
+            BrowserEmpty(palette, R.string.browser_loading)
+        } else {
+            LazyColumn(
+                listModifier,
+                state = listState,
+                contentPadding = listPadding,
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                if (isGroupPicker) {
+                    val matchingGroups = groups.filter { it.remarks.contains(query, ignoreCase = true) }
+                    items(matchingGroups, key = { it.id }) { group ->
+                        Box(Modifier.fillMaxWidth().glassSurface(palette, GlassCardShape)
+                            .clickable {
+                                groupId = group.id
+                                onAction(MainAction.SelectGroup(group.id))
+                            }.padding(15.dp)) {
+                            Text(group.remarks, color = palette.foreground)
+                        }
+                    }
+                    if (matchingGroups.isEmpty()) item { BrowserEmpty(palette, R.string.browser_no_groups) }
+                } else if (shown.isEmpty()) {
+                    item {
+                        BrowserEmpty(palette, when {
+                            tab == ServerBrowserTab.Favorites && currentPolicy.favorites.isEmpty() -> R.string.browser_no_favorites
+                            else -> R.string.browser_empty
+                        })
+                    }
+                } else {
+                    items(shown, key = ServerCandidate::guid, contentType = { "profile" }) { candidate ->
+                        if (canReorder) ReorderableItem(listDrag, key = candidate.guid) { dragging ->
+                            rowContent(candidate, dragging, reorderableDragHandle())
+                        } else rowContent(candidate, false, null)
+                    }
+                }
+                if (showServices && servicesExpanded) {
+                    item(key = "catalog-service-checks") {
+                        GlassServiceChecks(serviceChecks, palette, 10.dp, reducedEffects, onHide = { servicesExpanded = false })
+                    }
                 }
             }
         }
@@ -427,7 +422,7 @@ private fun BrowserChip(
     Box(
         modifier.glassSurface(palette, GlassCardShape).background(fill)
             .semantics { selected = active }.clickable(role = Role.Tab, onClick = onClick)
-            .heightIn(min = 45.dp).padding(horizontal = 8.dp, vertical = 4.dp),
+            .heightIn(min = 40.dp).padding(horizontal = 8.dp, vertical = 4.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(label, color = if (active) palette.accent else palette.foreground,
@@ -476,16 +471,17 @@ private fun GlassBrowserServerRow(
             Modifier.fillMaxWidth().glassSurface(palette, GlassCardShape)
                 .background(palette.accent.copy(alpha = if (selected || dragging) 0.13f else 0f))
                 .semantics { this.selected = selected }
-                .combinedClickable(onLongClick = { expanded = true }, onClick = onSelect)
-                .heightIn(min = if (policy.compact) 56.dp else 60.dp)
+                .combinedClickable(onLongClickLabel = stringResource(R.string.acc_more),
+                    onLongClick = { expanded = true }, onClick = onSelect)
+                .heightIn(min = if (policy.compact) 50.dp else 58.dp)
                 .padding(start = 9.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp),
         ) {
             if (flag == null) {
-                Icon(painterResource(R.drawable.ic_nav_servers_24dp), null, Modifier.size(26.dp), tint = palette.accent)
+                Icon(painterResource(R.drawable.ic_nav_servers_24dp), null, Modifier.size(20.dp), tint = palette.accent)
             } else {
-                Text(flag, style = MaterialTheme.typography.titleLarge)
+                Text(flag, style = MaterialTheme.typography.titleMedium)
             }
             Column(Modifier.weight(1f)) {
                 val declaredFlag = row.countryFromLabel?.let(::serverCountryFlag)
@@ -525,10 +521,6 @@ private fun GlassBrowserServerRow(
                         this.selected = favorite
                     },
                 )
-            }
-            IconButton(onClick = { expanded = true }, modifier = Modifier.size(44.dp)) {
-                Icon(painterResource(R.drawable.ic_more_vert_24dp), stringResource(R.string.acc_more),
-                    tint = palette.secondary)
             }
         }
         DropdownMenu(expanded, onDismissRequest = { expanded = false }) {

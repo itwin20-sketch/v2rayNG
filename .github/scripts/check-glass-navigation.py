@@ -1,7 +1,11 @@
 """Exercise bottom navigation and subscription editing on an isolated Android emulator."""
 
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 import re
+import shlex
 import subprocess
+import threading
 import time
 import xml.etree.ElementTree as ET
 
@@ -62,33 +66,122 @@ def open_home():
     locate("Connect", bottom=True)
 
 
+def capture(name):
+    directory = Path("android-screenshots")
+    directory.mkdir(exist_ok=True)
+    data = subprocess.check_output(["adb", "exec-out", "screencap", "-p"], timeout=25)
+    if not data.startswith(b"\x89PNG\r\n\x1a\n"):
+        raise AssertionError("Android capture must be a PNG")
+    (directory / (name + ".png")).write_bytes(data)
+
+
+def fixture_profile(name, port=18443):
+    return f"vless://00000000-0000-4000-8000-000000000001@127.0.0.1:{port}#{name}"
+
+
+def import_catalog():
+    profiles = "\n".join(fixture_profile(f"Fixture-{i:02}", port=18443 + i) for i in range(20))
+    adb("shell", "am", "start", "-n", PACKAGE + "/com.v2ray.ang.ui.UrlSchemeActivity",
+        "-a", "android.intent.action.SEND", "-t", "text/plain", "--es", "android.intent.extra.TEXT", shlex.quote(profiles))
+    locate("Fixture-19")
+
+
+def current_fixture():
+    nodes = [node for node in screen().iter("node")
+             if re.fullmatch(r"Fixture-\d{2}", node.get("text", ""))]
+    return next(iter(nodes)).get("text")
+
+
+def check_catalog():
+    assert locate("Search", bottom=True)[1] < locate("Connect", bottom=True)[1]
+    tap("Not connected")
+    locate("Connection statistics")
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    tap("LTE")
+    locate("LTE", selected=True)
+    locate("Fixture-19")
+    capture("servers-light")
+    x, y = locate("Fixture-15")
+    adb("shell", "input", "swipe", str(x), str(y), str(x), str(y - 380), "500")
+    scrolled = current_fixture()
+    assert scrolled != "Fixture-19", scrolled
+    locate("Favorites")
+    tap("Home", bottom=True)
+    tap("Servers", bottom=True)
+    locate(scrolled)
+    assert current_fixture() == scrolled
+    locate("LTE", selected=True)
+    tap("Search", bottom=True)
+    adb("shell", "input", "text", "Fixture-01")
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    locate("Fixture-01")
+    tap("Subscriptions", bottom=True)
+    tap("Servers", bottom=True)
+    locate("Fixture-01")
+    locate("LTE", selected=True)
+    tap("Cancel", bottom=True)
+
+
+class SubscriptionFixture(BaseHTTPRequestHandler):
+    updated = threading.Event()
+
+    def do_GET(self):
+        if self.path != "/sub":
+            self.send_error(404)
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", "text/plain")
+        self.end_headers()
+        self.wfile.write(fixture_profile("Subscription-Fixture").encode())
+        self.updated.set()
+
+    def log_message(self, *_args):
+        pass
+
+
 def check_subscriptions():
     tap("Subscriptions", bottom=True)
-    tap("Import")
-    locate("Import from Clipboard")
-    locate("Import from QR code")
-    tap("Add subscription")
+    locate("QR")
+    locate("Import from clipboard")
+    tap("Subscription")
     tap("Remarks")
     adb("shell", "input", "text", "CI-glass-sub")
+    tap("Optional URL")
+    adb("shell", "input", "text", "http://127.0.0.1:18443/sub")
     tap("Save")
     locate("CI-glass-sub")
-    tap("More options")
-    tap("Edit")
+    tap("CI-glass-sub")
     locate("Remarks")
     locate("Save")
     locate("Delete")
     tap("Back")
     locate("CI-glass-sub")
-    print("Subscription form saved and reopened")
+    capture("subscriptions-light")
+    adb("reverse", "tcp:18443", "tcp:18443")
+    with ThreadingHTTPServer(("127.0.0.1", 18443), SubscriptionFixture) as server:
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            tap("Update all")
+            assert SubscriptionFixture.updated.wait(38), "The subscription refresh did not fetch the local fixture"
+            tap("Servers", bottom=True)
+            tap("Search", bottom=True)
+            adb("shell", "input", "text", "Subscription-Fixture")
+            adb("shell", "input", "keyevent", "KEYCODE_BACK")
+            locate("Subscription-Fixture")
+            tap("Cancel", bottom=True)
+        finally:
+            server.shutdown()
+    print("Subscription form saved and reopened, and Update all fetched a local subscription")
 
-
-def check_tabs():
+def check_tabs(theme):
     tap("Settings", bottom=True)
     locate("UI settings")
     tap("UI settings")
     tap("UI settings")
     tap("VPN Doctor", bottom=True)
     locate("VPN Doctor", bottom=True, selected=True)
+    capture("vpn-doctor-" + theme)
     tap("History")
     locate("History")
     tap("Servers", bottom=True)
@@ -101,18 +194,18 @@ def main():
     adb("shell", "cmd", "locale", "set-app-locales", PACKAGE, "--user", "0", "--locales", "en")
     adb("shell", "cmd", "uimode", "night", "no")
     open_home()
-    tap("Wi-Fi")
-    locate("Connect", bottom=True)
-    tap("LTE")
-    locate("Connect", bottom=True)
-    tap("Auto")
+    import_catalog()
+    check_catalog()
     check_subscriptions()
-    check_tabs()
+    check_tabs("light")
     adb("shell", "cmd", "uimode", "night", "yes")
     open_home()
+    locate("Fixture-19")
+    capture("servers-dark")
     tap("Subscriptions", bottom=True)
     locate("CI-glass-sub")
-    check_tabs()
+    capture("subscriptions-dark")
+    check_tabs("dark")
     print("All five destinations work in both themes")
 
 

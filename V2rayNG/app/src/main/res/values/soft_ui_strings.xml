@@ -5,4 +5,7 @@
     <string name="soft_update_all">Update all</string>
     <string name="soft_update">Update</string>
     <string name="soft_lte" translatable="false">LTE</string>
+    <string name="soft_subscription">Subscription</string>
+    <string name="soft_clipboard">Import from clipboard</string>
+    <string name="soft_qr" translatable="false">QR</string>
 </resources>

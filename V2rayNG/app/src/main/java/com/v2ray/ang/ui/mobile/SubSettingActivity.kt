@@ -4,7 +4,9 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.viewModels
 import androidx.annotation.StringRes
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
@@ -22,11 +24,8 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -46,6 +45,7 @@ import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.extension.toTrafficString
 import com.v2ray.ang.handler.MmkvManager
+import com.v2ray.ang.handler.subscriptionDisplayName
 import com.v2ray.ang.handler.MmkvManager.rememberMmkvBool
 import com.v2ray.ang.ui.mobile.base.DockedSectionActivity
 import com.v2ray.ang.ui.mobile.main.component.MainSection
@@ -131,7 +131,6 @@ fun SubSettingScreen(
     onShareClipboard: (String) -> Unit
 ) {
     val subscriptions by viewModel.subsFlow.collectAsStateWithLifecycle()
-    var showImport by remember { mutableStateOf(false) }
     var showUpdateDialog by remember { mutableStateOf(false) }
     var pendingUpdateSubId by remember { mutableStateOf<String?>(null) }
     var removeTarget by remember { mutableStateOf<SubscriptionDeleteTarget?>(null) }
@@ -163,33 +162,30 @@ fun SubSettingScreen(
             state = lazyListState,
             modifier = Modifier.fillMaxSize().padding(innerPadding).verticalScrollbar(lazyListState),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(9.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
             item(contentType = "subscription actions") {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box(Modifier.weight(1f)) {
-                        Button(onClick = { showImport = true }, enabled = !isLoading, modifier = Modifier.fillMaxWidth(),
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = onAddClick, enabled = !isLoading, modifier = Modifier.weight(1f),
                             shape = GlassCardShape) {
-                            Text(stringResource(R.string.soft_import))
+                            Text(stringResource(R.string.soft_subscription))
                         }
-                        DropdownMenu(showImport, onDismissRequest = { showImport = false }) {
-                            val methods = listOf(
-                                R.string.menu_item_import_config_clipboard to onImportClipboard,
-                                R.string.menu_item_import_config_qrcode to onImportQr,
-                                R.string.acc_add_subscription to onAddClick,
-                            )
-                            methods.forEach { (label, action) ->
-                                DropdownMenuItem(text = { Text(stringResource(label)) }, onClick = {
-                                    showImport = false
-                                    action()
-                                })
-                            }
+                        OutlinedButton(onClick = onImportQr, enabled = !isLoading, modifier = Modifier.weight(1f),
+                            shape = GlassCardShape) {
+                            Text(stringResource(R.string.soft_qr))
                         }
                     }
-                    OutlinedButton(onClick = { pendingUpdateSubId = null; showUpdateDialog = true },
-                        enabled = subscriptions.isNotEmpty() && !isLoading, modifier = Modifier.weight(1f),
-                        shape = GlassCardShape) {
-                        Text(stringResource(R.string.soft_update_all))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = onImportClipboard, enabled = !isLoading, modifier = Modifier.weight(1f),
+                            shape = GlassCardShape) {
+                            Text(stringResource(R.string.soft_clipboard))
+                        }
+                        OutlinedButton(onClick = onSubUpdate,
+                            enabled = subscriptions.any { it.subscription.enabled && it.subscription.url.isNotBlank() } && !isLoading,
+                            modifier = Modifier.weight(1f), shape = GlassCardShape) {
+                            Text(stringResource(R.string.soft_update_all))
+                        }
                     }
                 }
             }
@@ -206,71 +202,50 @@ fun SubSettingScreen(
                     val handle = reorderableDragHandle()
                     val subscription = cache.subscription
                     val cardPalette = if (isDragging) palette.copy(edgeShadow = palette.accent) else palette
-                    Column(Modifier.fillMaxWidth().glassSurface(cardPalette, GlassCardShape)
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                    var showCardActions by remember { mutableStateOf(false) }
+                    Box {
+                        Row(Modifier.fillMaxWidth().glassSurface(cardPalette, GlassCardShape)
+                            .combinedClickable(
+                                onClick = { onEditSub(cache.guid) },
+                                onLongClickLabel = stringResource(R.string.acc_more),
+                                onLongClick = { showCardActions = true },
+                            )
+                            .heightIn(min = 52.dp).padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
                             Icon(painterResource(R.drawable.ic_subscriptions_24dp), null, tint = palette.accent)
                             Column(Modifier.weight(1f)) {
-                                Text(subscription.remarks, color = palette.foreground,
-                                    style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-
-                            }
-                            Switch(
-                                checked = subscription.enabled,
-                                onCheckedChange = { checked ->
-                                    viewModel.update(cache.guid, subscription.copy().apply { enabled = checked })
-                                },
-                                colors = SwitchDefaults.colors(checkedThumbColor = palette.backdropTop,
-                                    checkedTrackColor = palette.accent),
-                            )
-                        }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically) {
-                            val usage = subscription.usageInfo
-                            if (usage != null) {
-                                val total = if (usage.total > 0L) usage.total.toTrafficString()
-                                else stringResource(R.string.sub_info_unlimited)
-                                Text(stringResource(R.string.sub_info_traffic, usage.used.toTrafficString(), total),
-                                    Modifier.weight(1f), color = palette.secondary, style = MaterialTheme.typography.labelMedium)
-                            }
-                            Text(Utils.formatTimestamp(subscription.lastUpdated), color = palette.secondary,
-                                style = MaterialTheme.typography.labelMedium)
-                        }
-                        var showCardActions by remember { mutableStateOf(false) }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End,
-                            verticalAlignment = Alignment.CenterVertically) {
-                            if (subscription.url.isNotEmpty()) {
-                                TextButton(enabled = !isLoading, onClick = {
-                                    pendingUpdateSubId = cache.guid
-                                    showUpdateDialog = true
-                                }) {
-                                    Text(stringResource(R.string.soft_update))
-                                }
-                            }
-                            Box {
-                                IconButton(onClick = { showCardActions = true }) {
-                                    Icon(painterResource(R.drawable.ic_more_vert_24dp), stringResource(R.string.acc_more))
-                                }
-                                DropdownMenu(showCardActions, onDismissRequest = { showCardActions = false }) {
-                                    DropdownMenuItem(text = { Text(stringResource(R.string.acc_edit)) }, onClick = {
-                                        showCardActions = false
-                                        onEditSub(cache.guid)
-                                    })
-                                    if (subscription.url.isNotEmpty()) {
-                                        DropdownMenuItem(text = { Text(stringResource(R.string.acc_share_subscription)) },
-                                            onClick = { showCardActions = false; shareTarget = cache.guid to subscription.url })
-                                    }
-                                    DropdownMenuItem(text = { Text(stringResource(R.string.acc_delete)) }, onClick = {
-                                        showCardActions = false
-                                        if (confirmRemove) removeTarget = SubscriptionDeleteTarget(cache.guid, subscription.remarks)
-                                        else onRemoveSub(cache.guid)
-                                    })
-                                }
+                                val label = remember(subscription) { subscriptionDisplayName(subscription) }
+                                Text(label ?: stringResource(R.string.soft_subscription), color = palette.foreground,
+                                    style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                val caption = subscription.usageInfo?.let { usage ->
+                                    val total = if (usage.total > 0L) usage.total.toTrafficString()
+                                    else stringResource(R.string.sub_info_unlimited)
+                                    stringResource(R.string.sub_info_traffic, usage.used.toTrafficString(), total)
+                                } ?: Utils.formatTimestamp(subscription.lastUpdated).takeIf { subscription.lastUpdated > 0L }
+                                if (caption != null) Text(caption, color = palette.secondary,
+                                    style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             Icon(painterResource(R.drawable.ic_menu_24dp), stringResource(R.string.browser_reorder),
-                                handle.padding(12.dp), tint = palette.secondary)
+                                handle.padding(9.dp), tint = palette.secondary)
+                        }
+                        DropdownMenu(showCardActions, onDismissRequest = { showCardActions = false }) {
+                            if (subscription.url.isNotBlank()) {
+                                DropdownMenuItem(text = { Text(stringResource(R.string.title_sub_update)) },
+                                    enabled = subscription.enabled && !isLoading, onClick = {
+                                        showCardActions = false
+                                        pendingUpdateSubId = cache.guid
+                                        showUpdateDialog = true
+                                    })
+                                DropdownMenuItem(text = { Text(stringResource(R.string.acc_share_subscription)) },
+                                    onClick = { showCardActions = false; shareTarget = cache.guid to subscription.url })
+                            }
+                            DropdownMenuItem(text = { Text(stringResource(R.string.acc_delete)) }, onClick = {
+                                showCardActions = false
+                                if (confirmRemove) removeTarget = SubscriptionDeleteTarget(cache.guid, subscription.remarks)
+                                else onRemoveSub(cache.guid)
+                            })
                         }
                     }
                 }

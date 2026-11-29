@@ -3,6 +3,13 @@ package com.v2ray.ang.ui.mobile.main.component
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Scaffold
@@ -20,6 +27,11 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.v2ray.ang.R
+import com.v2ray.ang.ui.mobile.compose.GlassCardShape
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -78,17 +90,16 @@ internal fun MainScreen(
     val draft = draftEncoding?.let { HomeLayout.decode(it) }
     val showServerList = { showServers = true }
     var searchQuery by rememberSaveable { mutableStateOf("") }
+    var showStatistics by rememberSaveable { mutableStateOf(false) }
     val closeSearch = {
         searchQuery = ""
     }
     LaunchedEffect(serverPageRequest) {
         if (serverPageRequest != 0) {
             showServers = serverPageRequest > 0
-            closeSearch()
         }
     }
     val showHome = {
-        closeSearch()
         showServers = false
     }
     BackHandler(enabled = !showServers && draft != null && !savingLayout && drawerState.isClosed) {
@@ -186,6 +197,25 @@ internal fun MainScreen(
             bottomBar = {
                 SharedGlassBottomBar(
                     section = if (showServers) MainSection.Servers else MainSection.Home,
+                    modifier = Modifier.imePadding(),
+                    aboveButton = {
+                        if (showServers) {
+                            OutlinedTextField(
+                                value = searchQuery,
+                                onValueChange = { searchQuery = it },
+                                modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth().padding(horizontal = 12.dp),
+                                placeholder = { Text(stringResource(R.string.menu_item_search)) },
+                                leadingIcon = { Icon(painterResource(R.drawable.ic_search_24dp), null) },
+                                trailingIcon = if (searchQuery.isEmpty()) null else {
+                                    { TextButton(onClick = closeSearch) { Text(stringResource(android.R.string.cancel)) } }
+                                },
+                                singleLine = true,
+                                shape = GlassCardShape,
+                            )
+                        }
+                    },
+                    showStatistics = showStatistics,
+                    onStatisticsChange = { showStatistics = it },
                     state = uiState,
                     traffic = traffic,
                     testText = testText,
@@ -218,19 +248,12 @@ internal fun MainScreen(
                         uiState = uiState,
                         policy = serverPolicy,
                         query = searchQuery,
-                        onQueryChange = { searchQuery = it },
                         profiles = profiles,
                         selectedServer = selectedServer,
                         serviceChecks = serviceChecks,
                         showServices = savedLayout?.let { HomeBlock.Services !in it.hidden } == true,
                         reducedEffects = reducedEffects,
-                        onToggleServices = {
-                            savedLayout?.let { stored ->
-                                val hidden = if (HomeBlock.Services in stored.hidden) stored.hidden - HomeBlock.Services
-                                    else stored.hidden + HomeBlock.Services
-                                scope.launch { mainViewModel.saveHomeLayout(stored.copy(hidden = hidden)) }
-                            }
-                        },
+                        onConnectionDetails = { showStatistics = true },
                         palette = palette,
                         onAction = onAction,
                         onMore = { guid, profile -> shareTarget = Triple(guid, profile, true) },

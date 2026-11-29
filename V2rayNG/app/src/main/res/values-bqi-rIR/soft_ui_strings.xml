@@ -4,4 +4,6 @@
     <string name="soft_import">وارد کردن</string>
     <string name="soft_update_all">به‌روزرسانی همه</string>
     <string name="soft_update">به‌روزرسانی</string>
+    <string name="soft_subscription">اشتراک</string>
+    <string name="soft_clipboard">وارد کردن از کلیپ‌بورد</string>
 </resources>

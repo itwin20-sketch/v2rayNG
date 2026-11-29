@@ -5,6 +5,30 @@ import com.v2ray.ang.extension.isGroupType
 
 internal object ProfileReplacement {
 
+    /** Match unchanged payloads one to one so their GUIDs and measurements can survive a refresh. */
+    fun unchangedProfileIds(
+        previous: Map<String, ProfileItem?>,
+        incoming: Map<String, ProfileItem>,
+        rawMatches: (String, String) -> Boolean,
+    ): Map<String, String> {
+        val oldByPayload = mutableMapOf<ProfileItem, MutableList<String>>()
+        previous.forEach { (guid, profile) ->
+            if (profile != null && !profile.configType.isGroupType()) {
+                oldByPayload.getOrPut(profile.copy(addedTime = 0)) { mutableListOf() }.add(guid)
+            }
+        }
+        return buildMap {
+            incoming.forEach { (guid, profile) ->
+                val matches = oldByPayload[profile.copy(addedTime = 0)]
+                val match = matches?.firstOrNull { rawMatches(it, guid) }
+                if (match != null) {
+                    put(guid, match)
+                    matches.remove(match)
+                }
+            }
+        }
+    }
+
     /**
      * Finds the profile that should become selected after publishing a replacement batch.
      * The first profile becomes selected when the store has no current selection.

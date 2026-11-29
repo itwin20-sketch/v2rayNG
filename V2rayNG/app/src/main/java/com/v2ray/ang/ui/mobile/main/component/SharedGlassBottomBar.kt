@@ -68,8 +68,13 @@ internal fun SharedGlassBottomBar(
     onSelectServer: () -> Unit,
     onToggle: () -> Unit,
     onTest: () -> Unit,
+    modifier: Modifier = Modifier,
+    aboveButton: @Composable () -> Unit = {},
+    showStatistics: Boolean = false,
+    onStatisticsChange: ((Boolean) -> Unit)? = null,
 ) {
-    var showStatistics by rememberSaveable { mutableStateOf(false) }
+    var localStatistics by rememberSaveable { mutableStateOf(false) }
+    val changeStatistics: (Boolean) -> Unit = onStatisticsChange ?: { localStatistics = it }
     var showActions by rememberSaveable { mutableStateOf(false) }
     val palette = glassPalette(dark)
     val smart by SmartConnectStatus.phase.collectAsStateWithLifecycle()
@@ -77,9 +82,10 @@ internal fun SharedGlassBottomBar(
     val status = vpnStatusLabel(state, smart)
     val statusText = stringResource(status)
     val action = if (stopping) R.string.glass_disconnect else R.string.glass_connect
-    Column(Modifier.fillMaxWidth().background(palette.navigationSurface),
+    Column(modifier.fillMaxWidth().background(palette.navigationSurface),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        Row(Modifier.widthIn(max = 480.dp).fillMaxWidth().padding(start = 12.dp, end = 6.dp, top = 4.dp),
+        aboveButton()
+        Row(Modifier.widthIn(max = 480.dp).fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Button(
                 onClick = onToggle,
@@ -97,18 +103,18 @@ internal fun SharedGlassBottomBar(
                 Spacer(Modifier.size(8.dp))
                 Text(stringResource(if (state.connectionTransition != null) status else action))
             }
-            Box {
+            if (section != MainSection.Servers) Box {
                 IconButton(onClick = { showActions = true }) {
-                    Icon(painterResource(R.drawable.ic_more_vert_24dp),
+                    Icon(painterResource(R.drawable.ic_expand_more_24dp),
                         stringResource(R.string.glass_home_statistics), tint = palette.secondary)
                 }
                 DropdownMenu(showActions, onDismissRequest = { showActions = false }) {
                     DropdownMenuItem(text = { Text(statusText, color = vpnStatusColor(state, smart, palette)) },
-                        onClick = { showActions = false; showStatistics = true })
+                        onClick = { showActions = false; changeStatistics(true) })
                     DropdownMenuItem(text = { Text(stringResource(R.string.glass_choose_server)) },
                         onClick = { showActions = false; onSelectServer() })
                     DropdownMenuItem(text = { Text(stringResource(R.string.glass_home_statistics)) },
-                        onClick = { showActions = false; showStatistics = true })
+                        onClick = { showActions = false; changeStatistics(true) })
                     if (state.isRunning && state.connectionTransition == null) {
                         DropdownMenuItem(text = { Text(stringResource(R.string.connection_test_pending)) },
                             onClick = { showActions = false; onTest() })
@@ -126,15 +132,16 @@ internal fun SharedGlassBottomBar(
             onSettings = { onNavigate(MainSection.Settings) },
         )
     }
-    if (showStatistics) {
+    if (showStatistics || localStatistics) {
         GlassConnectionStatistics(
             traffic = traffic,
             speedEnabled = state.speedEnabled,
             testText = testText,
             dark = dark,
-            onClose = { showStatistics = false },
+            onClose = { changeStatistics(false) },
+            onTest = onTest.takeIf { state.isRunning && state.connectionTransition == null },
             onSettings = {
-                showStatistics = false
+                changeStatistics(false)
                 onNavigate(MainSection.Settings)
             },
         )

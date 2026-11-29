@@ -328,22 +328,23 @@ object MmkvManager {
             } else {
                 decodeServerList(subscriptionId).toList()
             }
-            val previousSelection = getSelectServer()
-            val selectedProfile = if (!append &&
-                previousSelection != null &&
-                previousSelection in replacedServers
-            ) {
-                decodeServerConfig(previousSelection)
-            } else {
-                null
+            val previous = replacedServers.associateWith(::decodeServerConfig)
+            val retained = ProfileReplacement.unchangedProfileIds(previous, profiles) { old, fresh ->
+                serverRawStorage.decodeString(old) == rawConfigs[fresh]
             }
-            val replacementSelection = ProfileReplacement.findSelectedReplacement(
-                profiles = profiles,
-                currentSelection = previousSelection,
-                selectedProfile = selectedProfile,
-            )
+            val replacementProfiles = profiles.entries.associate { (guid, profile) ->
+                (retained[guid] ?: guid) to profile
+            }
+            val previousSelection = getSelectServer()
+            val replacementSelection = previousSelection?.takeIf { it in retained.values }
+                ?: ProfileReplacement.findSelectedReplacement(
+                    profiles = replacementProfiles,
+                    currentSelection = previousSelection,
+                    selectedProfile = previousSelection?.let(previous::get),
+                )
 
             profiles.forEach { (guid, profile) ->
+                if (guid in retained) return@forEach
                 requireStorageWrite(
                     profileFullStorage.encode(guid, JsonUtil.toJson(profile)),
                     "Failed to save profile payload",
@@ -360,12 +361,12 @@ object MmkvManager {
                 decodeServerList(subscriptionId)
             } else {
                 ProfileReplacement.findKeptGroups(
-                    replacedProfiles = replacedServers.associateWith(::decodeServerConfig),
+                    replacedProfiles = previous,
                     profiles = profiles.values,
                 ).toMutableList()
             }
             val indexedServers = serverList.toHashSet()
-            profiles.keys.forEach { guid ->
+            replacementProfiles.keys.forEach { guid ->
                 if (indexedServers.add(guid)) {
                     serverList.add(0, guid)
                 }

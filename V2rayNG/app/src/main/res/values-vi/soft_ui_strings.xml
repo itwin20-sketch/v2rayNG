@@ -4,4 +4,6 @@
     <string name="soft_import">Nhập</string>
     <string name="soft_update_all">Cập nhật tất cả</string>
     <string name="soft_update">Cập nhật</string>
+    <string name="soft_subscription">Đăng ký</string>
+    <string name="soft_clipboard">Nhập từ bộ nhớ tạm</string>
 </resources>

@@ -509,13 +509,21 @@ internal fun vpnStatusColor(state: MainUiState, smart: SmartPhase?, palette: Gla
     }
 
 @Composable
-internal fun SoftVpnSummary(state: MainUiState, server: ServerRowUiModel?, palette: GlassPalette) {
+internal fun SoftVpnSummary(
+    state: MainUiState,
+    server: ServerRowUiModel?,
+    palette: GlassPalette,
+    onDetails: (() -> Unit)? = null,
+) {
     val smart by SmartConnectStatus.phase.collectAsStateWithLifecycle()
     val status = stringResource(vpnStatusLabel(state, smart))
     val statusColor = vpnStatusColor(state, smart, palette)
     Row(
-        Modifier.fillMaxWidth().softAccentSurface(palette).heightIn(min = 58.dp)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().softAccentSurface(palette).heightIn(min = 48.dp)
+            .then(if (onDetails == null) Modifier else Modifier.clickable(
+                role = Role.Button, onClickLabel = stringResource(R.string.glass_home_statistics), onClick = onDetails,
+            ))
+            .padding(horizontal = 10.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -532,6 +540,9 @@ internal fun SoftVpnSummary(state: MainUiState, server: ServerRowUiModel?, palet
             else Text(stringResource(R.string.glass_home_duration_missing),
                 color = palette.secondary, style = MaterialTheme.typography.labelMedium)
         }
+        if (onDetails != null) {
+            Icon(painterResource(R.drawable.ic_expand_more_24dp), null, Modifier.size(18.dp), tint = palette.secondary)
+        }
     }
 }
 
@@ -543,6 +554,7 @@ internal fun GlassConnectionStatistics(
     dark: Boolean,
     onClose: () -> Unit,
     onSettings: () -> Unit,
+    onTest: (() -> Unit)? = null,
 ) {
     val palette = glassPalette(dark)
     AlertDialog(
@@ -555,6 +567,9 @@ internal fun GlassConnectionStatistics(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 GlassTrafficCard(traffic, speedEnabled, dark, includeChart = true, onSettings = onSettings)
                 if (testText != null) Text(testText, color = palette.secondary)
+                if (onTest != null) TextButton(onClick = onTest) {
+                    Text(stringResource(R.string.connection_test_pending), color = palette.accent)
+                }
             }
         },
         confirmButton = {

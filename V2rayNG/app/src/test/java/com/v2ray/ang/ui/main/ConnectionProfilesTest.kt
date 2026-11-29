@@ -43,7 +43,8 @@ class ConnectionProfilesTest {
         assertEquals(mobile, catalogProfileRules(settings, ProfileNetwork.Wifi, ProfileMode.Mobile))
         assertNull(catalogProfileRules(settings, ProfileNetwork.Offline, ProfileMode.Auto))
         assertNull(catalogProfileRules(ConnectionProfiles(), ProfileNetwork.Wifi, ProfileMode.Auto))
-        assertEquals(ProfileRules(), catalogProfileRules(ConnectionProfiles(), ProfileNetwork.Mobile, ProfileMode.Mobile))
+        assertNull(catalogProfileRules(ConnectionProfiles(), ProfileNetwork.Mobile, ProfileMode.Mobile))
+        assertNull(catalogProfileRules(null, ProfileNetwork.Wifi, ProfileMode.Wifi))
         assertEquals(ProfileMode.Mobile, settings.profile(ProfileNetwork.Wifi))
     }
 
