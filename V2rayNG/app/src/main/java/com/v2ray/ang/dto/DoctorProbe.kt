@@ -26,7 +26,9 @@ internal data class DoctorProbe(
     val services: Map<String, ServiceCheckResult> = emptyMap(),
     val transportAvailable: Boolean = false,
     val customConfiguration: Boolean = false,
-) : Serializable
+) : Serializable {
+    val diagnosticRoute: Boolean get() = nativeRoute || transportAvailable
+}
 
 /** Only catalog identifiers cross IPC. The daemon resolves the URLs from its own catalog. */
 internal data class DoctorServiceRequest(val guid: String, val ids: Set<String>) {

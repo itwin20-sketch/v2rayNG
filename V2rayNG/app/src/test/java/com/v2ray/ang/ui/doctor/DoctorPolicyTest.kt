@@ -27,6 +27,14 @@ import org.junit.jupiter.api.Test
 
 class DoctorPolicyTest {
     @Test
+    fun verifiedCustomProxyDoesNotReportAMissingRoute() {
+        val probe = DoctorProbe(1, core = true, tunnel = true, lockdown = true, nativeRoute = false,
+            transportAvailable = true, customConfiguration = true)
+        assertEquals(true, probe.diagnosticRoute)
+        assertEquals(emptySet<DoctorCause>(), likelyDoctorCauses(true, probe))
+    }
+
+    @Test
     fun scoresOnlyMeasuredSamples() {
         assertNull(connectionScore(listOf(DoctorSample(1, latency = 42), DoctorSample(2), DoctorSample(3))))
         assertEquals(100, connectionScore(listOf(40L, 50L, 60L).mapIndexed { index, time ->

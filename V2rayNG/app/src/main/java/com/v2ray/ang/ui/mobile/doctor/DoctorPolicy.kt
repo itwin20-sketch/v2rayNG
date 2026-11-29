@@ -27,7 +27,7 @@ internal fun connectionScore(samples: List<DoctorSample>): DoctorScore? {
 internal fun likelyDoctorCauses(networkValidated: Boolean?, probe: DoctorProbe?): Set<DoctorCause> = buildSet {
     if (networkValidated == false) add(DoctorCause.Physical)
     if (probe == null) return@buildSet
-    if (probe.core && !probe.nativeRoute) add(DoctorCause.Routing)
+    if (probe.core && !probe.diagnosticRoute) add(DoctorCause.Routing)
     val samples = probe.samples
     val issues = probe.services.values.mapNotNull { it.issue }
     if (samples.any { it.failure == ProbeFailure.Dns } || ServiceIssue.Dns in issues || ServiceIssue.DnsResolver in issues) {
