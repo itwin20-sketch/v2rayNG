@@ -548,8 +548,12 @@ internal fun GlassConnectionStatistics(
         ) {
             Text(stringResource(R.string.glass_home_statistics), color = palette.foreground,
                 style = MaterialTheme.typography.titleSmall)
-            if (traffic != null || !speedEnabled) {
-                GlassTrafficCard(traffic, speedEnabled, dark, includeChart = traffic != null, onSettings = onSettings)
+            if (traffic != null) {
+                GlassTrafficCard(traffic, speedEnabled, dark, includeChart = true, onSettings = onSettings)
+            } else if (!speedEnabled) {
+                TextButton(onClick = onSettings) {
+                    Text(stringResource(R.string.title_pref_speed_enabled), color = palette.accent)
+                }
             }
             if (testText != null) Text(testText, color = palette.secondary, style = MaterialTheme.typography.bodySmall)
             if (traffic == null && testText == null && speedEnabled) {

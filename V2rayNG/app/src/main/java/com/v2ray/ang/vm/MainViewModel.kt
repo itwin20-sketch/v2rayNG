@@ -1137,7 +1137,7 @@ class MainViewModel(
         _uiState.update {
             it.copy(
                 isTesting = testRequests.isTesting,
-                bulkPingProgress = null,
+                bulkPingProgress = it.bulkPingProgress.takeIf { testRequests.bulk != null },
                 status = if (testRequests.isTesting) MainStatus.Testing
                 else if (it.isRunning) MainStatus.Connected else MainStatus.Disconnected
             )

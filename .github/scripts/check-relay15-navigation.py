@@ -60,6 +60,7 @@ def capture_theme(theme):
     capture(f"subscriptions-{theme}")
     tap("QR")
     locate("Import from QR code")
+    time.sleep(2)
     capture(f"qr-{theme}")
 
     return_catalog()
@@ -99,6 +100,25 @@ class LocalProbeServer(ThreadingTCPServer):
     daemon_threads = True
 
 
+def enter_filter(prefix):
+    # Importing hundreds of profiles can cause pending Compose input updates on a small runner.
+    # Confirm the editor received the whole query before starting a measured batch.
+    for attempt in range(4):
+        visible = {value for node in screen().iter("node") for value in labels(node)}
+        if "Clear" in visible:
+            tap("Clear")
+        if attempt == 0:
+            adb("shell", "input", "text", prefix)
+        else:
+            for char in prefix:
+                adb("shell", "input", "text", char)
+                time.sleep(0.15)
+        visible = {value for node in screen().iter("node") for value in labels(node)}
+        if prefix in visible and any(re.fullmatch(rf"{prefix}-\d{{3}}", value) for value in visible):
+            return
+    raise AssertionError(f"Could not enter and verify the {prefix} filter")
+
+
 def verify_ping_batches():
     adb("reverse", "tcp:20555", "tcp:20555")
     with LocalProbeServer(("127.0.0.1", 20555), LocalProbe) as server:
@@ -116,9 +136,8 @@ def verify_ping_batches():
                     "-a", "android.intent.action.SEND", "-t", "text/plain", "--es", "android.intent.extra.TEXT", payload)
                 tap("More options")
                 tap("Search servers")
-                adb("shell", "input", "text", prefix)
-                back()  # Collapse IME while retaining the filter.
-                locate(f"{prefix}-000")
+                enter_filter(prefix)
+                back()  # Collapse the keyboard while retaining the verified filter.
                 start = time.monotonic()
                 tap("Test real delays")
                 deadline = start + 150
@@ -131,7 +150,7 @@ def verify_ping_batches():
                 else:
                     raise AssertionError(f"Did not see a complete {count}-profile batch")
                 locate("Disconnect", bottom=True)
-                print(f"{count} loopback profiles completed in {time.monotonic() - start:.1f}s including UI polling")
+                print(f"{count} loopback profiles completed in {time.monotonic() - start:.1f}s including UI polling", flush=True)
                 back()
         finally:
             server.shutdown()
@@ -159,6 +178,12 @@ def main():
     return_catalog()
     if not failures:
         verify_ping_batches()
+    if not failures:
+        adb("shell", "cmd", "statusbar", "click-tile", tile)
+        locate("Connect", bottom=True)
+        adb("shell", "cmd", "statusbar", "click-tile", tile)
+        locate("Disconnect", bottom=True)
+        print("Quick Settings tile stopped and started the daemon", flush=True)
     tap("Disconnect", bottom=True)
     locate("Connect", bottom=True)
     assert not failures, "\n".join(failures)
