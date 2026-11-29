@@ -1,6 +1,6 @@
 # История изменений
 
-## RELAY 1.5.0 — визуальное согласование
+## RELAY 1.5.0
 
 - Источник обновлений переключён на релизы RELAY с проверкой метаданных APK и подписи.
 - Переработаны палитра, каталог, выбор подписки, статистика и QR-сканер.
@@ -14,6 +14,15 @@ Play Store ARM64 debug собирается. Прошли 229 JVM-тестов, 
 [Прогон экранов и пакетов пинга](https://github.com/itwin20-sketch/v2rayNG/actions/runs/46303653841)
 завершил все три замера. Плитка прошла [отдельную проверку нажатием в шторке](https://github.com/itwin20-sketch/v2rayNG/actions/runs/46306037999)
 и остановила, затем запустила VPN на эмуляторе.
+
+Перед выпуском на Android 15 проверено отображение фактической скорости и трафика
+сессии. [Развёрнутое уведомление](previews/relay-1.5/vpn-notification-expanded.png),
+[статистика подключения](previews/relay-1.5/connection-statistics-speed.png)
+и [прогон GitHub Actions](https://github.com/itwin20-sketch/v2rayNG/actions/runs/46308229580).
+
+[Подписанный выпуск ARM64](https://github.com/itwin20-sketch/v2rayNG/releases/tag/relay-v1.5.0)
+предназначен для установки поверх RELAY 1.4.0. Идентификатор пакета и сертификат
+сохранены, код версии — `4000769`.
 
 ## RELAY 1.4.0
 
