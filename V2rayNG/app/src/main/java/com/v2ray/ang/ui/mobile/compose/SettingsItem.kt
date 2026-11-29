@@ -10,7 +10,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -28,6 +30,8 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.v2ray.ang.R
 
@@ -82,6 +86,7 @@ private fun SettingsItemRow(
     enabled: Boolean,
     onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    valueText: String? = null,
     trailing: @Composable (() -> Unit)? = null
 ) {
     val titleColor = if (enabled) MaterialTheme.colorScheme.onSurface
@@ -120,6 +125,11 @@ private fun SettingsItemRow(
                 )
             }
         }
+        if (!valueText.isNullOrBlank()) Text(
+            valueText, Modifier.widthIn(max = 142.dp).padding(start = 8.dp),
+            style = MaterialTheme.typography.bodySmall, color = descriptionColor, textAlign = TextAlign.End,
+            maxLines = 2, overflow = TextOverflow.Ellipsis,
+        )
         trailing?.invoke()
     }
 }
@@ -145,7 +155,8 @@ fun SettingsEditItem(
     SettingsItemRow(
         icon = icon,
         title = title,
-        description = description,
+        description = null,
+        valueText = description,
         enabled = enabled,
         onClick = if (enabled) {
             { showDialog = true }
@@ -192,7 +203,8 @@ fun SettingsListItem(
     SettingsItemRow(
         icon = icon,
         title = title,
-        description = summary.ifEmpty { null },
+        description = null,
+        valueText = summary,
         enabled = enabled,
         onClick = if (enabled) {
             { showDialog = true }
@@ -244,16 +256,21 @@ fun SettingsSwitchItem(
     modifier: Modifier = Modifier,
     enabled: Boolean = true
 ) {
+    var showInfo by remember { mutableStateOf(false) }
     SettingsItemRow(
         icon = icon,
         title = title,
-        description = summary,
+        description = null,
         enabled = enabled,
         onClick = if (enabled) {
             { onCheckedChange(!checked) }
         } else null,
         modifier = modifier.then(LocalEditorFocus.current?.target() ?: Modifier),
         trailing = {
+            if (!summary.isNullOrBlank()) IconButton(onClick = { showInfo = true }) {
+                Icon(painterResource(R.drawable.ic_about_24dp), stringResource(R.string.relay_setting_info), Modifier.size(17.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             Switch(
                 checked = checked,
                 onCheckedChange = if (enabled) onCheckedChange else null,
@@ -265,5 +282,12 @@ fun SettingsSwitchItem(
                 enabled = enabled
             )
         }
+    )
+    if (showInfo && summary != null) ConfirmDialog(
+        title = title,
+        message = summary,
+        dismissText = null,
+        onConfirm = { showInfo = false },
+        onDismiss = { showInfo = false },
     )
 }

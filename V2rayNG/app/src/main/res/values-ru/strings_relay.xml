@@ -40,4 +40,5 @@
     <string name="relay_notification_traffic">За сеанс: ↓ %1$s  ↑ %2$s</string>
     <string name="relay_diagnostics">Диагностика</string>
     <string name="relay_notification_settings">Уведомления</string>
+    <string name="relay_setting_info">Пояснение к настройке</string>
 </resources>

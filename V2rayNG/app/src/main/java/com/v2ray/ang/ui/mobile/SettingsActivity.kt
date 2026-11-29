@@ -8,6 +8,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
@@ -250,10 +252,10 @@ private fun RelaySettingsGrid(onBack: () -> Unit, onSelect: (RelaySettingsCatego
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 RelaySettingsCategory.entries.chunked(columns).forEach { row ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         row.forEach { category ->
                             Row(
-                                Modifier.weight(1f).softAccentSurface(cardPalette, GlassCardShape)
+                                Modifier.weight(1f).fillMaxHeight().softAccentSurface(cardPalette, GlassCardShape)
                                     .clickable(role = Role.Button) { onSelect(category) }
                                     .heightIn(min = 52.dp).padding(horizontal = 10.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -263,6 +265,7 @@ private fun RelaySettingsGrid(onBack: () -> Unit, onSelect: (RelaySettingsCatego
                                     tint = Color(if (dark) category.darkTint else category.lightTint))
                                 Text(stringResource(category.label), color = palette.foreground,
                                     style = MaterialTheme.typography.bodyMedium,
+                                    softWrap = category != RelaySettingsCategory.Routing,
                                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                             }
                         }
@@ -337,7 +340,6 @@ internal fun SettingsScreen(
         )
     }
     var uiModeNight by rememberMmkvString(AppConfig.PREF_UI_MODE_NIGHT, "0")
-    var dynamicColor by rememberMmkvBool(AppConfig.PREF_DYNAMIC_COLOR, true)
 
     var ipv6Enabled by rememberMmkvBool(AppConfig.PREF_IPV6_ENABLED, false)
     var preferIpv6 by rememberMmkvBool(AppConfig.PREF_PREFER_IPV6, false)
@@ -362,14 +364,6 @@ internal fun SettingsScreen(
     val localProxyForced = hevTunEnabled
     val effectiveLocalProxy = enableLocalProxy || localProxyForced
     val muxXudpConcurrencyInt = muxXudpConcurrency.toIntOrNull() ?: AppConfig.DEFAULT_MUX_XUDP_CONCURRENCY.toInt()
-
-    val dynamicColorSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    LaunchedEffect(dynamicColorSupported) {
-        if (!dynamicColorSupported && dynamicColor) {
-            dynamicColor = false
-            ThemeManager.setDynamicColorEnabled(false)
-        }
-    }
 
     val languageEntries = stringArrayResource(R.array.language_select).toList()
     val languageValues = stringArrayResource(R.array.language_select_value).toList()

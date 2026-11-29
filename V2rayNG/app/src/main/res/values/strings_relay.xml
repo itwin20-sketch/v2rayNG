@@ -42,4 +42,5 @@
     <string name="relay_notification_traffic">Session: ↓ %1$s  ↑ %2$s</string>
     <string name="relay_diagnostics">Diagnostics</string>
     <string name="relay_notification_settings">Notifications</string>
+    <string name="relay_setting_info">Setting information</string>
 </resources>
