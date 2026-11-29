@@ -1,6 +1,35 @@
 package com.v2ray.ang.ui.mobile
 
+import android.Manifest
+import android.content.Intent
 import android.os.Build
+import androidx.activity.compose.BackHandler
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import com.v2ray.ang.ui.mobile.compose.GlassCardShape
+import com.v2ray.ang.ui.mobile.compose.LocalDarkTheme
+import com.v2ray.ang.ui.mobile.compose.SelectListDialog
+import com.v2ray.ang.ui.mobile.compose.glassPalette
+import com.v2ray.ang.ui.mobile.compose.glassSurface
+import com.v2ray.ang.ui.mobile.compose.rememberReducedGlassEffects
+import com.v2ray.ang.ui.mobile.main.MainAction
+import com.v2ray.ang.ui.mobile.main.component.GlassConnectionProfiles
+import com.v2ray.ang.ui.mobile.main.component.GlassServiceChecks
+import com.v2ray.ang.ui.mobile.main.component.ImportMenuAction
+import com.v2ray.ang.vm.ConnectionProfilesViewModel
+import com.v2ray.ang.vm.ServiceChecksViewModel
 import android.os.Bundle
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Arrangement
@@ -55,10 +84,32 @@ import com.v2ray.ang.util.Utils
 import com.v2ray.ang.vm.SettingsViewModel
 import kotlinx.coroutines.launch
 
+internal enum class RelaySettingsCategory(val label: Int, val icon: Int) {
+    Interface(R.string.relay_interface, R.drawable.ic_settings_24dp),
+    Vpn(R.string.relay_vpn, R.drawable.ic_privacy_24dp),
+    Routing(R.string.relay_routing, R.drawable.ic_routing_24dp),
+    Apps(R.string.relay_apps, R.drawable.ic_per_apps_24dp),
+    Smart(R.string.relay_smart_connect, R.drawable.ic_catalog_auto),
+    Core(R.string.relay_xray, R.drawable.ic_source_code_24dp),
+    Advanced(R.string.title_advanced, R.drawable.ic_outline_filter_alt_24),
+    Backup(R.string.relay_backup, R.drawable.ic_backup_24dp),
+    Update(R.string.relay_update, R.drawable.ic_check_update_24dp),
+    About(R.string.title_about, R.drawable.ic_about_24dp),
+}
+
 class SettingsActivity : DockedSectionActivity() {
     override val mainSection = MainSection.Settings
 
     private val viewModel: SettingsViewModel by viewModels()
+    private val profiles by viewModels<ConnectionProfilesViewModel> {
+        ConnectionProfilesViewModel.Factory(application, connectionViewModel, editorOnly = true)
+    }
+    private val services by viewModels<ServiceChecksViewModel> {
+        ServiceChecksViewModel.Factory(application, connectionViewModel)
+    }
+    private val wifiPermission = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        profiles.refreshNetworks()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -71,23 +122,135 @@ class SettingsActivity : DockedSectionActivity() {
 
     @Composable
     override fun SectionContent() {
+        var category by rememberSaveable { mutableStateOf<RelaySettingsCategory?>(null) }
+        var showServices by rememberSaveable { mutableStateOf(false) }
+        var showManualAdd by rememberSaveable { mutableStateOf(false) }
+        val goBack = { if (showServices) showServices = false else category = null }
+        BackHandler(category != null, onBack = goBack)
         GlassSectionControls {
-            SettingsScreen(
-                viewModel = viewModel,
-                onBackClick = { finish() },
-                onModeHelpClicked = { viewModel.openModeHelp(this) },
-                onSystemVpnSettingsClicked = { viewModel.openSystemVpnSettings(this) }
-            )
+            val palette = glassPalette(LocalDarkTheme.current)
+            when (val selected = category) {
+                null -> RelaySettingsGrid(onBack = ::finish) { item ->
+                    val activity = when (item) {
+                        RelaySettingsCategory.Routing -> RoutingSettingActivity::class.java
+                        RelaySettingsCategory.Apps -> PerAppProxyActivity::class.java
+                        RelaySettingsCategory.Backup -> BackupActivity::class.java
+                        RelaySettingsCategory.Update -> CheckUpdateActivity::class.java
+                        RelaySettingsCategory.About -> AboutActivity::class.java
+                        else -> null
+                    }
+                    if (activity != null) startActivity(Intent(this, activity)) else category = item
+                }
+                RelaySettingsCategory.Smart -> {
+                    Column(Modifier.fillMaxSize()) {
+                        GlassSectionHeader(stringResource(selected.label), goBack)
+                        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
+                            GlassConnectionProfiles(profiles, palette,
+                                onAndroidSettings = { viewModel.openSystemVpnSettings(this@SettingsActivity) },
+                                onRequestWifiPermission = {
+                                    wifiPermission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+                                })
+                        }
+                    }
+                }
+                else -> {
+                    if (showServices) {
+                        Column(Modifier.fillMaxSize()) {
+                            GlassSectionHeader(stringResource(R.string.glass_services), goBack)
+                            Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
+                                GlassServiceChecks(services, palette, 8.dp, rememberReducedGlassEffects())
+                            }
+                        }
+                    } else SettingsScreen(
+                        category = selected,
+                        viewModel = viewModel,
+                        onBackClick = goBack,
+                        onModeHelpClicked = { viewModel.openModeHelp(this) },
+                        onSystemVpnSettingsClicked = { viewModel.openSystemVpnSettings(this) },
+                        extraSettings = {
+                            if (selected == RelaySettingsCategory.Core) {
+                                SettingsMenuItem(title = stringResource(R.string.title_user_asset_setting),
+                                    onClick = { startActivity(Intent(this, UserAssetActivity::class.java)) })
+                            }
+                            if (selected == RelaySettingsCategory.Advanced) {
+                                SettingsMenuItem(title = stringResource(R.string.relay_manual_add), onClick = { showManualAdd = true })
+                                SettingsMenuItem(title = stringResource(R.string.title_service_restart), onClick = { returnAction(RESTART) })
+                                SettingsMenuItem(title = stringResource(R.string.title_export_all), onClick = { returnAction(EXPORT) })
+                                SettingsMenuItem(title = stringResource(R.string.doctor_title),
+                                    subtitle = stringResource(R.string.relay_experimental),
+                                    onClick = { startActivity(Intent(this, DiagnosticsActivity::class.java)) })
+                                SettingsMenuItem(title = stringResource(R.string.glass_services),
+                                    subtitle = stringResource(R.string.relay_experimental), onClick = { showServices = true })
+                                SettingsMenuItem(title = stringResource(R.string.title_logcat),
+                                    onClick = { startActivity(Intent(this, LogcatActivity::class.java)) })
+                            }
+                        },
+                    )
+                }
+            }
+        }
+        if (showManualAdd) SelectListDialog(
+            options = ImportMenuAction.entries.filter { it.action is MainAction.ImportManually },
+            optionText = { stringResource(it.labelRes) },
+            onSelected = { returnAction(it.name) },
+            onDismiss = { showManualAdd = false },
+        )
+    }
+
+    private fun returnAction(action: String) {
+        setResult(RESULT_OK, Intent().putExtra(ACTION, action))
+        finish()
+    }
+
+    companion object {
+        internal const val ACTION = "relay_settings_action"
+        internal const val RESTART = "restart"
+        internal const val EXPORT = "export"
+    }
+}
+
+@Composable
+private fun RelaySettingsGrid(onBack: () -> Unit, onSelect: (RelaySettingsCategory) -> Unit) {
+    val palette = glassPalette(LocalDarkTheme.current)
+    Column(Modifier.fillMaxSize()) {
+        GlassSectionHeader(stringResource(R.string.title_settings), onBack)
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val columns = if (maxWidth < 340.dp || LocalDensity.current.fontScale > 1.3f) 1 else 2
+            Column(
+                Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                RelaySettingsCategory.entries.chunked(columns).forEach { row ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        row.forEach { category ->
+                            Row(
+                                Modifier.weight(1f).glassSurface(palette, GlassCardShape)
+                                    .clickable(role = Role.Button) { onSelect(category) }
+                                    .heightIn(min = 52.dp).padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Icon(painterResource(category.icon), null, Modifier.size(21.dp),
+                                    tint = if (category.ordinal % 3 == 1) palette.traffic else palette.accent)
+                                Text(stringResource(category.label), color = palette.foreground,
+                                    style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
 
 @Composable
-fun SettingsScreen(
+internal fun SettingsScreen(
+    category: RelaySettingsCategory,
     viewModel: SettingsViewModel,
     onBackClick: () -> Unit,
     onModeHelpClicked: () -> Unit,
-    onSystemVpnSettingsClicked: () -> Unit
+    onSystemVpnSettingsClicked: () -> Unit,
+    extraSettings: @Composable () -> Unit,
 ) {
     val scrollState = rememberScrollState()
     val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
@@ -213,7 +376,7 @@ fun SettingsScreen(
         containerColor = Color.Transparent,
         topBar = {
             GlassSectionHeader(
-                title = stringResource(R.string.title_settings),
+                title = stringResource(category.label),
                 onBack = onBackClick,
                 loading = isLoading
             )
@@ -228,7 +391,7 @@ fun SettingsScreen(
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(9.dp),
         ) {
-            GlassPreferenceGroup(
+            if (category == RelaySettingsCategory.Interface) GlassPreferenceGroup(
                 title = stringResource(R.string.title_ui_settings),
                 expanded = uiSettingsExpanded,
                 onExpandedChange = { uiSettingsExpanded = it }
@@ -286,7 +449,7 @@ fun SettingsScreen(
                 )
             }
 
-            GlassPreferenceGroup(
+            if (category == RelaySettingsCategory.Vpn) GlassPreferenceGroup(
                 title = stringResource(R.string.title_vpn_settings),
                 expanded = vpnSettingsExpanded,
                 onExpandedChange = { vpnSettingsExpanded = it }
@@ -382,7 +545,7 @@ fun SettingsScreen(
                 )
             }
 
-            GlassPreferenceGroup(
+            if (category == RelaySettingsCategory.Core) GlassPreferenceGroup(
                 title = stringResource(R.string.title_core_settings),
                 expanded = coreSettingsExpanded,
                 onExpandedChange = { coreSettingsExpanded = it }
@@ -508,7 +671,7 @@ fun SettingsScreen(
                 )
             }
 
-            GlassPreferenceGroup(
+            if (category == RelaySettingsCategory.Core) GlassPreferenceGroup(
                 title = stringResource(R.string.title_mux_settings),
                 expanded = muxSettingsExpanded,
                 onExpandedChange = { muxSettingsExpanded = it }
@@ -543,7 +706,7 @@ fun SettingsScreen(
                 )
             }
 
-            GlassPreferenceGroup(
+            if (category == RelaySettingsCategory.Core) GlassPreferenceGroup(
                 title = stringResource(R.string.title_fragment_settings),
                 expanded = fragmentSettingsExpanded,
                 onExpandedChange = { fragmentSettingsExpanded = it }
@@ -582,7 +745,7 @@ fun SettingsScreen(
                 )
             }
 
-            GlassPreferenceGroup(
+            if (category == RelaySettingsCategory.Core) GlassPreferenceGroup(
                 title = stringResource(R.string.title_observatory_settings),
                 expanded = observatorySettingsExpanded,
                 onExpandedChange = { observatorySettingsExpanded = it }
@@ -633,7 +796,7 @@ fun SettingsScreen(
                 )
             }
 
-            GlassPreferenceGroup(
+            if (category == RelaySettingsCategory.Advanced) GlassPreferenceGroup(
                 title = stringResource(R.string.title_advanced),
                 expanded = advancedSettingsExpanded,
                 onExpandedChange = { advancedSettingsExpanded = it }
@@ -669,7 +832,7 @@ fun SettingsScreen(
                 )
             }
 
-            GlassPreferenceGroup(
+            if (category == RelaySettingsCategory.Advanced) GlassPreferenceGroup(
                 title = stringResource(R.string.title_mode_settings),
                 expanded = modeSettingsExpanded,
                 onExpandedChange = { modeSettingsExpanded = it }
@@ -715,7 +878,8 @@ fun SettingsScreen(
                 )
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
+            extraSettings()
+            Spacer(modifier = Modifier.height(12.dp))
             NavigationBarsSpacer()
         }
     }

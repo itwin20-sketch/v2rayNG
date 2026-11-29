@@ -68,6 +68,11 @@ internal fun catalogNetworkLabel(label: String): CatalogNetwork? {
     }
 }
 
+private val lteCatalogLabel = Regex("""(?<![\p{L}\p{N}])lte(?![\p{L}\p{N}])""", RegexOption.IGNORE_CASE)
+
+internal fun relayCatalogNetwork(name: String, manual: CatalogNetwork? = null): CatalogNetwork =
+    manual ?: if (lteCatalogLabel.containsMatchIn(name)) CatalogNetwork.Mobile else CatalogNetwork.Wifi
+
 internal fun catalogMode(filter: ProfileMode, network: ProfileNetwork): ProfileMode =
     if (filter != ProfileMode.Auto) filter else when (network) {
         ProfileNetwork.Wifi -> ProfileMode.Wifi

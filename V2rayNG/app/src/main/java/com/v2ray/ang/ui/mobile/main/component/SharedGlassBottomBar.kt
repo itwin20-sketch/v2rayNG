@@ -17,7 +17,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
@@ -49,6 +49,7 @@ enum class MainSection {
 
     companion object {
         const val EXTRA = "com.v2ray.ang.MAIN_SECTION"
+        const val GROUP_EXTRA = "com.v2ray.ang.CATALOG_GROUP"
     }
 }
 
@@ -59,85 +60,79 @@ internal fun MainViewModel.connectionTestText(state: MainUiState): String? = whe
 }
 
 @Composable
-internal fun SharedGlassBottomBar(
-    section: MainSection,
-    state: MainUiState,
-    traffic: HomeTraffic?,
-    testText: String?,
+internal fun RelayCatalogDock(
     dark: Boolean,
-    onNavigate: (MainSection) -> Unit,
+    state: MainUiState,
+    canPing: Boolean,
+    onSubscriptions: () -> Unit,
     onToggle: () -> Unit,
-    onTest: () -> Unit,
-    modifier: Modifier = Modifier,
-    search: (@Composable (Modifier) -> Unit)? = null,
-    showStatistics: Boolean = false,
-    onStatisticsChange: ((Boolean) -> Unit)? = null,
+    onPing: () -> Unit,
+    onNavigate: (MainSection) -> Unit,
 ) {
-    var localStatistics by rememberSaveable { mutableStateOf(false) }
-    val changeStatistics: (Boolean) -> Unit = onStatisticsChange ?: { localStatistics = it }
     val palette = glassPalette(dark)
     val smart by SmartConnectStatus.phase.collectAsStateWithLifecycle()
     val stopping = state.isRunning || smart == SmartPhase.Recovering || smart == SmartPhase.Reserve
     val status = vpnStatusLabel(state, smart)
     val statusText = stringResource(status)
     val action = if (stopping) R.string.glass_disconnect else R.string.glass_connect
-    Column(modifier.fillMaxWidth().background(palette.navigationSurface),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+    Column(Modifier.fillMaxWidth().background(palette.navigationSurface), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(
-            Modifier.widthIn(max = 480.dp).fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 2.dp).height(IntrinsicSize.Min),
+            Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)
+                .height(IntrinsicSize.Min),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
         ) {
+            RelayDockIcon(R.drawable.ic_subscriptions_24dp, R.string.glass_subscriptions, true, onSubscriptions,
+                Modifier.weight(1f).fillMaxHeight(), palette.accent)
             Button(
                 onClick = onToggle,
                 enabled = state.connectionTransition == null,
                 shape = GlassNavigationShape,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = if (stopping) Color(0xFF0B7269) else Color(0xFF374DC7),
-                    contentColor = Color.White,
+                    containerColor = if (stopping) Color(0xFF00E5C6) else Color(0xFF0A84FF),
+                    contentColor = Color(0xFF0B0F1A),
                 ),
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                modifier = Modifier.weight(if (search == null) 1f else 0.6f)
-                    .heightIn(min = 48.dp).fillMaxHeight().semantics { stateDescription = statusText },
+                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
+                modifier = Modifier.weight(2f).fillMaxHeight().heightIn(min = 48.dp)
+                    .semantics { stateDescription = statusText },
             ) {
-                Canvas(Modifier.size(17.dp)) {
-                    drawPowerSymbol(Color.White, size.minDimension * 0.33f, 1.7.dp.toPx())
-                }
-                Spacer(Modifier.size(6.dp))
-                Text(stringResource(if (state.connectionTransition != null) status else action))
+                Text(stringResource(if (state.connectionTransition != null) status else action),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             }
-            if (search != null) {
-                search(Modifier.weight(0.4f).heightIn(min = 48.dp).fillMaxHeight())
-            } else if (section != MainSection.Servers) {
-                IconButton(onClick = { changeStatistics(true) }) {
-                    Icon(painterResource(R.drawable.ic_expand_more_24dp),
-                        stringResource(R.string.glass_home_statistics), tint = palette.secondary)
-                }
-            }
+            RelayDockIcon(R.drawable.ic_relay_ping, R.string.title_real_ping_all_server, canPing, onPing,
+                Modifier.weight(1f).fillMaxHeight(), palette.accent)
         }
-        GlassHomeNavigation(
-            section = section,
-            dark = dark,
-            onHome = { onNavigate(MainSection.Home) },
-            onServers = { onNavigate(MainSection.Servers) },
-            onSubscriptions = { onNavigate(MainSection.Subscriptions) },
-            onDiagnostics = { onNavigate(MainSection.Diagnostics) },
-            onSettings = { onNavigate(MainSection.Settings) },
-        )
+        RelayNavigation(MainSection.Servers, dark, onNavigate)
     }
-    if (showStatistics || localStatistics) {
-        GlassConnectionStatistics(
-            traffic = traffic,
-            speedEnabled = state.speedEnabled,
-            testText = testText,
-            dark = dark,
-            onClose = { changeStatistics(false) },
-            onTest = onTest.takeIf { state.isRunning && state.connectionTransition == null },
-            onSettings = {
-                changeStatistics(false)
-                onNavigate(MainSection.Settings)
-            },
-        )
+}
+
+@Composable
+private fun RelayDockIcon(
+    icon: Int,
+    label: Int,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier,
+    tint: Color,
+) {
+    OutlinedButton(
+        onClick = onClick,
+        enabled = enabled,
+        shape = GlassNavigationShape,
+        contentPadding = PaddingValues(6.dp),
+        modifier = modifier.heightIn(min = 48.dp),
+    ) {
+        Icon(painterResource(icon), stringResource(label), Modifier.size(21.dp),
+            tint = if (enabled) tint else androidx.compose.material3.LocalContentColor.current)
     }
+}
+
+@Composable
+internal fun RelayNavigation(section: MainSection, dark: Boolean, onNavigate: (MainSection) -> Unit) {
+    GlassHomeNavigation(
+        section = section,
+        dark = dark,
+        onServers = { onNavigate(MainSection.Servers) },
+        onSubscriptions = { onNavigate(MainSection.Subscriptions) },
+        onSettings = { onNavigate(MainSection.Settings) },
+    )
 }

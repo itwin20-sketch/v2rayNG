@@ -81,6 +81,7 @@ internal sealed interface ProfileStart {
 internal class ConnectionProfilesViewModel(
     application: Application,
     private val vpn: MainViewModel,
+    private val editorOnly: Boolean,
 ) : BaseViewModel(application) {
     private val model = MutableStateFlow(ConnectionProfilesState())
     val state = model.asStateFlow()
@@ -106,12 +107,7 @@ internal class ConnectionProfilesViewModel(
     )
 
     init {
-        viewModelScope.launch {
-            val settings = withContext(Dispatchers.IO) {
-                ConnectionProfilesStorage.decode(MmkvManager.decodeSettingsString(AppConfig.PREF_CONNECTION_PROFILES))
-            }
-            model.update { it.copy(settings = settings) }
-        }
+        refreshSettings()
         viewModelScope.launch {
             networkRefresh.collectLatest { observeLink(application).collect { link -> model.update { it.copy(link = link) } } }
         }
@@ -128,7 +124,7 @@ internal class ConnectionProfilesViewModel(
                 evaluate(settings, condition.link, condition.vpn, condition.foreground)
             }
         }
-        observeRecovery()
+        if (!editorOnly) observeRecovery()
     }
 
     private data class RecoveryInputs(
@@ -169,6 +165,17 @@ internal class ConnectionProfilesViewModel(
     fun setForeground(value: Boolean) {
         foreground.value = value
         if (value) refreshNetworks()
+    }
+
+    fun refreshSettings() {
+        viewModelScope.launch {
+            storageLock.withLock {
+                val settings = withContext(Dispatchers.IO) {
+                    ConnectionProfilesStorage.decode(MmkvManager.decodeSettingsString(AppConfig.PREF_CONNECTION_PROFILES))
+                }
+                model.update { it.copy(settings = settings) }
+            }
+        }
     }
 
     fun refreshNetworks() { networkRefresh.update { it + 1 } }
@@ -370,15 +377,19 @@ internal class ConnectionProfilesViewModel(
     private data class Pending(val profile: ProfileMode, val server: ProfileServer, val deadline: Long)
 
     override fun onCleared() {
-        recovery.stop()
+        if (!editorOnly) recovery.stop()
         super.onCleared()
     }
 
-    class Factory(private val application: Application, private val vpn: MainViewModel) : ViewModelProvider.Factory {
+    class Factory(
+        private val application: Application,
+        private val vpn: MainViewModel,
+        private val editorOnly: Boolean = false,
+    ) : ViewModelProvider.Factory {
         override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T {
             require(modelClass == ConnectionProfilesViewModel::class.java)
             @Suppress("UNCHECKED_CAST")
-            return ConnectionProfilesViewModel(application, vpn) as T
+            return ConnectionProfilesViewModel(application, vpn, editorOnly) as T
         }
     }
 }

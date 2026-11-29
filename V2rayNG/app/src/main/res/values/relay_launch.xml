@@ -1,0 +1,4 @@
+<resources>
+    <color name="relay_launcher_background">#0B0F1A</color>
+    <style name="RelayLaunchTheme" parent="AppThemeBase" />
+</resources>

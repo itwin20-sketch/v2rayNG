@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.Lifecycle
@@ -52,6 +53,7 @@ import com.v2ray.ang.ui.mobile.server.ServerVlessActivity
 import com.v2ray.ang.ui.mobile.server.ServerVmessActivity
 import com.v2ray.ang.ui.mobile.server.ServerWireguardActivity
 import com.v2ray.ang.ui.mobile.SettingsActivity
+import com.v2ray.ang.ui.mobile.main.component.ImportMenuAction
 import com.v2ray.ang.ui.mobile.main.component.MainDestination
 import com.v2ray.ang.ui.mobile.main.component.MainScreen
 import com.v2ray.ang.ui.mobile.main.component.MainSection
@@ -69,20 +71,12 @@ open class MainActivity : VpnConnectionActivity() {
 
     override val connectionViewModel: MainViewModel get() = mainViewModel
 
-    private val serviceChecks by viewModels<ServiceChecksViewModel> {
-        ServiceChecksViewModel.Factory(application, mainViewModel)
-    }
-
     private val profilesDelegate = viewModels<ConnectionProfilesViewModel> {
         ConnectionProfilesViewModel.Factory(application, mainViewModel)
     }
     private val profiles by profilesDelegate
-    private val systemSettings by viewModels<SettingsViewModel>()
-    private val requestWifiAccess = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        if (profilesDelegate.isInitialized()) profiles.refreshNetworks()
-    }
-
-    private var serverPageRequest by mutableIntStateOf(0)
+    private var groupRequest by mutableIntStateOf(0)
+    private var requestedGroup by mutableStateOf<String?>(null)
 
     private val profileEditorLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -103,12 +97,22 @@ open class MainActivity : VpnConnectionActivity() {
         }
 
     private val settingsActivityLauncher =
-        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             val restartService = SettingsChangeManager.consumeRestartService()
             val refreshGroups = SettingsChangeManager.consumeSetupGroupTab()
             mainViewModel.refreshUiSettings()
+            if (profilesDelegate.isInitialized()) profiles.refreshSettings()
             if (refreshGroups) mainViewModel.onAction(MainAction.RefreshGroups)
             if (restartService) LauncherManager.restartService(this)
+            val actionName = result.data?.getStringExtra(SettingsActivity.ACTION)
+            if (result.resultCode == RESULT_OK && actionName != null) {
+                val action = when (actionName) {
+                    SettingsActivity.RESTART -> MainAction.RestartService
+                    SettingsActivity.EXPORT -> MainAction.ExportAll
+                    else -> ImportMenuAction.entries.firstOrNull { it.name == actionName }?.action as? MainAction.ImportManually
+                }
+                action?.let(::handleMainAction)
+            }
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -152,12 +156,7 @@ open class MainActivity : VpnConnectionActivity() {
             }
         }
         MainScreen(
-            mainViewModel, serviceChecks, profileController, onAction, onNavigate,
-            onAndroidSettings = { systemSettings.openSystemVpnSettings(this) },
-            onRequestWifiPermission = {
-                requestWifiAccess.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
-            },
-            serverPageRequest = serverPageRequest,
+            mainViewModel, onAction, onNavigate, requestedGroup, groupRequest,
         )
     }
 
@@ -236,8 +235,12 @@ open class MainActivity : VpnConnectionActivity() {
     private fun routeMainSection(intent: Intent) {
         val section = MainSection.entries.firstOrNull { it.name == intent.getStringExtra(MainSection.EXTRA) } ?: return
         when (section) {
-            MainSection.Home -> serverPageRequest = minOf(-1, serverPageRequest - 1)
-            MainSection.Servers -> serverPageRequest = maxOf(1, serverPageRequest + 1)
+            MainSection.Home, MainSection.Servers -> {
+                intent.getStringExtra(MainSection.GROUP_EXTRA)?.let {
+                    requestedGroup = it
+                    groupRequest++
+                }
+            }
             MainSection.Subscriptions -> navigateTo(MainDestination.Subscriptions)
             MainSection.Diagnostics -> navigateTo(MainDestination.Diagnostics)
             MainSection.Settings -> navigateTo(MainDestination.Settings)

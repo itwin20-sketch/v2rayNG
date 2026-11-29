@@ -236,7 +236,7 @@ internal class SmartConnectRuntime(
         }
         try {
             messages.notify(NOTIFICATION_ID, NotificationCompat.Builder(app, CHANNEL)
-                .setSmallIcon(R.drawable.ic_stat_name)
+                .setSmallIcon(R.drawable.ic_relay_status)
                 .setContentTitle(app.getString(R.string.smart_title))
                 .setContentText(app.getString(event.label()))
                 .setOnlyAlertOnce(false)

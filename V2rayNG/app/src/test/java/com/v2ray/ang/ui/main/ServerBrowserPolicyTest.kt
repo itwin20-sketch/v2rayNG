@@ -7,6 +7,7 @@ import com.v2ray.ang.ui.mobile.main.ProfileRules
 import com.v2ray.ang.ui.mobile.main.catalogMode
 import com.v2ray.ang.ui.mobile.main.catalogNetworkLabel
 import com.v2ray.ang.ui.mobile.main.filterCatalogNetwork
+import com.v2ray.ang.ui.mobile.main.relayCatalogNetwork
 import com.v2ray.ang.ui.mobile.main.ServerBrowserPolicy
 import com.v2ray.ang.ui.mobile.main.ServerCandidate
 import com.v2ray.ang.ui.mobile.main.ServerRegion
@@ -19,6 +20,16 @@ import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
 
 class ServerBrowserPolicyTest {
+    @Test
+    fun relayCatalogUsesLteMarkerAndManualOverrides() {
+        assertEquals(CatalogNetwork.Mobile, relayCatalogNetwork("Germany · (lTe)"))
+        assertEquals(CatalogNetwork.Mobile, relayCatalogNetwork("Россия_LTE-2"))
+        assertEquals(CatalogNetwork.Wifi, relayCatalogNetwork("France Alternative"))
+        assertEquals(CatalogNetwork.Wifi, relayCatalogNetwork("Sweden"))
+        assertEquals(CatalogNetwork.Wifi, relayCatalogNetwork("LTE", CatalogNetwork.Wifi))
+        assertEquals(CatalogNetwork.Mobile, relayCatalogNetwork("Sweden", CatalogNetwork.Mobile))
+    }
+
     @Test
     fun catalogUsesLabelsAndManualCategoriesWithoutChangingPing() {
         assertEquals(CatalogNetwork.Wifi, catalogNetworkLabel("🇸🇪 Wi‑Fi Stockholm"))

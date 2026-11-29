@@ -17,7 +17,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 
-internal val GlassCardShape = RoundedCornerShape(16.dp)
+internal val GlassCardShape = RoundedCornerShape(14.dp)
 internal val GlassNavigationShape = RoundedCornerShape(14.dp)
 
 @Immutable
@@ -36,31 +36,31 @@ internal data class GlassPalette(
 )
 
 private val lightGlass = GlassPalette(
-    backdropTop = Color(0xFFF6F8FC),
-    backdropBottom = Color(0xFFF0F3F9),
+    backdropTop = Color(0xFFF6F8FB),
+    backdropBottom = Color(0xFFF1F5FA),
     foreground = Color(0xFF19243A),
     secondary = Color(0xFF4B5970),
-    accent = Color(0xFF314BBE),
+    accent = Color(0xFF075DAE),
     traffic = Color(0xFF15787D),
     connected = Color(0xFF007A6E),
     surfaceTop = Color(0xFFFFFFFF),
-    surfaceBottom = Color(0xFFE9EEFE),
+    surfaceBottom = Color(0xFFE8F3FF),
     edgeShadow = Color(0xFFDBE2EF),
     navigationSurface = Color(0xFFF9FAFE),
 )
 
 private val darkGlass = GlassPalette(
-    backdropTop = Color(0xFF151B28),
-    backdropBottom = Color(0xFF111724),
+    backdropTop = Color(0xFF0B0F1A),
+    backdropBottom = Color(0xFF0D1421),
     foreground = Color(0xFFF0F5FF),
     secondary = Color(0xFFAFBED8),
-    accent = Color(0xFFA9B9FF),
-    traffic = Color(0xFF77DCE4),
-    connected = Color(0xFF69DED0),
-    surfaceTop = Color(0xFF202939),
-    surfaceBottom = Color(0xFF293554),
-    edgeShadow = Color(0xFF35425A),
-    navigationSurface = Color(0xFF171F2E),
+    accent = Color(0xFF65B1FF),
+    traffic = Color(0xFF80DDDC),
+    connected = Color(0xFF00E5C6),
+    surfaceTop = Color(0xFF131D30),
+    surfaceBottom = Color(0xFF192741),
+    edgeShadow = Color(0xFF293754),
+    navigationSurface = Color(0xFF101927),
 )
 
 internal fun glassPalette(dark: Boolean): GlassPalette = if (dark) darkGlass else lightGlass

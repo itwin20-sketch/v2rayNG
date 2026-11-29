@@ -492,9 +492,15 @@ class MainViewModel(
         }
     }
 
-    internal suspend fun loadBrowserCatalog() = withContext(ioDispatcher) {
+    @Volatile
+    private var relayCatalogGroup: String? = null
+
+    internal suspend fun loadBrowserCatalog(groupId: String = "") = withContext(ioDispatcher) {
         try {
-            updateGroupUi("", loadGroup(""))
+            relayCatalogGroup = groupId
+            setSelectedSubscriptionId(groupId)
+            _uiState.update { it.copy(selectedGroupId = groupId) }
+            updateGroupUi(groupId, loadGroup(groupId))
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
@@ -670,6 +676,7 @@ class MainViewModel(
         val current = uiState.value.selectedGroupId
         val resolved = when {
             groups.isEmpty() -> ""
+            relayCatalogGroup == "" -> ""
             groups.any { it.id == current } -> current
             else -> groups.first().id
         }
@@ -1147,8 +1154,9 @@ class MainViewModel(
         serverGuids: List<String>,
         onlyTcp: Boolean = false,
         limitToGuids: Boolean = true,
+        rejectIfRunning: Boolean = false,
     ) {
-        if (serverGuids.isEmpty()) return
+        if (serverGuids.isEmpty() || (rejectIfRunning && testRequests.isTesting)) return
         cancelAllPing()
         val request = testRequests.beginBulk(groupId)
         val message = TestServiceMessage(

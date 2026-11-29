@@ -1,6 +1,12 @@
 package com.v2ray.ang.ui.mobile.main.component
 
 import androidx.annotation.StringRes
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.ui.window.DialogProperties
+import com.v2ray.ang.AppConfig
+import com.v2ray.ang.ui.mobile.main.relayCatalogNetwork
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -61,22 +67,15 @@ import com.v2ray.ang.ui.mobile.compose.GlassPalette
 import com.v2ray.ang.ui.mobile.compose.glassSurface
 import com.v2ray.ang.ui.mobile.compose.reorderableDragHandle
 import com.v2ray.ang.ui.mobile.main.CatalogNetwork
-import com.v2ray.ang.ui.mobile.main.catalogMode
-import com.v2ray.ang.ui.mobile.main.catalogNetworkLabel
-import com.v2ray.ang.ui.mobile.main.filterCatalogNetwork
 import com.v2ray.ang.ui.mobile.main.MainAction
 import com.v2ray.ang.ui.mobile.main.MainUiState
 import com.v2ray.ang.ui.mobile.main.ProfileMode
-import com.v2ray.ang.ui.mobile.main.ProfileRules
-import com.v2ray.ang.ui.mobile.main.catalogProfileRules
 import com.v2ray.ang.ui.mobile.main.ServerBrowserPolicy
 import com.v2ray.ang.ui.mobile.main.ServerCandidate
 import com.v2ray.ang.ui.mobile.main.ServerRegion
 import com.v2ray.ang.ui.mobile.main.serverCountryCodes
 import com.v2ray.ang.ui.mobile.main.serverCountryFlag
-import com.v2ray.ang.vm.ConnectionProfilesViewModel
 import com.v2ray.ang.vm.MainViewModel
-import com.v2ray.ang.vm.ServiceChecksViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -105,13 +104,11 @@ private data class BrowserFilterKey(
     val group: String,
     val query: String,
     val region: ServerRegion?,
-    val tab: ServerBrowserTab,
-    val rules: ProfileRules?,
+    val favoritesOnly: Boolean,
     val networkMode: ProfileMode,
-    val includeUnclassified: Boolean,
 )
 
-private data class BrowserResults(val key: BrowserFilterKey, val shown: List<ServerCandidate>, val testGuids: List<String>)
+private data class BrowserResults(val key: BrowserFilterKey, val shown: List<ServerCandidate>)
 
 private data class BrowserIndex(
     val group: String? = null,
@@ -124,24 +121,28 @@ internal fun GlassServerBrowser(
     viewModel: MainViewModel,
     uiState: MainUiState,
     policy: ServerBrowserPolicy?,
-    query: String,
-    profiles: ConnectionProfilesViewModel,
     selectedServer: ServerRowUiModel?,
-    serviceChecks: ServiceChecksViewModel,
-    reducedEffects: Boolean,
+    requestedGroup: String?,
+    groupRequest: Int,
+    loading: Boolean,
+    dark: Boolean,
     onConnectionDetails: () -> Unit,
     palette: GlassPalette,
     onAction: (MainAction) -> Unit,
     onMore: (String, ProfileItem) -> Unit,
+    onNavigate: (MainDestination) -> Unit,
+    onClear: (MainMoreMenuAction) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var tab by rememberSaveable { mutableStateOf(ServerBrowserTab.All) }
+    var favoritesOnly by rememberSaveable { mutableStateOf(false) }
     var profileFilter by rememberSaveable { mutableStateOf(ProfileMode.Auto) }
-    val profileState by profiles.state.collectAsStateWithLifecycle()
-    val networkMode = catalogMode(profileFilter, profileState.link.network)
-    val rules = catalogProfileRules(profileState.settings, profileState.link.network, profileFilter)
+    var searchOpen by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    val closeSearch = { searchOpen = false; query = "" }
+    BackHandler(enabled = searchOpen) { closeSearch() }
     var region by rememberSaveable { mutableStateOf<ServerRegion?>(null) }
-    var groupId by rememberSaveable { mutableStateOf<String?>(null) }
+    var groupId by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(groupRequest) { if (requestedGroup != null) groupId = requestedGroup }
     var dialog by rememberSaveable { mutableStateOf<String?>(null) }
     var networkTarget by rememberSaveable { mutableStateOf<String?>(null) }
     var countryTarget by rememberSaveable { mutableStateOf<String?>(null) }
@@ -151,19 +152,19 @@ internal fun GlassServerBrowser(
     val locale = ConfigurationCompat.getLocales(configuration)[0] ?: Locale.ENGLISH
     val currentPolicy = policy ?: ServerBrowserPolicy()
     val favorites = remember(currentPolicy.favorites) { currentPolicy.favorites.toHashSet() }
-    val groups = uiState.groups.filter { it.id.isNotEmpty() }
-    val groupLabels = remember(groups) {
-        groups.associate { it.id to catalogNetworkLabel(listOfNotNull(it.remarks, it.subscriptionTitle).joinToString(" ")) }
+    val groups = uiState.groups.filter { it.id.isNotEmpty() && it.id != AppConfig.DEFAULT_SUBSCRIPTION_ID }
+    LaunchedEffect(groups, groupId) {
+        if (groups.isNotEmpty() && groupId.isNotEmpty() && groups.none { it.id == groupId }) groupId = ""
     }
-    val activeGroup = if (tab == ServerBrowserTab.Groups) groupId?.takeIf { id -> groups.any { it.id == id } } else ""
-    val catalogGroup = activeGroup.orEmpty()
+    val catalogGroup = groupId
     val groupFlow = remember(catalogGroup) { viewModel.serverGroupState(catalogGroup) }
     val available by key(catalogGroup) { groupFlow.collectAsStateWithLifecycle() }
-    LaunchedEffect(viewModel) {
-        viewModel.loadBrowserCatalog()
+    LaunchedEffect(viewModel, catalogGroup) {
+        catalogReady = false
+        viewModel.loadBrowserCatalog(catalogGroup)
         catalogReady = true
     }
-    val index by produceState(BrowserIndex(), available.rows, currentPolicy.countries, currentPolicy.networks, groupLabels, locale, catalogGroup, uiState.isTesting) {
+    val index by produceState(BrowserIndex(), available.rows, currentPolicy.countries, currentPolicy.networks, locale, catalogGroup, uiState.isTesting) {
         if (uiState.isTesting && value.group == catalogGroup && value.rows.isNotEmpty()) return@produceState
         val rows = available.rows
         val countries = currentPolicy.countries
@@ -174,8 +175,7 @@ internal fun GlassServerBrowser(
                 val displayName = country?.let { code ->
                     displayNames.getOrPut(code) { Locale.Builder().setRegion(code).build().getDisplayCountry(locale) }
                 }.orEmpty()
-                val network = currentPolicy.networks[row.guid] ?: catalogNetworkLabel(row.remarks)
-                    ?: groupLabels[row.profile.subscriptionId]
+                val network = relayCatalogNetwork(row.remarks, currentPolicy.networks[row.guid])
                 ServerCandidate(row.guid, row.remarks, row.typeDescription, row.testDelayMillis, country, displayName, network)
             }
             BrowserIndex(
@@ -183,35 +183,24 @@ internal fun GlassServerBrowser(
             )
         }
     }
-    val filterKey = BrowserFilterKey(catalogGroup, query, region, tab, rules, networkMode, profileFilter == ProfileMode.Auto)
+    val filterKey = BrowserFilterKey(catalogGroup, query, region, favoritesOnly, profileFilter)
     val filtered by produceState<BrowserResults?>(null, index, currentPolicy, filterKey) {
         if (index.group != catalogGroup) return@produceState
         val requestedIndex = index
         if (query.isNotBlank()) delay(180)
         value = withContext(Dispatchers.Default) {
-            val favoritesOnly = tab == ServerBrowserTab.Favorites
-            val relevant = filterCatalogNetwork(requestedIndex.candidates, networkMode, rules, filterKey.includeUnclassified)
-            val matching = currentPolicy.copy(hideUnavailable = false)
-                .filtered(relevant, favoritesOnly, region, query)
-            BrowserResults(
-                filterKey,
-                if (currentPolicy.hideUnavailable) matching.filter { it.delay >= 0 } else matching,
-                matching.map(ServerCandidate::guid),
-            )
+            val relevant = requestedIndex.candidates.filter { it.network?.matches(profileFilter) == true }
+            BrowserResults(filterKey, currentPolicy.filtered(relevant, favoritesOnly, region, query))
         }
     }
     val currentResults = filtered?.takeIf { it.key == filterKey }
     val shown = currentResults?.shown.orEmpty()
-    val testGuids = currentResults?.testGuids.orEmpty()
     val listState = rememberLazyListState()
-    val canReorder = policy != null && query.isBlank() && region == null && when (tab) {
-        ServerBrowserTab.Favorites -> !currentPolicy.hideUnavailable && !currentPolicy.sortByDelay
-        ServerBrowserTab.All -> false
-        ServerBrowserTab.Groups -> rules == null && !currentPolicy.hideUnavailable && !currentPolicy.sortByDelay && catalogGroup.isNotEmpty()
-    }
+    val canReorder = policy != null && query.isBlank() && region == null && profileFilter == ProfileMode.Auto &&
+        !currentPolicy.hideUnavailable && !currentPolicy.sortByDelay && (favoritesOnly || catalogGroup.isNotEmpty())
     fun move(from: Any?, to: Any?) {
         if (!canReorder || from !is String || to !is String) return
-        if (tab == ServerBrowserTab.Favorites) {
+        if (favoritesOnly) {
             viewModel.updateServerBrowserPolicy { it.moveFavorite(from, to) }
         } else {
             onAction(MainAction.MoveServer(catalogGroup, from, to))
@@ -219,32 +208,53 @@ internal fun GlassServerBrowser(
     }
     val listDrag = rememberReorderableLazyListState(listState) { from, to -> move(from.key, to.key) }
     LaunchedEffect(filterKey) { noMatch = false }
-    LaunchedEffect(activeGroup) {
-        if (tab == ServerBrowserTab.Groups && activeGroup != null && uiState.selectedGroupId != catalogGroup) {
-            onAction(MainAction.SelectGroup(catalogGroup))
-        }
-    }
     val locate = uiState.locateTarget
-    LaunchedEffect(locate, shown, tab, region, currentResults, catalogReady) {
-        if (locate != null && catalogReady) {
-            val indexOfRow = shown.indexOfFirst { it.guid == locate.serverGuid }
-            if (indexOfRow >= 0) {
-                listState.scrollToItem(indexOfRow)
+    LaunchedEffect(locate, currentResults, catalogReady) {
+        if (locate != null && catalogReady && currentResults != null) {
+            val position = shown.indexOfFirst { it.guid == locate.serverGuid }
+            if (position >= 0) {
+                listState.scrollToItem(position)
                 onAction(MainAction.LocateHandled(locate))
-            } else if (tab != ServerBrowserTab.All || region != null) {
-                tab = ServerBrowserTab.All
+            } else if (favoritesOnly || region != null || profileFilter != ProfileMode.Auto || query.isNotBlank()) {
+                favoritesOnly = false
                 region = null
-            } else if (currentResults != null && index.rows.containsKey(locate.serverGuid)) {
+                profileFilter = ProfileMode.Auto
+                closeSearch()
+            } else if (catalogGroup.isNotEmpty()) {
+                groupId = ""
+            } else {
                 onAction(MainAction.LocateHandled(locate))
             }
         }
     }
     val busy = uiState.isTesting
-    val isGroupPicker = tab == ServerBrowserTab.Groups && activeGroup == null
     Column(
-        modifier.fillMaxSize(),
+        modifier.fillMaxSize().imePadding(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        MainTopBar(
+            palette = palette,
+            isLoading = loading,
+            searchOpen = searchOpen,
+            query = query,
+            onQueryChange = { query = it },
+            onSearchClose = closeSearch,
+            onAction = onAction,
+            onMoreMenuAction = { action ->
+                when (action) {
+                    RelayCatalogAction.Search -> searchOpen = true
+                    RelayCatalogAction.Groups -> dialog = "groups"
+                    RelayCatalogAction.Filters -> dialog = "filters"
+                    RelayCatalogAction.AutoSelect -> {
+                        val best = currentPolicy.best(shown, region).takeUnless { busy }
+                        noMatch = best == null
+                        best?.let { onAction(MainAction.SelectServer(it.guid)) }
+                    }
+                    RelayCatalogAction.Locate -> viewModel.locateBrowserSelection()
+                    RelayCatalogAction.Clean -> dialog = "clean"
+                }
+            },
+        )
         val rowContent: @Composable (ServerCandidate, Boolean, Modifier?) -> Unit = rowContent@{ candidate, dragging, handle ->
             val row = index.rows[candidate.guid] ?: return@rowContent
             GlassBrowserServerRow(
@@ -260,7 +270,7 @@ internal fun GlassServerBrowser(
                 onSelect = { onAction(MainAction.SelectServer(row.guid)) },
                 onFavorite = { viewModel.toggleFavoriteServer(row.guid) },
                 onPin = { viewModel.updateServerBrowserPolicy { it.togglePin(row.guid) } },
-                onTest = { viewModel.testServerDelays(catalogGroup, listOf(row.guid)) },
+                onTest = { viewModel.testServerDelays(catalogGroup, listOf(row.guid), rejectIfRunning = true) },
                 onCountry = { countryTarget = row.guid },
                 onNetwork = { networkTarget = row.guid },
                 onEdit = { onAction(MainAction.EditServer(row.guid, row.profile)) },
@@ -273,133 +283,87 @@ internal fun GlassServerBrowser(
             Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(horizontal = 12.dp),
             verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
-            SoftVpnSummary(uiState, selectedServer, palette, onConnectionDetails)
-            Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            val activeCountry = selectedServer?.let { currentPolicy.countries[it.guid] ?: it.countryFromLabel }
+            val countryName = activeCountry?.let { code ->
+                remember(code, locale) { Locale.Builder().setRegion(code).build().getDisplayCountry(locale) }
+            }
+            SoftVpnSummary(uiState, selectedServer, palette, onConnectionDetails, countryName)
+            Row(
+                Modifier.fillMaxWidth().selectableGroup(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                RelayFilter(R.drawable.ic_relay_star, R.string.browser_favorites, favoritesOnly, palette, Modifier.weight(1f)) {
+                    favoritesOnly = !favoritesOnly
+                }
                 ProfileMode.entries.forEach { mode ->
                     val (label, icon) = when (mode) {
                         ProfileMode.Auto -> R.string.profile_auto to R.drawable.ic_catalog_auto
                         ProfileMode.Wifi -> R.string.profile_wifi to R.drawable.ic_catalog_wifi
                         ProfileMode.Mobile -> R.string.soft_lte to R.drawable.ic_catalog_lte
                     }
-                    val active = profileFilter == mode
-                    Box(
-                        Modifier.width(48.dp).heightIn(min = 42.dp)
-                            .glassSurface(palette, GlassCardShape)
-                            .background(palette.accent.copy(alpha = if (active) 0.17f else 0f))
-                            .selectable(selected = active, role = Role.Tab, onClick = { profileFilter = mode }),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(painterResource(icon), stringResource(label), Modifier.size(20.dp),
-                            tint = if (active) palette.accent else palette.foreground)
-                    }
+                    RelayFilter(icon, label, profileFilter == mode, palette, Modifier.weight(1f)) { profileFilter = mode }
                 }
-            }
-            var regionsOpen by rememberSaveable { mutableStateOf(false) }
-            var actionsOpen by rememberSaveable { mutableStateOf(false) }
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                BrowserChip(stringResource(R.string.browser_favorites), tab == ServerBrowserTab.Favorites,
-                    palette, Modifier.weight(1f)) {
-                    tab = if (tab == ServerBrowserTab.Favorites) ServerBrowserTab.All else ServerBrowserTab.Favorites
-                    onAction(MainAction.SelectGroup(""))
+                RelayFilter(R.drawable.ic_relay_globe, R.string.glass_home_regions, region != null, palette, Modifier.weight(1f)) {
+                    dialog = "region-picker"
                 }
-                Box(Modifier.weight(1f)) {
-                    BrowserChip(stringResource(region?.label() ?: R.string.browser_all_regions),
-                        region != null, palette, Modifier.fillMaxWidth()) { regionsOpen = true }
-                    DropdownMenu(regionsOpen, onDismissRequest = { regionsOpen = false }) {
-                        (listOf(null) + ServerRegion.entries).forEach { option ->
-                            DropdownMenuItem(text = { Text(stringResource(option?.label() ?: R.string.browser_all_regions)) },
-                                onClick = { region = option; regionsOpen = false })
-                        }
-                    }
-                }
-                Box {
-                    IconButton(onClick = { actionsOpen = true }) {
-                        Icon(painterResource(R.drawable.ic_routing_24dp), stringResource(R.string.browser_filters),
-                            tint = palette.secondary)
-                    }
-                    DropdownMenu(actionsOpen, onDismissRequest = { actionsOpen = false }) {
-                        val section = if (tab == ServerBrowserTab.Groups) ServerBrowserTab.All else ServerBrowserTab.Groups
-                        DropdownMenuItem(text = { Text(stringResource(section.label)) }, onClick = {
-                            actionsOpen = false
-                            tab = section
-                            groupId = null
-                            region = null
-                            if (section == ServerBrowserTab.All) onAction(MainAction.SelectGroup(""))
-                        })
-                        DropdownMenuItem(text = { Text(stringResource(R.string.browser_filters)) },
-                            onClick = { actionsOpen = false; dialog = "filters" })
-                        DropdownMenuItem(text = { Text(stringResource(if (busy) android.R.string.cancel else R.string.browser_ping)) },
-                            enabled = !isGroupPicker && (busy || testGuids.isNotEmpty()), onClick = {
-                                actionsOpen = false
-                                if (busy) onAction(MainAction.CancelTesting)
-                                else viewModel.testServerDelays(catalogGroup, testGuids)
-                            })
-                        DropdownMenuItem(text = { Text(stringResource(R.string.browser_auto)) },
-                            enabled = !isGroupPicker && policy != null && !busy && shown.isNotEmpty(), onClick = {
-                                actionsOpen = false
-                                val best = currentPolicy.best(shown, region)
-                                noMatch = best == null
-                                best?.let { onAction(MainAction.SelectServer(it.guid)) }
-                            })
-                        DropdownMenuItem(text = { Text(stringResource(R.string.soft_show_services)) }, onClick = {
-                            actionsOpen = false
-                            dialog = "services"
-                        })
-                    }
-                }
-            }
-            if (tab == ServerBrowserTab.Groups && activeGroup != null) {
-                TextButton(onClick = { groupId = null }) { Text(stringResource(R.string.browser_groups)) }
             }
             if (noMatch) Text(stringResource(R.string.browser_no_candidate), color = palette.secondary)
         }
-        if (!isGroupPicker && currentResults == null) {
-            BrowserEmpty(palette, R.string.browser_loading)
-        } else {
-            LazyColumn(
-                listModifier,
-                state = listState,
-                contentPadding = listPadding,
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                if (isGroupPicker) {
-                    val matchingGroups = groups.filter { it.remarks.contains(query, ignoreCase = true) }
-                    items(matchingGroups, key = { it.id }) { group ->
-                        Box(Modifier.fillMaxWidth().glassSurface(palette, GlassCardShape)
-                            .clickable {
-                                groupId = group.id
-                                onAction(MainAction.SelectGroup(group.id))
-                            }.padding(15.dp)) {
-                            Text(group.remarks, color = palette.foreground)
-                        }
-                    }
-                    if (matchingGroups.isEmpty()) item { BrowserEmpty(palette, R.string.browser_no_groups) }
-                } else if (shown.isEmpty()) {
-                    item {
-                        BrowserEmpty(palette, when {
-                            tab == ServerBrowserTab.Favorites && currentPolicy.favorites.isEmpty() -> R.string.browser_no_favorites
-                            rules != null && tab == ServerBrowserTab.All && query.isBlank() && region == null -> R.string.profile_no_server
-                            else -> R.string.browser_empty
-                        })
-                    }
-                } else {
-                    items(shown, key = ServerCandidate::guid, contentType = { "profile" }) { candidate ->
-                        if (canReorder) ReorderableItem(listDrag, key = candidate.guid) { dragging ->
-                            rowContent(candidate, dragging, reorderableDragHandle())
-                        } else rowContent(candidate, false, null)
-                    }
+        LazyColumn(
+            listModifier,
+            state = listState,
+            contentPadding = listPadding,
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            if (shown.isEmpty()) {
+                item {
+                    BrowserEmpty(palette, when {
+                        !catalogReady || currentResults == null -> R.string.browser_loading
+                        favoritesOnly && currentPolicy.favorites.isEmpty() -> R.string.browser_no_favorites
+                        else -> R.string.browser_empty
+                    })
                 }
-
+            } else {
+                items(shown, key = ServerCandidate::guid, contentType = { "profile" }) { candidate ->
+                    if (canReorder) ReorderableItem(listDrag, key = candidate.guid) { dragging ->
+                        rowContent(candidate, dragging, reorderableDragHandle())
+                    } else rowContent(candidate, false, null)
+                }
             }
         }
+        RelayCatalogDock(
+            dark = dark, state = uiState, canPing = shown.isNotEmpty() && !busy,
+            onSubscriptions = { dialog = "subscriptions" }, onToggle = { onAction(MainAction.ToggleService) },
+            onPing = { viewModel.testServerDelays(catalogGroup, shown.map(ServerCandidate::guid), rejectIfRunning = true) },
+            onNavigate = { section ->
+                when (section) {
+                    MainSection.Subscriptions -> onNavigate(MainDestination.Subscriptions)
+                    MainSection.Settings -> onNavigate(MainDestination.Settings)
+                    else -> Unit
+                }
+            },
+        )
     }
+    val selectGroup: (String) -> Unit = { id -> groupId = id; dialog = null }
     when (dialog) {
-        "services" -> BrowserDialog(null, palette, onClose = { dialog = null }) {
-            GlassServiceChecks(serviceChecks, palette, 8.dp, reducedEffects)
+        "subscriptions" -> RelaySubscriptionPicker(groups, catalogGroup, palette, { dialog = null }, selectGroup)
+        "groups" -> BrowserDialog(R.string.browser_groups, palette, { dialog = null }) {
+            RelaySubscriptionChoices(groups, catalogGroup, palette, selectGroup)
+        }
+        "region-picker" -> BrowserDialog(R.string.glass_home_regions, palette, { dialog = null }) {
+            LazyColumn(Modifier.heightIn(max = 320.dp)) {
+                items(listOf(null) + ServerRegion.entries) { option ->
+                    DropdownMenuItem(
+                        text = { Text(stringResource(option?.label() ?: R.string.browser_all_regions), color = palette.foreground) },
+                        onClick = { region = option; dialog = null },
+                    )
+                }
+            }
+        }
+        "clean" -> BrowserDialog(R.string.relay_clean_profiles, palette, { dialog = null }) {
+            listOf(MainMoreMenuAction.DeleteDuplicate, MainMoreMenuAction.DeleteInvalid, MainMoreMenuAction.DeleteAll).forEach { action ->
+                TextButton(onClick = { dialog = null; onClear(action) }) { Text(stringResource(action.labelRes)) }
+            }
         }
         "filters" -> BrowserFilterDialog(currentPolicy, policy != null, palette, viewModel::updateServerBrowserPolicy,
             onRegions = { dialog = "regions" }, onClose = { dialog = null })
@@ -443,22 +407,52 @@ private fun BrowserEmpty(palette: GlassPalette, @StringRes label: Int) {
 }
 
 @Composable
-private fun BrowserChip(
-    label: String,
-    active: Boolean,
-    palette: GlassPalette,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
-    val fill = palette.accent.copy(alpha = if (active) 0.17f else 0f)
+private fun RelayFilter(icon: Int, label: Int, active: Boolean, palette: GlassPalette, modifier: Modifier, onClick: () -> Unit) {
     Box(
-        modifier.glassSurface(palette, GlassCardShape).background(fill)
-            .semantics { selected = active }.clickable(role = Role.Tab, onClick = onClick)
-            .heightIn(min = 40.dp).padding(horizontal = 8.dp, vertical = 4.dp),
+        modifier.heightIn(min = 48.dp).glassSurface(palette, GlassCardShape)
+            .background(palette.accent.copy(alpha = if (active) 0.18f else 0f))
+            .selectable(selected = active, role = Role.Tab, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, color = if (active) palette.accent else palette.foreground,
-            style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Icon(painterResource(icon), stringResource(label), Modifier.size(21.dp),
+            tint = if (active) palette.accent else palette.secondary)
+    }
+}
+
+@Composable
+private fun RelaySubscriptionPicker(
+    groups: List<com.v2ray.ang.dto.GroupMapItem>, selected: String, palette: GlassPalette,
+    onClose: () -> Unit, onSelected: (String) -> Unit,
+) {
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Box(Modifier.fillMaxSize().navigationBarsPadding(), contentAlignment = Alignment.BottomCenter) {
+            Box(Modifier.matchParentSize().clickable(onClick = onClose))
+            Column(Modifier.widthIn(max = 520.dp).fillMaxWidth().padding(12.dp)
+                .glassSurface(palette, GlassCardShape).padding(12.dp)) {
+                Text(stringResource(R.string.glass_subscriptions), Modifier.padding(8.dp), color = palette.foreground,
+                    style = MaterialTheme.typography.titleLarge)
+                RelaySubscriptionChoices(groups, selected, palette, onSelected)
+            }
+        }
+    }
+}
+
+@Composable
+private fun RelaySubscriptionChoices(
+    groups: List<com.v2ray.ang.dto.GroupMapItem>, selected: String, palette: GlassPalette, onSelected: (String) -> Unit,
+) {
+    val entries = listOf("" to stringResource(R.string.relay_all_subscriptions)) + groups.map { it.id to it.remarks }
+    LazyColumn(Modifier.heightIn(max = 320.dp)) {
+        items(entries, key = { it.first }) { (id, label) ->
+            DropdownMenuItem(
+                text = { Text(label, color = if (id == selected) palette.accent else palette.foreground) },
+                trailingIcon = if (id == selected) {
+                    { Icon(painterResource(R.drawable.ic_action_done), null, tint = palette.accent) }
+                } else null,
+                modifier = Modifier.semantics { this.selected = id == selected },
+                onClick = { onSelected(id) },
+            )
+        }
     }
 }
 
@@ -506,7 +500,7 @@ private fun GlassBrowserServerRow(
                 .semantics { this.selected = selected }
                 .combinedClickable(onLongClickLabel = stringResource(R.string.acc_more),
                     onLongClick = { expanded = true }, onClick = onSelect)
-                .heightIn(min = if (policy.compact) 44.dp else 52.dp)
+                .heightIn(min = if (policy.compact) 50.dp else 52.dp)
                 .padding(start = 7.dp, end = 2.dp, top = 1.dp, bottom = 1.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -522,7 +516,7 @@ private fun GlassBrowserServerRow(
                 Text(title, color = palette.foreground, fontWeight = FontWeight.SemiBold,
                     style = MaterialTheme.typography.bodyMedium,
                     maxLines = if (policy.compact) 1 else 2, overflow = TextOverflow.Ellipsis)
-                val description = listOf(candidate.countryName, row.typeDescription).filter(String::isNotBlank).joinToString(" · ")
+                val description = listOf(candidate.countryName.takeUnless { title.contains(it, ignoreCase = true) }.orEmpty(), row.typeDescription).filter(String::isNotBlank).joinToString(" · ")
                 Text(description, color = palette.secondary, style = MaterialTheme.typography.labelSmall,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (!policy.compact && row.statistics.isNotBlank()) {
@@ -544,7 +538,7 @@ private fun GlassBrowserServerRow(
             val favoriteLabel = stringResource(if (favorite) R.string.glass_home_unfavorite else R.string.glass_home_favorite)
             IconButton(
                 onClick = onFavorite,
-                modifier = Modifier.size(40.dp).semantics { contentDescription = favoriteLabel },
+                modifier = Modifier.size(48.dp).semantics { contentDescription = favoriteLabel },
             ) {
                 Text(
                     if (favorite) "★" else "☆",

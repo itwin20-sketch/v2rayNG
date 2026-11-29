@@ -14,6 +14,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -39,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -51,6 +55,7 @@ import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.subscriptionDisplayName
 import com.v2ray.ang.handler.MmkvManager.rememberMmkvBool
 import com.v2ray.ang.ui.mobile.base.DockedSectionActivity
+import com.v2ray.ang.ui.mobile.main.MainActivity
 import com.v2ray.ang.ui.mobile.main.component.MainSection
 import com.v2ray.ang.ui.mobile.compose.DeleteConfirmDialog
 import com.v2ray.ang.ui.mobile.compose.GlassCardShape
@@ -98,6 +103,11 @@ class SubSettingActivity : DockedSectionActivity() {
                 onImportQr = { launchQRCodeScanner { scan -> scan?.let(viewModel::importText) } },
                 onSubUpdate = { viewModel.updateSubscriptions() },
                 onSingleSubUpdate = { subId -> viewModel.updateSubscriptions(subId) },
+                onOpenSub = { subId ->
+                    startActivity(Intent(this, MainActivity::class.java)
+                        .putExtra(MainSection.EXTRA, MainSection.Servers.name)
+                        .putExtra(MainSection.GROUP_EXTRA, subId))
+                },
                 onEditSub = { subId ->
                     startActivity(Intent(this, SubEditActivity::class.java).putExtra("subId", subId))
                 },
@@ -128,12 +138,17 @@ fun SubSettingScreen(
     onImportQr: () -> Unit,
     onSubUpdate: () -> Unit,
     onSingleSubUpdate: (String) -> Unit,
+    onOpenSub: (String) -> Unit,
     onEditSub: (String) -> Unit,
     onRemoveSub: (String) -> Unit,
     onShareQRCode: (String) -> Unit,
     onShareClipboard: (String) -> Unit
 ) {
-    val subscriptions by viewModel.subsFlow.collectAsStateWithLifecycle()
+    val allSubscriptions by viewModel.subsFlow.collectAsStateWithLifecycle()
+    val subscriptions = remember(allSubscriptions) {
+        allSubscriptions.filter { it.guid != AppConfig.DEFAULT_SUBSCRIPTION_ID }
+    }
+    val serverCounts by viewModel.serverCounts.collectAsStateWithLifecycle()
     var showUpdateDialog by remember { mutableStateOf(false) }
     var pendingUpdateSubId by remember { mutableStateOf<String?>(null) }
     var removeTarget by remember { mutableStateOf<SubscriptionDeleteTarget?>(null) }
@@ -175,22 +190,22 @@ fun SubSettingScreen(
                     Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Button(onClick = onAddClick, enabled = !isLoading, modifier = Modifier.fillMaxWidth().weight(1f),
                             shape = GlassCardShape) {
-                            Text(stringResource(R.string.soft_subscription))
+                            SubscriptionActionLabel(R.drawable.ic_add_24dp, R.string.soft_subscription)
                         }
                         OutlinedButton(onClick = onImportClipboard, enabled = !isLoading,
                             modifier = Modifier.fillMaxWidth().weight(1f), shape = GlassCardShape) {
-                            Text(stringResource(R.string.soft_clipboard))
+                            SubscriptionActionLabel(R.drawable.ic_copy, R.string.soft_clipboard)
                         }
                     }
                     Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         OutlinedButton(onClick = onImportQr, enabled = !isLoading,
                             modifier = Modifier.fillMaxWidth().weight(1f), shape = GlassCardShape) {
-                            Text(stringResource(R.string.soft_qr))
+                            SubscriptionActionLabel(R.drawable.ic_scan_24dp, R.string.soft_qr)
                         }
                         OutlinedButton(onClick = onSubUpdate,
                             enabled = subscriptions.any { it.subscription.enabled && it.subscription.url.isNotBlank() } && !isLoading,
                             modifier = Modifier.fillMaxWidth().weight(1f), shape = GlassCardShape) {
-                            Text(stringResource(R.string.soft_update_all))
+                            SubscriptionActionLabel(R.drawable.ic_refresh_24dp, R.string.soft_update_all)
                         }
                     }
                 }
@@ -212,7 +227,7 @@ fun SubSettingScreen(
                     Box {
                         Row(Modifier.fillMaxWidth().glassSurface(cardPalette, GlassCardShape)
                             .combinedClickable(
-                                onClick = { onEditSub(cache.guid) },
+                                onClick = { onOpenSub(cache.guid) },
                                 onLongClickLabel = stringResource(R.string.acc_more),
                                 onLongClick = { showCardActions = true },
                             )
@@ -225,18 +240,35 @@ fun SubSettingScreen(
                                 val label = remember(subscription) { subscriptionDisplayName(subscription) }
                                 Text(label ?: stringResource(R.string.soft_subscription), color = palette.foreground,
                                     style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                val caption = subscription.usageInfo?.let { usage ->
-                                    val total = if (usage.total > 0L) usage.total.toTrafficString()
-                                    else stringResource(R.string.sub_info_unlimited)
-                                    stringResource(R.string.sub_info_traffic, usage.used.toTrafficString(), total)
-                                } ?: Utils.formatTimestamp(subscription.lastUpdated).takeIf { subscription.lastUpdated > 0L }
-                                if (caption != null) Text(caption, color = palette.secondary,
-                                    style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                val details = buildList {
+                                    serverCounts[cache.guid]?.let {
+                                        add(pluralStringResource(R.plurals.relay_server_count, it, it))
+                                    }
+                                    subscription.usageInfo?.let { usage ->
+                                        if (usage.trafficReported ?: (usage.used > 0)) {
+                                            add(stringResource(R.string.relay_traffic_used, usage.used.toTrafficString()))
+                                        }
+                                        if (usage.quotaReported ?: (usage.total > 0)) {
+                                            add(if (usage.total == 0L) stringResource(R.string.sub_info_unlimited)
+                                                else stringResource(R.string.relay_traffic_limit, usage.total.toTrafficString()))
+                                        }
+                                        if (usage.expire in 1..253402300799L) {
+                                            add(stringResource(R.string.relay_expires, Utils.formatTimestamp(usage.expire * 1000)))
+                                        }
+                                    }
+                                    if (subscription.lastUpdated > 0) {
+                                        add(stringResource(R.string.relay_updated, Utils.formatTimestamp(subscription.lastUpdated)))
+                                    }
+                                }
+                                if (details.isNotEmpty()) Text(details.joinToString(" · "), color = palette.secondary,
+                                    style = MaterialTheme.typography.labelMedium)
                             }
                             Icon(painterResource(R.drawable.ic_menu_24dp), stringResource(R.string.browser_reorder),
                                 handle.padding(9.dp), tint = palette.secondary)
                         }
-                        DropdownMenu(showCardActions, onDismissRequest = { showCardActions = false }) {
+                        DropdownMenu(showCardActions, onDismissRequest = { showCardActions = false }, containerColor = palette.surfaceTop) {
+                            DropdownMenuItem(text = { Text(stringResource(R.string.acc_edit)) },
+                                onClick = { showCardActions = false; onEditSub(cache.guid) })
                             if (subscription.url.isNotBlank()) {
                                 DropdownMenuItem(text = { Text(stringResource(R.string.title_sub_update)) },
                                     enabled = subscription.enabled && !isLoading, onClick = {
@@ -299,7 +331,6 @@ fun SubSettingScreen(
 
         var updateSubscription by rememberMmkvBool(AppConfig.PREF_UPDATE_SUBSCRIPTION, false)
         var autoTestAfterUpdateSubscription by rememberMmkvBool(AppConfig.PREF_AUTO_TEST_AFTER_UPDATE_SUBSCRIPTION, false)
-        var autoRemoveInvalidAfterTest by rememberMmkvBool(AppConfig.PREF_AUTO_REMOVE_INVALID_AFTER_TEST, false)
         var autoSortAfterTest by rememberMmkvBool(AppConfig.PREF_AUTO_SORT_AFTER_TEST, false)
 
         AlertDialog(
@@ -316,13 +347,6 @@ fun SubSettingScreen(
                         summary = stringResource(R.string.summary_pref_auto_test_after_update_subscription),
                         checked = autoTestAfterUpdateSubscription,
                         onCheckedChange = { autoTestAfterUpdateSubscription = it }
-                    )
-                    SettingsSwitchItem(
-                        title = stringResource(R.string.title_pref_auto_remove_invalid_after_test),
-                        summary = stringResource(R.string.summary_pref_auto_remove_invalid_after_test),
-                        checked = autoRemoveInvalidAfterTest,
-                        enabled = autoTestAfterUpdateSubscription,
-                        onCheckedChange = { autoRemoveInvalidAfterTest = it }
                     )
                     SettingsSwitchItem(
                         title = stringResource(R.string.title_pref_auto_sort_after_test),
@@ -353,4 +377,11 @@ fun SubSettingScreen(
             }
         )
     }
+}
+
+@Composable
+private fun SubscriptionActionLabel(icon: Int, label: Int) {
+    Icon(painterResource(icon), null, Modifier.size(17.dp))
+    Spacer(Modifier.width(5.dp))
+    Text(stringResource(label))
 }

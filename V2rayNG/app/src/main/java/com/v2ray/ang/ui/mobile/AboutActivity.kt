@@ -4,7 +4,18 @@ import android.content.Intent
 import android.os.Bundle
 import android.webkit.WebView
 import androidx.activity.viewModels
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import com.v2ray.ang.ui.mobile.compose.GlassSectionHeader
+import com.v2ray.ang.ui.mobile.compose.LocalDarkTheme
+import com.v2ray.ang.ui.mobile.compose.glassBackdrop
+import com.v2ray.ang.ui.mobile.compose.glassPalette
+import com.v2ray.ang.ui.mobile.compose.rememberReducedGlassEffects
+
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -66,12 +77,15 @@ fun AboutScreen(
     val context = LocalContext.current
     var showOssDialog by remember { mutableStateOf(false) }
 
+    val palette = glassPalette(LocalDarkTheme.current)
     Scaffold(
+        containerColor = Color.Transparent,
+        modifier = Modifier.glassBackdrop(palette, rememberReducedGlassEffects()),
         contentWindowInsets = WindowInsets(0),
         topBar = {
-            AppTopBar(
+            GlassSectionHeader(
                 title = stringResource(R.string.title_about),
-                onBackClick = onBackClick
+                onBack = onBackClick
             )
         }
     ) { innerPadding ->
@@ -81,6 +95,16 @@ fun AboutScreen(
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
         ) {
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Image(painterResource(R.drawable.relay_logo), null, Modifier.size(76.dp))
+                Text(stringResource(R.string.app_name), color = palette.foreground, style = MaterialTheme.typography.headlineSmall)
+                Text(stringResource(R.string.relay_tagline), color = palette.secondary)
+                Text(stringResource(R.string.relay_upstream), color = palette.secondary, style = MaterialTheme.typography.bodySmall)
+            }
             SettingsMenuItem(
                 icon = painterResource(R.drawable.ic_source_code_24dp),
                 title = stringResource(R.string.title_source_code),

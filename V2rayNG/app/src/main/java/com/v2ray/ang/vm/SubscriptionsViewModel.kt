@@ -37,12 +37,23 @@ class SubscriptionsViewModel(application: Application) : BaseViewModel(applicati
     private val _subsFlow = MutableStateFlow(subscriptions.toList())
     val subsFlow: StateFlow<List<SubscriptionCache>> = _subsFlow.asStateFlow()
 
+    private var serverCountJob: Job? = null
+    private val _serverCounts = MutableStateFlow<Map<String, Int>>(emptyMap())
+    internal val serverCounts = _serverCounts.asStateFlow()
+
     fun getAll(): List<SubscriptionCache> = subscriptions.toList()
 
     fun reload() {
         subscriptions.clear()
         subscriptions.addAll(MmkvManager.decodeSubscriptions())
         _subsFlow.value = subscriptions.toList()
+        val ids = subscriptions.map(SubscriptionCache::guid)
+        serverCountJob?.cancel()
+        serverCountJob = viewModelScope.launch {
+            _serverCounts.value = withContext(Dispatchers.IO) {
+                ids.associateWith { MmkvManager.decodeServerList(it).size }
+            }
+        }
     }
 
     fun remove(subId: String): Boolean {

@@ -9,9 +9,10 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Text
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -35,9 +36,12 @@ import com.v2ray.ang.ui.mobile.main.MainAction
 internal fun MainTopBar(
     palette: GlassPalette,
     isLoading: Boolean,
-    onMenuClick: () -> Unit,
+    searchOpen: Boolean,
+    query: String,
+    onQueryChange: (String) -> Unit,
+    onSearchClose: () -> Unit,
     onAction: (MainAction) -> Unit,
-    onMoreMenuAction: (MainMoreMenuAction) -> Unit
+    onMoreMenuAction: (RelayCatalogAction) -> Unit
 ) {
     var showImportMenu by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
@@ -51,11 +55,12 @@ internal fun MainTopBar(
         title = stringResource(R.string.glass_servers),
         onBackClick = {},
         isLoading = isLoading,
-        navigationIcon = {
-            IconButton(onClick = onMenuClick) {
-                Icon(painterResource(R.drawable.ic_menu_24dp), contentDescription = stringResource(R.string.acc_open_menu))
-            }
-        },
+        isSearchActive = searchOpen,
+        searchQuery = query,
+        onSearchQueryChange = onQueryChange,
+        onSearchClose = onSearchClose,
+        searchPlaceholder = stringResource(R.string.menu_item_search),
+        navigationIcon = if (searchOpen) null else ({}),
         colors = TopAppBarDefaults.topAppBarColors(
             containerColor = Color.Transparent,
             titleContentColor = palette.foreground,
@@ -71,17 +76,23 @@ internal fun MainTopBar(
                     expanded = showImportMenu,
                     onDismissRequest = { showImportMenu = false },
                     scrollState = importMenuScrollState,
-                    containerColor = MaterialTheme.colorScheme.surface,
+                    containerColor = palette.surfaceTop,
                     modifier = Modifier
                         .heightIn(max = maxMenuHeight)
                         .verticalScrollbar(importMenuScrollState)
                 ) {
-                    ImportMenuContent(
-                        onAction = { action ->
-                            showImportMenu = false
-                            onAction(action)
-                        }
+                    val imports = listOf(
+                        ImportMenuAction.Clipboard to R.drawable.ic_copy,
+                        ImportMenuAction.QRCode to R.drawable.ic_scan_24dp,
+                        ImportMenuAction.LocalFile to R.drawable.ic_backup_24dp,
                     )
+                    imports.forEach { (entry, icon) ->
+                        DropdownMenuItem(
+                            text = { Text(stringResource(entry.labelRes)) },
+                            leadingIcon = { Icon(painterResource(icon), null, tint = palette.accent) },
+                            onClick = { showImportMenu = false; onAction(entry.action) },
+                        )
+                    }
                 }
             }
             Box(modifier = Modifier.wrapContentSize(Alignment.TopEnd)) {
@@ -92,17 +103,30 @@ internal fun MainTopBar(
                     expanded = showMenu,
                     onDismissRequest = { showMenu = false },
                     scrollState = moreMenuScrollState,
-                    containerColor = MaterialTheme.colorScheme.surface,
+                    containerColor = palette.surfaceTop,
                     modifier = Modifier
                         .heightIn(max = maxMenuHeight)
                         .verticalScrollbar(moreMenuScrollState)
                 ) {
-                    MoreMenuContent { action ->
-                        showMenu = false
-                        onMoreMenuAction(action)
+                    RelayCatalogAction.entries.forEach { action ->
+                        DropdownMenuItem(
+                            text = { Text(stringResource(action.label)) },
+                            leadingIcon = { Icon(painterResource(action.icon), null, tint = palette.accent) },
+                            onClick = { showMenu = false; onMoreMenuAction(action) },
+                        )
                     }
                 }
             }
         }
     )
+}
+
+
+internal enum class RelayCatalogAction(val label: Int, val icon: Int) {
+    Search(R.string.relay_search_server, R.drawable.ic_search_24dp),
+    Groups(R.string.browser_groups, R.drawable.ic_subscriptions_24dp),
+    Filters(R.string.browser_filters, R.drawable.ic_outline_filter_alt_24),
+    AutoSelect(R.string.browser_auto, R.drawable.ic_catalog_auto),
+    Locate(R.string.title_locate_selected_config, R.drawable.ic_nav_servers_24dp),
+    Clean(R.string.relay_clean_profiles, R.drawable.ic_delete_24dp),
 }

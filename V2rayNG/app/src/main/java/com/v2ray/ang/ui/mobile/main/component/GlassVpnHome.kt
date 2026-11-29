@@ -493,6 +493,7 @@ internal fun SoftVpnSummary(
     server: ServerRowUiModel?,
     palette: GlassPalette,
     onDetails: (() -> Unit)? = null,
+    countryName: String? = null,
 ) {
     val smart by SmartConnectStatus.phase.collectAsStateWithLifecycle()
     val status = stringResource(vpnStatusLabel(state, smart))
@@ -510,7 +511,9 @@ internal fun SoftVpnSummary(
         Column(Modifier.weight(1f)) {
             Text(status, color = palette.foreground, style = MaterialTheme.typography.titleSmall)
             val name = server?.remarks?.takeIf { it.isNotBlank() } ?: stringResource(R.string.glass_choose_server)
-            Text(name, color = palette.secondary, style = MaterialTheme.typography.labelMedium,
+            val serverLabel = countryName?.takeUnless { name.contains(it, ignoreCase = true) }
+                ?.let { "$name · $it" } ?: name
+            Text(serverLabel, color = palette.secondary, style = MaterialTheme.typography.labelMedium,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (state.isRunning) {
@@ -534,6 +537,7 @@ internal fun GlassConnectionStatistics(
     onClose: () -> Unit,
     onSettings: () -> Unit,
     onTest: (() -> Unit)? = null,
+    externalIp: String? = null,
 ) {
     val palette = glassPalette(dark)
     AlertDialog(
@@ -545,6 +549,7 @@ internal fun GlassConnectionStatistics(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 GlassTrafficCard(traffic, speedEnabled, dark, includeChart = true, onSettings = onSettings)
+                if (externalIp != null) Text(externalIp, color = palette.foreground)
                 if (testText != null) Text(testText, color = palette.secondary)
                 if (onTest != null) TextButton(onClick = onTest) {
                     Text(stringResource(R.string.connection_test_pending), color = palette.accent)
@@ -623,10 +628,8 @@ internal fun DrawScope.drawPowerSymbol(color: Color, radius: Float, strokeWidth:
 internal fun GlassHomeNavigation(
     section: MainSection,
     dark: Boolean,
-    onHome: () -> Unit,
     onServers: () -> Unit,
     onSubscriptions: () -> Unit,
-    onDiagnostics: () -> Unit,
     onSettings: () -> Unit,
 ) {
     val palette = glassPalette(dark)
@@ -637,9 +640,7 @@ internal fun GlassHomeNavigation(
     val textMeasurer = rememberTextMeasurer()
     val items = listOf(
         GlassTab(R.drawable.ic_nav_servers_24dp, stringResource(R.string.glass_servers), section == MainSection.Servers, onServers),
-        GlassTab(R.drawable.ic_nav_home_24dp, stringResource(R.string.glass_home), section == MainSection.Home, onHome),
         GlassTab(R.drawable.ic_subscriptions_24dp, stringResource(R.string.glass_subscriptions), section == MainSection.Subscriptions, onSubscriptions),
-        GlassTab(MainDestination.Diagnostics.iconRes, stringResource(R.string.doctor_title), section == MainSection.Diagnostics, onDiagnostics),
         GlassTab(MainDestination.Settings.iconRes, stringResource(R.string.title_settings), section == MainSection.Settings, onSettings),
     )
     Box(
@@ -661,16 +662,15 @@ internal fun GlassHomeNavigation(
             val itemWidths = items.map { item ->
                 maxOf(minimumTarget, textMeasurer.measure(item.label, labelStyle, maxLines = 1).size.width + labelPadding)
             }
-            val showLabels = itemWidths.sum() <= with(density) { maxWidth.toPx() } &&
-                density.fontScale <= 1.3f
+            val showLabels = itemWidths.sum() <= with(density) { maxWidth.toPx() }
             Row(Modifier.fillMaxWidth().selectableGroup()) {
-                items.forEachIndexed { index, item ->
+                items.forEach { item ->
                     GlassNavigationItem(
                         item = item,
                         showLabel = showLabels,
                         color = if (item.selected) active else inactive,
                         labelStyle = labelStyle,
-                        modifier = Modifier.weight(if (showLabels) itemWidths[index] else 1f),
+                        modifier = Modifier.weight(1f),
                     )
                 }
             }

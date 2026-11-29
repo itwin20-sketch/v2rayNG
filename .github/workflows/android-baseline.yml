@@ -17,6 +17,7 @@ name: Android baseline APK
       - release/glass-v1
       - release/soft-ui-v1.1
       - release/premium-minimal-v1.2
+      - feature/relay-v1.4
   pull_request:
     branches:
       - master
@@ -76,17 +77,17 @@ jobs:
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
 
       - name: Test and assemble both debug variants
-        if: ${{ !inputs.screenshots && !inputs.navigation && !startsWith(github.ref_name, 'release/') }}
+        if: ${{ !inputs.screenshots && !inputs.navigation && !startsWith(github.ref_name, 'release/') && github.ref_name != 'feature/relay-v1.4' }}
         working-directory: V2rayNG
         run: ./gradlew :app:testPlaystoreDebugUnitTest :app:testFdroidDebugUnitTest :app:assemblePlaystoreDebug :app:assembleFdroidDebug --stacktrace
 
       - name: Test and assemble the navigation APK
-        if: ${{ inputs.navigation || startsWith(github.ref_name, 'release/') }}
+        if: ${{ inputs.navigation || startsWith(github.ref_name, 'release/') || github.ref_name == 'feature/relay-v1.4' }}
         working-directory: V2rayNG
         run: ./gradlew :app:testPlaystoreDebugUnitTest :app:assemblePlaystoreDebug -PABI_FILTERS=x86_64 -PGLASS_RELEASE=true --stacktrace
 
       - name: Verify navigation on Android
-        if: ${{ inputs.navigation || startsWith(github.ref_name, 'release/') }}
+        if: ${{ inputs.navigation || startsWith(github.ref_name, 'release/') || github.ref_name == 'feature/relay-v1.4' }}
         timeout-minutes: 15
         run: |
           sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
@@ -111,7 +112,19 @@ jobs:
           adb shell settings put global transition_animation_scale 0
           adb shell settings put global animator_duration_scale 0
           adb install -g V2rayNG/app/build/outputs/apk/playstore/debug/*_x86_64.apk
-          python3 .github/scripts/check-glass-navigation.py
+          if [[ "$GITHUB_REF_NAME" == feature/relay-v1.4 ]]; then
+            python3 .github/scripts/check-relay-navigation.py
+          else
+            python3 .github/scripts/check-glass-navigation.py
+          fi
+
+      - name: Upload RELAY emulator screenshots
+        if: ${{ always() && github.ref_name == 'feature/relay-v1.4' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: relay-android-screenshots
+          path: android-screenshots/*.png
+          if-no-files-found: warn
 
       - name: Upload Premium Minimal interface screenshots
         if: ${{ always() && github.ref_name == 'release/premium-minimal-v1.2' }}
@@ -278,7 +291,7 @@ jobs:
           if-no-files-found: error
 
       - name: Upload ARM64 debug APK
-        if: ${{ !inputs.screenshots && !inputs.navigation && !startsWith(github.ref_name, 'release/') }}
+        if: ${{ !inputs.screenshots && !inputs.navigation && !startsWith(github.ref_name, 'release/') && github.ref_name != 'feature/relay-v1.4' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: playstore-debug-arm64-v8a
@@ -286,7 +299,7 @@ jobs:
           if-no-files-found: error
 
       - name: Upload Play Store debug APK
-        if: ${{ !inputs.screenshots && !inputs.navigation && !startsWith(github.ref_name, 'release/') }}
+        if: ${{ !inputs.screenshots && !inputs.navigation && !startsWith(github.ref_name, 'release/') && github.ref_name != 'feature/relay-v1.4' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: playstore-debug-universal
@@ -294,7 +307,7 @@ jobs:
           if-no-files-found: error
 
       - name: Upload F-Droid debug APK
-        if: ${{ !inputs.screenshots && !inputs.navigation && !startsWith(github.ref_name, 'release/') }}
+        if: ${{ !inputs.screenshots && !inputs.navigation && !startsWith(github.ref_name, 'release/') && github.ref_name != 'feature/relay-v1.4' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: fdroid-debug-universal

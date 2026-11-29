@@ -1,0 +1,22 @@
+<resources>
+    <string name="relay_search_server">Поиск сервера</string>
+    <string name="relay_clean_profiles">Очистка профилей</string>
+    <string name="relay_all_subscriptions">Все подписки</string>
+    <string name="relay_traffic_used">Использовано %1$s</string>
+    <string name="relay_traffic_limit">Лимит %1$s</string>
+    <string name="relay_expires">Действует до %1$s</string>
+    <string name="relay_updated">Обновлено %1$s</string>
+    <string name="relay_experimental">Экспериментальные функции</string>
+    <string name="relay_interface">Интерфейс</string>
+    <string name="relay_vpn">VPN</string>
+    <string name="relay_routing">Маршрутизация</string>
+    <string name="relay_apps">Выбор приложений</string>
+    <string name="relay_smart_connect">Smart Connect</string>
+    <string name="relay_xray">Ядро Xray</string>
+    <string name="relay_backup">Резервное копирование</string>
+    <string name="relay_update">Обновление</string>
+    <string name="relay_manual_add">Добавить сервер вручную</string>
+    <string name="relay_subscription_settings">Настройки обновления подписок</string>
+    <plurals name="relay_server_count"><item quantity="one">%d сервер</item><item quantity="few">%d сервера</item><item quantity="many">%d серверов</item><item quantity="other">%d сервера</item></plurals>
+    <string name="relay_upstream">На основе v2rayNG · GPL-3.0</string>
+</resources>

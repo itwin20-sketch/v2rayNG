@@ -28,10 +28,6 @@ class DiagnosticsActivity : DockedSectionActivity() {
         super.onPause()
     }
 
-    override fun onDockTest() {
-        doctor.run(DoctorRequest.Latency)
-    }
-
     @Composable
     override fun SectionContent() {
         val state by doctor.state.collectAsStateWithLifecycle()

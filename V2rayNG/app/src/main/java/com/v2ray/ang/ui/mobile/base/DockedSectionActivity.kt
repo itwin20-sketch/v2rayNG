@@ -19,12 +19,12 @@ import com.v2ray.ang.ui.mobile.compose.glassPalette
 import com.v2ray.ang.ui.mobile.compose.rememberReducedGlassEffects
 import com.v2ray.ang.ui.mobile.main.MainActivity
 import com.v2ray.ang.ui.mobile.main.component.MainSection
-import com.v2ray.ang.ui.mobile.main.component.SharedGlassBottomBar
+import com.v2ray.ang.ui.mobile.main.component.RelayNavigation
 import com.v2ray.ang.ui.mobile.main.component.connectionTestText
 import com.v2ray.ang.vm.MainViewModel
 import com.v2ray.ang.vm.SmartConnectStatus
 
-/** Hosts the same connection controls next to an existing section's content and navigation. */
+/** Connects the primary sections to the server catalog. */
 abstract class DockedSectionActivity : VpnConnectionActivity() {
     protected abstract val mainSection: MainSection
     protected open val allowParentSectionNavigation: Boolean = false
@@ -38,33 +38,15 @@ abstract class DockedSectionActivity : VpnConnectionActivity() {
 
     @Composable
     final override fun ScreenContent() {
-        val state by connectionViewModel.uiState.collectAsStateWithLifecycle()
-        val traffic by connectionViewModel.homeTraffic.collectAsStateWithLifecycle()
         val dark = LocalDarkTheme.current
         Column(Modifier.fillMaxSize().glassBackdrop(glassPalette(dark), rememberReducedGlassEffects())) {
-            Box(Modifier.weight(1f).consumeWindowInsets(WindowInsets.navigationBars)) {
-                SectionContent()
+            Box(Modifier.weight(1f).consumeWindowInsets(WindowInsets.navigationBars)) { SectionContent() }
+            if (mainSection == MainSection.Subscriptions || mainSection == MainSection.Settings) {
+                RelayNavigation(mainSection, dark) {
+                    if (it != mainSection || allowParentSectionNavigation) openMainSection(it)
+                }
             }
-            SharedGlassBottomBar(
-                section = mainSection,
-                state = state,
-                traffic = traffic,
-                testText = connectionViewModel.connectionTestText(state),
-                dark = dark,
-                onNavigate = { if (allowParentSectionNavigation || it != mainSection) openMainSection(it) },
-                onToggle = {
-                    if (connectionViewModel.uiState.value.isRunning || SmartConnectStatus.switching()) {
-                        SmartConnectStatus.cancel()
-                        LauncherManager.stopService(this@DockedSectionActivity)
-                    } else prepareVpnConnection()
-                },
-                onTest = ::onDockTest,
-            )
         }
-    }
-
-    protected open fun onDockTest() {
-        connectionViewModel.testCurrentServerRealPing()
     }
 
     @Composable
