@@ -537,7 +537,6 @@ internal fun GlassConnectionStatistics(
     onClose: () -> Unit,
     onSettings: () -> Unit,
     onTest: (() -> Unit)? = null,
-    externalIp: String? = null,
 ) {
     val palette = glassPalette(dark)
     AlertDialog(
@@ -549,7 +548,6 @@ internal fun GlassConnectionStatistics(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 GlassTrafficCard(traffic, speedEnabled, dark, includeChart = true, onSettings = onSettings)
-                if (externalIp != null) Text(externalIp, color = palette.foreground)
                 if (testText != null) Text(testText, color = palette.secondary)
                 if (onTest != null) TextButton(onClick = onTest) {
                     Text(stringResource(R.string.connection_test_pending), color = palette.accent)

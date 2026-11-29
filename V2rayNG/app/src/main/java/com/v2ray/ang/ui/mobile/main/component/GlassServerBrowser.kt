@@ -152,9 +152,12 @@ internal fun GlassServerBrowser(
     val locale = ConfigurationCompat.getLocales(configuration)[0] ?: Locale.ENGLISH
     val currentPolicy = policy ?: ServerBrowserPolicy()
     val favorites = remember(currentPolicy.favorites) { currentPolicy.favorites.toHashSet() }
-    val groups = uiState.groups.filter { it.id.isNotEmpty() && it.id != AppConfig.DEFAULT_SUBSCRIPTION_ID }
-    LaunchedEffect(groups, groupId) {
-        if (groups.isNotEmpty() && groupId.isNotEmpty() && groups.none { it.id == groupId }) groupId = ""
+    val groups = uiState.groups.filter { it.id.isNotEmpty() }
+    val subscriptions = groups.filter { it.id != AppConfig.DEFAULT_SUBSCRIPTION_ID }
+    LaunchedEffect(uiState.groups) {
+        if (groupId.isNotEmpty() && groups.none { it.id == groupId }) {
+            groupId = viewModel.availableBrowserGroup(groupId)
+        }
     }
     val catalogGroup = groupId
     val groupFlow = remember(catalogGroup) { viewModel.serverGroupState(catalogGroup) }
@@ -346,7 +349,7 @@ internal fun GlassServerBrowser(
     }
     val selectGroup: (String) -> Unit = { id -> groupId = id; dialog = null }
     when (dialog) {
-        "subscriptions" -> RelaySubscriptionPicker(groups, catalogGroup, palette, { dialog = null }, selectGroup)
+        "subscriptions" -> RelaySubscriptionPicker(subscriptions, catalogGroup, palette, { dialog = null }, selectGroup)
         "groups" -> BrowserDialog(R.string.browser_groups, palette, { dialog = null }) {
             RelaySubscriptionChoices(groups, catalogGroup, palette, selectGroup)
         }

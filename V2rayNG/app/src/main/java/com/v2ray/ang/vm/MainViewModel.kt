@@ -495,6 +495,10 @@ class MainViewModel(
     @Volatile
     private var relayCatalogGroup: String? = null
 
+    internal suspend fun availableBrowserGroup(groupId: String): String = withContext(ioDispatcher) {
+        groupId.takeIf { it.isNotEmpty() && MmkvManager.decodeSubscription(it) != null }.orEmpty()
+    }
+
     internal suspend fun loadBrowserCatalog(groupId: String = "") = withContext(ioDispatcher) {
         try {
             relayCatalogGroup = groupId

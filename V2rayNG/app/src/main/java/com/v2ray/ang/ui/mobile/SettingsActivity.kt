@@ -124,6 +124,7 @@ class SettingsActivity : DockedSectionActivity() {
     override fun SectionContent() {
         var category by rememberSaveable { mutableStateOf<RelaySettingsCategory?>(null) }
         var showServices by rememberSaveable { mutableStateOf(false) }
+        var showSubscriptionOptions by rememberSaveable { mutableStateOf(false) }
         var showManualAdd by rememberSaveable { mutableStateOf(false) }
         val goBack = { if (showServices) showServices = false else category = null }
         BackHandler(category != null, onBack = goBack)
@@ -173,6 +174,8 @@ class SettingsActivity : DockedSectionActivity() {
                                     onClick = { startActivity(Intent(this, UserAssetActivity::class.java)) })
                             }
                             if (selected == RelaySettingsCategory.Advanced) {
+                                SettingsMenuItem(title = stringResource(R.string.relay_subscription_settings),
+                                    onClick = { showSubscriptionOptions = true })
                                 SettingsMenuItem(title = stringResource(R.string.relay_manual_add), onClick = { showManualAdd = true })
                                 SettingsMenuItem(title = stringResource(R.string.title_service_restart), onClick = { returnAction(RESTART) })
                                 SettingsMenuItem(title = stringResource(R.string.title_export_all), onClick = { returnAction(EXPORT) })
@@ -189,6 +192,7 @@ class SettingsActivity : DockedSectionActivity() {
                 }
             }
         }
+        if (showSubscriptionOptions) RelaySubscriptionUpdateOptions { showSubscriptionOptions = false }
         if (showManualAdd) SelectListDialog(
             options = ImportMenuAction.entries.filter { it.action is MainAction.ImportManually },
             optionText = { stringResource(it.labelRes) },

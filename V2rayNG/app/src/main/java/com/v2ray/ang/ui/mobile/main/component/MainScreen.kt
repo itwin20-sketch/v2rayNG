@@ -119,7 +119,6 @@ internal fun MainScreen(
             onClose = { showStatistics = false },
             onSettings = { showStatistics = false; onNavigate(MainDestination.Settings) },
             onTest = if (uiState.isRunning) ({ onAction(MainAction.TestCurrentServer) }) else null,
-            externalIp = uiState.connectionTest?.ipAddress?.takeIf { uiState.isRunning },
         )
     }
 }

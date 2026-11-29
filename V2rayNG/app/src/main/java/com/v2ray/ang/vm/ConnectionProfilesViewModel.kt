@@ -264,6 +264,13 @@ internal class ConnectionProfilesViewModel(
         val profile = settings.profile(link.network)
         val lockdown = if (snapshot.running && snapshot.transition == null) requestProfileDaemon(app, AppConfig.MSG_PROFILE_PROTECTION) else null
         model.update { it.copy(lockdown = lockdown) }
+        if (editorOnly) {
+            val rules = profile?.let(settings::rules)
+            val matches = rules != null && snapshot.guid != null &&
+                (snapshot.guid == rules.primary || snapshot.guid in rules.reserves)
+            model.update { it.copy(applied = profile.takeIf { snapshot.running && matches }) }
+            return
+        }
         if (pausedOn != null && pausedOn != link.handle && link.network != ProfileNetwork.Offline) {
             pausedOn = null
         }

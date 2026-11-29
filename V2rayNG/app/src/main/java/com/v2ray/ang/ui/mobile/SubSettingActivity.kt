@@ -4,6 +4,7 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.viewModels
 import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -149,8 +150,6 @@ fun SubSettingScreen(
         allSubscriptions.filter { it.guid != AppConfig.DEFAULT_SUBSCRIPTION_ID }
     }
     val serverCounts by viewModel.serverCounts.collectAsStateWithLifecycle()
-    var showUpdateDialog by remember { mutableStateOf(false) }
-    var pendingUpdateSubId by remember { mutableStateOf<String?>(null) }
     var removeTarget by remember { mutableStateOf<SubscriptionDeleteTarget?>(null) }
     val confirmRemove = MmkvManager.decodeSettingsBool(AppConfig.PREF_CONFIRM_REMOVE, false)
 
@@ -273,8 +272,7 @@ fun SubSettingScreen(
                                 DropdownMenuItem(text = { Text(stringResource(R.string.title_sub_update)) },
                                     enabled = subscription.enabled && !isLoading, onClick = {
                                         showCardActions = false
-                                        pendingUpdateSubId = cache.guid
-                                        showUpdateDialog = true
+                                        onSingleSubUpdate(cache.guid)
                                     })
                                 DropdownMenuItem(text = { Text(stringResource(R.string.acc_share_subscription)) },
                                     onClick = { showCardActions = false; shareTarget = cache.guid to subscription.url })
@@ -327,61 +325,45 @@ fun SubSettingScreen(
         )
     }
 
-    if (showUpdateDialog) {
-
-        var updateSubscription by rememberMmkvBool(AppConfig.PREF_UPDATE_SUBSCRIPTION, false)
-        var autoTestAfterUpdateSubscription by rememberMmkvBool(AppConfig.PREF_AUTO_TEST_AFTER_UPDATE_SUBSCRIPTION, false)
-        var autoSortAfterTest by rememberMmkvBool(AppConfig.PREF_AUTO_SORT_AFTER_TEST, false)
-
-        AlertDialog(
-            onDismissRequest = { showUpdateDialog = false },
-            text = {
-                Column {
-                    SettingsSwitchItem(
-                        title = stringResource(R.string.title_sub_update),
-                        checked = updateSubscription,
-                        onCheckedChange = { updateSubscription = it }
-                    )
-                    SettingsSwitchItem(
-                        title = stringResource(R.string.title_pref_auto_test_after_update_subscription),
-                        summary = stringResource(R.string.summary_pref_auto_test_after_update_subscription),
-                        checked = autoTestAfterUpdateSubscription,
-                        onCheckedChange = { autoTestAfterUpdateSubscription = it }
-                    )
-                    SettingsSwitchItem(
-                        title = stringResource(R.string.title_pref_auto_sort_after_test),
-                        summary = stringResource(R.string.summary_pref_auto_sort_after_test),
-                        checked = autoSortAfterTest,
-                        enabled = autoTestAfterUpdateSubscription,
-                        onCheckedChange = { autoSortAfterTest = it }
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    showUpdateDialog = false
-                    val targetId = pendingUpdateSubId
-                    if (targetId != null) {
-                        onSingleSubUpdate(targetId)
-                    } else {
-                        onSubUpdate()
-                    }
-                }) {
-                    Text(text = stringResource(R.string.action_ok))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showUpdateDialog = false }) {
-                    Text(text = stringResource(R.string.action_cancel))
-                }
-            }
-        )
-    }
 }
 
 @Composable
-private fun SubscriptionActionLabel(icon: Int, label: Int) {
+internal fun RelaySubscriptionUpdateOptions(onDismiss: () -> Unit) {
+    var updateSubscription by rememberMmkvBool(AppConfig.PREF_UPDATE_SUBSCRIPTION, false)
+    var autoTest by rememberMmkvBool(AppConfig.PREF_AUTO_TEST_AFTER_UPDATE_SUBSCRIPTION, false)
+    var autoSort by rememberMmkvBool(AppConfig.PREF_AUTO_SORT_AFTER_TEST, false)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.relay_subscription_settings)) },
+        text = {
+            Column {
+                SettingsSwitchItem(
+                    title = stringResource(R.string.title_sub_update),
+                    checked = updateSubscription,
+                    onCheckedChange = { updateSubscription = it },
+                )
+                SettingsSwitchItem(
+                    title = stringResource(R.string.title_pref_auto_test_after_update_subscription),
+                    summary = stringResource(R.string.summary_pref_auto_test_after_update_subscription),
+                    checked = autoTest,
+                    onCheckedChange = { autoTest = it },
+                )
+                SettingsSwitchItem(
+                    title = stringResource(R.string.title_pref_auto_sort_after_test),
+                    summary = stringResource(R.string.summary_pref_auto_sort_after_test),
+                    checked = autoSort,
+                    enabled = autoTest,
+                    onCheckedChange = { autoSort = it },
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_ok)) } },
+    )
+}
+
+@Composable
+private fun RowScope.SubscriptionActionLabel(icon: Int, label: Int) {
     Icon(painterResource(icon), null, Modifier.size(17.dp))
     Spacer(Modifier.width(5.dp))
-    Text(stringResource(label))
+    Text(stringResource(label), Modifier.weight(1f, fill = false))
 }
