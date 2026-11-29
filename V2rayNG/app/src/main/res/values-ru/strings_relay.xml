@@ -23,4 +23,5 @@
     <string name="relay_stop_ping">Остановить замер пинга</string>
     <string name="relay_update_no_releases">Выпуски RELAY пока недоступны.</string>
     <string name="relay_update_failed">Источник обновлений RELAY недоступен или APK не прошёл проверку.</string>
+    <string name="relay_system_language">Системный язык</string>
 </resources>

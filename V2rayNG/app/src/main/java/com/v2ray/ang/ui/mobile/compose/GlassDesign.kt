@@ -36,31 +36,31 @@ internal data class GlassPalette(
 )
 
 private val lightGlass = GlassPalette(
-    backdropTop = Color(0xFFF6F8FB),
-    backdropBottom = Color(0xFFF1F5FA),
-    foreground = Color(0xFF19243A),
-    secondary = Color(0xFF4B5970),
-    accent = Color(0xFF075DAE),
-    traffic = Color(0xFF15787D),
-    connected = Color(0xFF007A6E),
-    surfaceTop = Color(0xFFFFFFFF),
-    surfaceBottom = Color(0xFFE8F3FF),
-    edgeShadow = Color(0xFFDBE2EF),
-    navigationSurface = Color(0xFFF9FAFE),
+    backdropTop = Color(0xFFEDEEF2),
+    backdropBottom = Color(0xFFE8EAF0),
+    foreground = Color(0xFF30343C),
+    secondary = Color(0xFF5C6572),
+    accent = Color(0xFF346E64),
+    traffic = Color(0xFF456E68),
+    connected = Color(0xFF31695F),
+    surfaceTop = Color(0xFFF7F7FA),
+    surfaceBottom = Color(0xFFE2E5EA),
+    edgeShadow = Color(0xFFD4D7DE),
+    navigationSurface = Color(0xFFF1F2F6),
 )
 
 private val darkGlass = GlassPalette(
-    backdropTop = Color(0xFF0B0F1A),
-    backdropBottom = Color(0xFF0D1421),
-    foreground = Color(0xFFF0F5FF),
-    secondary = Color(0xFFAFBED8),
-    accent = Color(0xFF65B1FF),
-    traffic = Color(0xFF80DDDC),
-    connected = Color(0xFF00E5C6),
-    surfaceTop = Color(0xFF131D30),
-    surfaceBottom = Color(0xFF192741),
-    edgeShadow = Color(0xFF293754),
-    navigationSurface = Color(0xFF101927),
+    backdropTop = Color(0xFF121316),
+    backdropBottom = Color(0xFF17191E),
+    foreground = Color(0xFFE5E7EB),
+    secondary = Color(0xFFA0A6B2),
+    accent = Color(0xFFA9A6D0),
+    traffic = Color(0xFF78AB9F),
+    connected = Color(0xFF73AC9F),
+    surfaceTop = Color(0xFF1D2026),
+    surfaceBottom = Color(0xFF282C34),
+    edgeShadow = Color(0xFF343840),
+    navigationSurface = Color(0xFF191B21),
 )
 
 internal fun glassPalette(dark: Boolean): GlassPalette = if (dark) darkGlass else lightGlass

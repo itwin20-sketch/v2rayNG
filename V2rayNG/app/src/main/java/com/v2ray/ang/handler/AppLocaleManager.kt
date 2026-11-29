@@ -43,7 +43,7 @@ object AppLocaleManager {
      * Applies a language selected in the app and lets AppCompat recreate the current activity.
      */
     fun setApplicationLanguage(languageCode: String) {
-        val language = Language.fromCode(languageCode)
+        val language = supported(Language.fromCode(languageCode))
         persistLegacyPreference(language)
         AppCompatDelegate.setApplicationLocales(language.toLocaleList())
     }
@@ -78,12 +78,22 @@ object AppLocaleManager {
         }
     }
 
-    private fun storedLanguage(): Language = Language.fromCode(
+    private fun supported(language: Language): Language = when (language) {
+        Language.ENGLISH, Language.RUSSIAN -> language
+        else -> Language.AUTO
+    }
+
+    private fun storedLanguage(): Language = supported(Language.fromCode(
         MmkvManager.decodeSettingsString(AppConfig.PREF_LANGUAGE) ?: Language.AUTO.code
-    )
+    ))
 
     private fun syncLegacyPreference(languageTag: String?) {
-        persistLegacyPreference(Language.fromLanguageTag(languageTag))
+        val stored = Language.fromLanguageTag(languageTag)
+        val supported = supported(stored)
+        if (languageTag != null && supported == Language.AUTO) {
+            AppCompatDelegate.setApplicationLocales(supported.toLocaleList())
+        }
+        persistLegacyPreference(supported)
     }
 
     private fun persistLegacyPreference(language: Language) {
@@ -120,9 +130,9 @@ object AppLocaleManager {
         fun completeMigration(context: Context) {
             val localeManager = context.getSystemService(LocaleManager::class.java)
             if (!MmkvManager.decodeSettingsBool(AppConfig.PREF_APP_LOCALE_MIGRATED, false)) {
-                val frameworkLanguage = Language.fromLanguageTag(
+                val frameworkLanguage = supported(Language.fromLanguageTag(
                     localeManager.applicationLocales.get(0)?.toLanguageTag()
-                )
+                ))
                 val language = frameworkLanguage.takeUnless { it == Language.AUTO }
                     ?: storedLanguage()
 

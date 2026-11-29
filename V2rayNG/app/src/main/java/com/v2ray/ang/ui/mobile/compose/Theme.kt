@@ -28,79 +28,41 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-private val LightColor = lightColorScheme(
-    primary = Color(0xFF075DAE),
-    onPrimary = Color(0xFFFFFFFF), // White
-    primaryContainer = Color(0xFFD8EBFF),
-    onPrimaryContainer = Color(0xFF052446),
-    secondary = Color(0xFF0F6866),
-    onSecondary = Color(0xFFFFFFFF), // White
-    secondaryContainer = Color(0xFFCCF2EC),
-    onSecondaryContainer = Color(0xFF043833),
-    tertiary = Color(0xFF009966), // Green
-    onTertiary = Color(0xFFFFFFFF), // White
-    tertiaryContainer = Color(0xFFA0F2D0), // Light Green
-    onTertiaryContainer = Color(0xFF00201A), // Dark Teal
-    error = Color(0xFFBA1A1A), // Red
-    errorContainer = Color(0xFFFFDAD6), // Light Red
-    onError = Color(0xFFFFFFFF), // White
-    onErrorContainer = Color(0xFF410002), // Dark Red
-    background = Color(0xFFFFFFFF), // White
-    onBackground = Color(0xFF1C1B1F), // Near Black
-    surface = Color(0xFFFFFFFF), // White
-    onSurface = Color(0xFF1C1B1F), // Near Black
-    surfaceVariant = Color(0xFFE7E0EC), // Light Purple Gray
-    onSurfaceVariant = Color(0xFF49454F), // Dark Gray
-    outline = Color(0xFF79747E), // Medium Gray
-    outlineVariant = Color(0xFFCAC4D0), // Light Gray
-    inverseSurface = Color(0xFF313033), // Dark Gray
-    inverseOnSurface = Color(0xFFF4EFF4), // Very Light Gray
-    inversePrimary = Color(0xFFC0C0C0), // Silver Gray
-    scrim = Color(0xFF000000), // Black
-    surfaceTint = Color(0xFF075DAE),
-    surfaceContainerLowest = Color(0xFFFFFFFF), // White
-    surfaceContainerLow = Color(0xFFF7F7F7), // Very Light Gray
-    surfaceContainer = Color(0xFFF1F1F1), // Light Gray
-    surfaceContainerHigh = Color(0xFFEBEBEB), // Light Gray
-    surfaceContainerHighest = Color(0xFFE5E5E5), // Light Gray
-)
+private fun relayScheme(dark: Boolean): androidx.compose.material3.ColorScheme {
+    val p = glassPalette(dark)
+    val base = if (dark) darkColorScheme() else lightColorScheme()
+    return base.copy(
+        primary = p.accent,
+        onPrimary = if (dark) p.backdropTop else Color.White,
+        primaryContainer = p.surfaceBottom,
+        onPrimaryContainer = p.foreground,
+        secondary = p.connected,
+        onSecondary = if (dark) p.backdropTop else Color.White,
+        secondaryContainer = p.surfaceBottom,
+        onSecondaryContainer = p.foreground,
+        tertiary = p.traffic,
+        onTertiary = if (dark) p.backdropTop else Color.White,
+        tertiaryContainer = p.surfaceBottom,
+        onTertiaryContainer = p.foreground,
+        background = p.backdropTop,
+        onBackground = p.foreground,
+        surface = p.surfaceTop,
+        onSurface = p.foreground,
+        surfaceVariant = p.surfaceBottom,
+        onSurfaceVariant = p.secondary,
+        outline = p.secondary,
+        outlineVariant = p.edgeShadow,
+        surfaceTint = p.accent,
+        surfaceContainerLowest = p.backdropTop,
+        surfaceContainerLow = p.backdropBottom,
+        surfaceContainer = p.surfaceTop,
+        surfaceContainerHigh = p.surfaceBottom,
+        surfaceContainerHighest = p.surfaceBottom,
+    )
+}
 
-private val DarkColor = darkColorScheme(
-    primary = Color(0xFF78BBFF),
-    onPrimary = Color(0xFF071C34),
-    primaryContainer = Color(0xFF143755),
-    onPrimaryContainer = Color(0xFFDBEDFF),
-    secondary = Color(0xFF56DCCB),
-    onSecondary = Color(0xFF103730),
-    secondaryContainer = Color(0xFF143E3A),
-    onSecondaryContainer = Color(0xFFFFE8D6), // Pale Orange
-    tertiary = Color(0xFF83D6B5), // Mint Green
-    onTertiary = Color(0xFF00382E), // Dark Teal
-    tertiaryContainer = Color(0xFF005143), // Teal
-    onTertiaryContainer = Color(0xFFA0F2D0), // Light Green
-    error = Color(0xFFFFB4AB), // Light Red
-    errorContainer = Color(0xFF93000A), // Dark Red
-    onError = Color(0xFF690005), // Deep Red
-    onErrorContainer = Color(0xFFFFDAD6), // Light Red
-    background = Color(0xFF0B0F1A),
-    onBackground = Color(0xFFE6E1E5), // Light Gray
-    surface = Color(0xFF131D30),
-    onSurface = Color(0xFFE6E1E5), // Light Gray
-    surfaceVariant = Color(0xFF26334A), // Dark Gray
-    onSurfaceVariant = Color(0xFFCAC4D0), // Light Gray
-    outline = Color(0xFF938F99), // Grayish Purple
-    outlineVariant = Color(0xFF26334A), // Dark Gray
-    inverseSurface = Color(0xFFE6E1E5), // Light Gray
-    inverseOnSurface = Color(0xFF1C1B1F), // Near Black
-    inversePrimary = Color(0xFF000000), // Black
-    scrim = Color(0xFF000000), // Black
-    surfaceTint = Color(0xFF78BBFF),
-    surfaceContainerLowest = Color(0xFF0B0F1A), // Near Black
-    surfaceContainerLow = Color(0xFF111A29), // Dark Gray
-    surfaceContainer = Color(0xFF131D30), // Dark Gray
-    surfaceContainerHigh = Color(0xFF192741), // Dark Gray
-    surfaceContainerHighest = Color(0xFF21324E), // Dark Gray
-)
+private val LightColor = relayScheme(false)
+private val DarkColor = relayScheme(true)
 
 // Semantic Colors
 val colorPing = Color(0xFF009966) // Green
@@ -158,16 +120,7 @@ fun AppTheme(
     darkTheme: Boolean = resolveDarkTheme(),
     content: @Composable () -> Unit
 ) {
-    val dynamicColor by ThemeManager.dynamicColorEnabled.collectAsState()
-    val context = LocalContext.current
-    val colorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        }
-
-        darkTheme -> DarkColor
-        else -> LightColor
-    }
+    val colorScheme = if (darkTheme) DarkColor else LightColor
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {

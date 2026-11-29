@@ -68,8 +68,8 @@ android {
             if (glassRelease.get()) {
                 applicationIdSuffix = ".glass"
                 resValue("string", "shortcut_target_package", "com.v2ray.ang.glass")
-                versionName = "1.4.0"
-                versionCode = 768
+                versionName = "1.5.0"
+                versionCode = 769
             }
             buildConfigField("String", "DISTRIBUTION", "\"Play Store\"")
         }
@@ -144,18 +144,7 @@ android {
 
     androidResources {
         generateLocaleConfig = true
-        localeFilters += listOf(
-            "en",
-            "zh-rCN",
-            "zh-rTW",
-            "vi",
-            "ru",
-            "fa",
-            "ar",
-            "az",
-            "bn",
-            "bqi-rIR"
-        )
+        localeFilters += listOf("en", "ru")
     }
 
     packaging {
