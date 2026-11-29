@@ -383,7 +383,7 @@ internal fun GlassServerBrowser(
         }
     }
     when (dialog) {
-        "services" -> BrowserDialog(R.string.glass_services, palette, onClose = { dialog = null }) {
+        "services" -> BrowserDialog(null, palette, onClose = { dialog = null }) {
             GlassServiceChecks(serviceChecks, palette, 8.dp, reducedEffects)
         }
         "filters" -> BrowserFilterDialog(currentPolicy, policy != null, palette, viewModel::updateServerBrowserPolicy,
@@ -540,7 +540,7 @@ private fun GlassBrowserServerRow(
 
 @Composable
 private fun BrowserDialog(
-    @StringRes title: Int,
+    @StringRes title: Int?,
     palette: GlassPalette,
     onClose: () -> Unit,
     content: @Composable () -> Unit,
@@ -552,7 +552,7 @@ private fun BrowserDialog(
                 .padding(15.dp),
             verticalArrangement = Arrangement.spacedBy(7.dp),
         ) {
-            Text(stringResource(title), color = palette.foreground, style = MaterialTheme.typography.titleLarge)
+            if (title != null) Text(stringResource(title), color = palette.foreground, style = MaterialTheme.typography.titleLarge)
             content()
             TextButton(onClick = onClose, modifier = Modifier.align(Alignment.End)) {
                 Text(stringResource(R.string.browser_done))

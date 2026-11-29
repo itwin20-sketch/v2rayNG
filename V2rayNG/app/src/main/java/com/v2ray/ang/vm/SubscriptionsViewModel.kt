@@ -102,7 +102,7 @@ class SubscriptionsViewModel(application: Application) : BaseViewModel(applicati
             try {
                 var update: SubscriptionUpdateResult? = null
                 val (profiles, importedSubscriptions) = withContext(Dispatchers.IO) {
-                    val input = text.trim().trimStart('﻿').trim()
+                    val input = text.trim().trimStart('\uFEFF').trim()
                     AngConfigManager.importBatchConfig(input, "", true) { update = it }
                 }
                 if (profiles + importedSubscriptions > 0) {

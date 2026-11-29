@@ -226,7 +226,7 @@ object AngConfigManager {
         val existing = MmkvManager.decodeSubscriptions().mapTo(hashSetOf()) {
             it.subscription.url.trim().substringBefore('#')
         }
-        return servers.lineSequence().map { it.trim().trimStart('﻿').trim() }
+        return servers.lineSequence().map { it.trim().trimStart('\uFEFF').trim() }
             .filter(String::isNotEmpty)
             .mapNotNull { url ->
                 if (!Utils.isValidSubUrl(url)) return@mapNotNull null
