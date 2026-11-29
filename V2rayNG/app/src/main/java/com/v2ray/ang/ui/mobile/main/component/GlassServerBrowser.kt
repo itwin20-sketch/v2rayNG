@@ -47,6 +47,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -281,7 +282,7 @@ internal fun GlassServerBrowser(
             )
         }
         val listModifier = Modifier.widthIn(max = 560.dp).fillMaxWidth().weight(1f)
-        val listPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 8.dp)
+        val listPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 8.dp)
         Column(
             Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(horizontal = 12.dp),
             verticalArrangement = Arrangement.spacedBy(3.dp),
@@ -290,7 +291,10 @@ internal fun GlassServerBrowser(
             val countryName = activeCountry?.let { code ->
                 remember(code, locale) { Locale.Builder().setRegion(code).build().getDisplayCountry(locale) }
             }
-            SoftVpnSummary(uiState, selectedServer, palette, onConnectionDetails, countryName)
+            val displayCountry = countryName?.takeUnless { country ->
+                hasCountryInTitle(selectedServer?.remarks.orEmpty(), activeCountry, country)
+            }
+            SoftVpnSummary(uiState, selectedServer, palette, onConnectionDetails, displayCountry)
             Row(
                 Modifier.fillMaxWidth().selectableGroup(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -483,6 +487,7 @@ private fun GlassBrowserServerRow(
     val pinned = row.guid in policy.pinned
     val country = candidate.country
     val flag = country?.let(::serverCountryFlag)
+    val rowSurface = if (selected || dragging) palette.surfaceBottom else palette.surfaceTop
     val measured = when {
         candidate.delay > 0 -> stringResource(R.string.server_test_delay_value, candidate.delay)
         candidate.delay < 0 -> stringResource(R.string.browser_unavailable)
@@ -498,8 +503,7 @@ private fun GlassBrowserServerRow(
         country?.let(policy.excludedCountries::contains) == true
     Box {
         Row(
-            Modifier.fillMaxWidth().glassSurface(palette, GlassCardShape)
-                .background(palette.accent.copy(alpha = if (selected || dragging) 0.13f else 0f))
+            Modifier.fillMaxWidth().clip(GlassCardShape).background(rowSurface)
                 .semantics { this.selected = selected }
                 .combinedClickable(onLongClickLabel = stringResource(R.string.acc_more),
                     onLongClick = { expanded = true }, onClick = onSelect)
@@ -519,8 +523,12 @@ private fun GlassBrowserServerRow(
                 Text(title, color = palette.foreground, fontWeight = FontWeight.SemiBold,
                     style = MaterialTheme.typography.bodyMedium,
                     maxLines = if (policy.compact) 1 else 2, overflow = TextOverflow.Ellipsis)
-                val description = listOf(candidate.countryName.takeUnless { title.contains(it, ignoreCase = true) }.orEmpty(), row.typeDescription).filter(String::isNotBlank).joinToString(" · ")
-                Text(description, color = palette.secondary, style = MaterialTheme.typography.labelSmall,
+                val includesCountry = remember(title, country, candidate.countryName) {
+                    hasCountryInTitle(title, country, candidate.countryName)
+                }
+                val details = listOf(candidate.countryName.takeUnless { includesCountry }.orEmpty(), row.typeDescription)
+                    .filter(String::isNotBlank).joinToString(" · ")
+                Text(details, color = palette.secondary, style = MaterialTheme.typography.labelSmall,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (!policy.compact && row.statistics.isNotBlank()) {
                     Text(row.statistics, color = palette.secondary, style = MaterialTheme.typography.bodySmall,
@@ -553,7 +561,8 @@ private fun GlassBrowserServerRow(
                 )
             }
         }
-        DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
+        DropdownMenu(expanded, onDismissRequest = { expanded = false }, shape = GlassCardShape,
+            containerColor = palette.surfaceTop, shadowElevation = 3.dp) {
             val options = listOf(
                 (if (pinned) R.string.browser_unpin else R.string.browser_pin) to onPin,
                 R.string.browser_ping_one to onTest,
@@ -569,6 +578,13 @@ private fun GlassBrowserServerRow(
             }
         }
     }
+}
+
+private fun hasCountryInTitle(title: String, country: String?, localized: String): Boolean {
+    if (country == null || localized.isBlank()) return false
+    val english = Locale.Builder().setRegion(country).build().getDisplayCountry(Locale.ENGLISH)
+    return title.contains(localized, ignoreCase = true) ||
+        (english.isNotBlank() && title.contains(english, ignoreCase = true))
 }
 
 @Composable

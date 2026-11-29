@@ -29,6 +29,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.v2ray.ang.R
 import com.v2ray.ang.ui.mobile.compose.AppTopBar
+import com.v2ray.ang.ui.mobile.compose.GlassCardShape
 import com.v2ray.ang.ui.mobile.compose.GlassPalette
 import com.v2ray.ang.ui.mobile.compose.verticalScrollbar
 import com.v2ray.ang.ui.mobile.main.MainAction
@@ -79,6 +80,8 @@ internal fun MainTopBar(
                     onDismissRequest = { showImportMenu = false },
                     scrollState = importMenuScrollState,
                     containerColor = palette.surfaceTop,
+                    shape = GlassCardShape,
+                    shadowElevation = 3.dp,
                     modifier = Modifier
                         .heightIn(max = maxMenuHeight)
                         .verticalScrollbar(importMenuScrollState)
@@ -106,6 +109,8 @@ internal fun MainTopBar(
                     onDismissRequest = { showMenu = false },
                     scrollState = moreMenuScrollState,
                     containerColor = palette.surfaceTop,
+                    shape = GlassCardShape,
+                    shadowElevation = 3.dp,
                     modifier = Modifier
                         .heightIn(max = maxMenuHeight)
                         .verticalScrollbar(moreMenuScrollState)

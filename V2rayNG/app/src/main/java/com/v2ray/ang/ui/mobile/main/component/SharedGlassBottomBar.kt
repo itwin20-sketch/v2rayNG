@@ -1,6 +1,6 @@
 package com.v2ray.ang.ui.mobile.main.component
 
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.v2ray.ang.R
 import com.v2ray.ang.ui.mobile.compose.GlassNavigationShape
+import com.v2ray.ang.ui.mobile.compose.GlassPalette
 import com.v2ray.ang.ui.mobile.compose.glassPalette
 import com.v2ray.ang.vm.SmartConnectStatus
 import com.v2ray.ang.ui.mobile.main.SmartPhase
@@ -82,7 +83,7 @@ internal fun RelayCatalogDock(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             RelayDockIcon(R.drawable.ic_subscriptions_24dp, R.string.glass_subscriptions, true, onSubscriptions,
-                Modifier.weight(1f).fillMaxHeight(), palette.accent)
+                Modifier.weight(1f).fillMaxHeight(), palette)
             Button(
                 onClick = onToggle,
                 enabled = state.connectionTransition == null,
@@ -99,7 +100,7 @@ internal fun RelayCatalogDock(
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             }
             RelayDockIcon(R.drawable.ic_relay_ping, R.string.title_real_ping_all_server, canPing, onPing,
-                Modifier.weight(1f).fillMaxHeight(), palette.accent)
+                Modifier.weight(1f).fillMaxHeight(), palette)
         }
         RelayNavigation(MainSection.Servers, dark, onNavigate)
     }
@@ -112,17 +113,18 @@ private fun RelayDockIcon(
     enabled: Boolean,
     onClick: () -> Unit,
     modifier: Modifier,
-    tint: Color,
+    palette: GlassPalette,
 ) {
     OutlinedButton(
         onClick = onClick,
         enabled = enabled,
         shape = GlassNavigationShape,
+        border = BorderStroke(1.dp, palette.edgeShadow),
         contentPadding = PaddingValues(6.dp),
         modifier = modifier.heightIn(min = 48.dp),
     ) {
         Icon(painterResource(icon), stringResource(label), Modifier.size(21.dp),
-            tint = if (enabled) tint else androidx.compose.material3.LocalContentColor.current)
+            tint = if (enabled) palette.accent else androidx.compose.material3.LocalContentColor.current)
     }
 }
 
