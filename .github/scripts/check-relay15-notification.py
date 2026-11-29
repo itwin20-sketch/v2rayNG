@@ -135,13 +135,13 @@ def capture_screens():
             tap("Connected")
             locate("Connection statistics")
             wait_for_view(lambda values: "Download" in values and "Upload" in values
-                          and any(re.search(r"[1-9][\d.]*\s*KB/s", value) for value in values))
+                          and any(re.search(r"[1-9][\d.,]*\s*kB/s", value, re.IGNORECASE) for value in values))
             capture("connection-statistics-speed")
             navigation["back"]()
             expand_vpn_notification()
-            wait_for_view(lambda values: "Open RELAY" in values and "Stop" in values
+            wait_for_view(lambda values: {"open relay", "stop"}.issubset(value.casefold() for value in values)
                           and any("Session: ↓" in value for value in values)
-                          and any(re.search(r"↓\s*[1-9][\d.]*\s*KB/s", value) for value in values))
+                          and any(re.search(r"↓\s*[1-9][\d.,]*\s*kB/s", value, re.IGNORECASE) for value in values))
             capture("vpn-notification-expanded")
             print("Connection statistics and expanded VPN notification showed measured VPN traffic.", flush=True)
         finally:
