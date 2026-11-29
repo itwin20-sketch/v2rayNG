@@ -18,3 +18,11 @@
 | Ядро Xray | [Открыть](xray-light.png) | [Открыть](xray-dark.png) |
 | Шторка уведомлений | [Открыть](notification-light.png) | [Открыть](notification-dark.png) |
 | Быстрые настройки | [Открыть](quick-settings-light.png) | [Открыть](quick-settings-dark.png) |
+
+## Контроль перед выпуском
+
+На Android 15 включён показ скорости и выполнена передача тестовых данных через VPN-туннель. Снимки показывают значения, измеренные приложением в момент съёмки.
+
+- [Развёрнутое VPN-уведомление](vpn-notification-expanded.png)
+- [Статистика подключения](connection-statistics-speed.png)
+- [Проверка в GitHub Actions](https://github.com/itwin20-sketch/v2rayNG/actions/runs/46308229580)
