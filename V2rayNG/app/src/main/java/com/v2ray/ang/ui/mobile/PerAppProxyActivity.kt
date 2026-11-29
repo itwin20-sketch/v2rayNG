@@ -44,6 +44,7 @@ import com.v2ray.ang.ui.mobile.base.BaseComponentActivity
 import com.v2ray.ang.ui.mobile.compose.AppDivider
 import com.v2ray.ang.ui.mobile.compose.AppDropdownMenuItems
 import com.v2ray.ang.ui.mobile.compose.AppListItem
+import com.v2ray.ang.ui.mobile.compose.SettingsListItem
 import com.v2ray.ang.ui.mobile.compose.AppTopBar
 import com.v2ray.ang.ui.mobile.compose.ConfirmDialog
 import com.v2ray.ang.ui.mobile.compose.ItemDivider
@@ -85,8 +86,7 @@ class PerAppProxyActivity : BaseComponentActivity() {
             bypassApps = bypassApps,
             searchQuery = searchQuery,
             onBackClick = { finish() },
-            onPerAppProxyChanged = { viewModel.setPerAppProxyEnabled(it) },
-            onBypassAppsChanged = { viewModel.setBypassAppsEnabled(it) },
+            onModeSelected = viewModel::setMode,
             onToggleApp = { viewModel.toggle(it) },
             onSearch = { viewModel.filterApps(it) },
             onSelectAll = { viewModel.selectAll() },
@@ -107,8 +107,7 @@ fun PerAppProxyScreen(
     bypassApps: Boolean,
     searchQuery: String,
     onBackClick: () -> Unit,
-    onPerAppProxyChanged: (Boolean) -> Unit,
-    onBypassAppsChanged: (Boolean) -> Unit,
+    onModeSelected: (String) -> Unit,
     onToggleApp: (String) -> Unit,
     onSearch: (String) -> Unit,
     onSelectAll: () -> Unit,
@@ -182,65 +181,20 @@ fun PerAppProxyScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                color = MaterialTheme.colorScheme.surface
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceEvenly
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text(
-                            text = stringResource(R.string.per_app_proxy_settings_enable),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Switch(
-                            checked = perAppProxyEnabled,
-                            modifier = Modifier.scale(0.65f),
-                            onCheckedChange = onPerAppProxyChanged,
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = MaterialTheme.colorScheme.onSecondary,
-                                checkedTrackColor = MaterialTheme.colorScheme.secondary
-                            )
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(16.dp))
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text(
-                            text = stringResource(R.string.switch_bypass_apps_mode),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Switch(
-                            checked = bypassApps,
-                            modifier = Modifier.scale(0.65f),
-                            onCheckedChange = onBypassAppsChanged,
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = MaterialTheme.colorScheme.onSecondary,
-                                checkedTrackColor = MaterialTheme.colorScheme.secondary
-                            )
-                        )
-                    }
-                    IconButton(onClick = onInfoClick) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_about_24dp),
-                            contentDescription = stringResource(R.string.acc_per_app_proxy_information),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    SettingsListItem(
+                        title = stringResource(R.string.relay_app_mode),
+                        entries = listOf(R.string.relay_app_all, R.string.relay_app_include, R.string.relay_app_exclude)
+                            .map { stringResource(it) },
+                        values = listOf("all", "include", "exclude"),
+                        selectedValue = if (!perAppProxyEnabled) "all" else if (bypassApps) "exclude" else "include",
+                        onSelected = onModeSelected,
+                    )
+                }
+                IconButton(onClick = onInfoClick) {
+                    Icon(painterResource(R.drawable.ic_about_24dp),
+                        stringResource(R.string.acc_per_app_proxy_information))
                 }
             }
             AppDivider()
@@ -252,6 +206,10 @@ fun PerAppProxyScreen(
                     .verticalScrollbar(listState),
                 contentPadding = NavigationBarsBottomPadding()
             ) {
+                if (apps.isEmpty() && !isLoading) item {
+                    Text(stringResource(R.string.relay_apps_empty), Modifier.padding(16.dp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 items(items = apps, key = { it.packageName }) { app ->
                     val checked = blacklist.contains(app.packageName)
                     AppListItem(

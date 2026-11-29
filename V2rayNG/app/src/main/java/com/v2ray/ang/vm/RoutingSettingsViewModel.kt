@@ -7,7 +7,9 @@ import com.v2ray.ang.R
 import com.v2ray.ang.dto.UrlContentRequest
 import com.v2ray.ang.dto.entities.RulesetItem
 import com.v2ray.ang.dto.entities.ensureUniqueIds
-import com.v2ray.ang.enums.RoutingType
+import com.v2ray.ang.handler.RelayRoutingMode
+import com.v2ray.ang.handler.RelayRoutingPresets
+import com.v2ray.ang.handler.SettingsChangeManager
 import com.v2ray.ang.extension.moveItem
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.SettingsManager
@@ -65,17 +67,18 @@ class RoutingSettingsViewModel(application: Application) : BaseViewModel(applica
         }
     }
 
-    fun importPredefined(type: RoutingType) {
+    internal fun selectRelayMode(mode: RelayRoutingMode) {
+        if (isLoading.value) return
         launchLoading {
             try {
-                withContext(Dispatchers.IO) {
-                    SettingsManager.resetRoutingRulesetsFromPresets(app, type)
-                }
+                withContext(Dispatchers.IO) { RelayRoutingPresets.apply(app, mode) }
                 reload()
-                toastSuccess(R.string.toast_success)
-            } catch (e: Exception) {
-                LogUtil.e(AppConfig.TAG, "Failed to import predefined ruleset", e)
-                toastError(R.string.toast_failure)
+                SettingsChangeManager.makeRestartService()
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                LogUtil.e(AppConfig.TAG, "Failed to select RELAY routing preset", error)
+                toastError(R.string.relay_routing_unavailable)
             }
         }
     }

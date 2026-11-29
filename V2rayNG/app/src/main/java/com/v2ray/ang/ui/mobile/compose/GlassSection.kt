@@ -54,23 +54,13 @@ internal fun GlassSectionHeader(
 @Composable
 internal fun GlassPreferenceGroup(
     title: String,
-    expanded: Boolean,
-    onExpandedChange: (Boolean) -> Unit,
     content: @Composable () -> Unit,
 ) {
     val palette = glassPalette(LocalDarkTheme.current)
     Column(Modifier.fillMaxWidth().glassSurface(palette, GlassCardShape)) {
-        Row(
-            Modifier.fillMaxWidth().clickable(role = Role.Button) { onExpandedChange(!expanded) }
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(title, Modifier.weight(1f).semantics { heading() }, color = palette.foreground,
-                style = MaterialTheme.typography.titleMedium)
-            Icon(painterResource(R.drawable.ic_expand_more_24dp), null,
-                modifier = Modifier.rotate(if (expanded) 180f else 0f), tint = palette.accent)
-        }
-        if (expanded) content()
+        Text(title, Modifier.padding(horizontal = 12.dp, vertical = 6.dp).semantics { heading() },
+            color = palette.secondary, style = MaterialTheme.typography.titleSmall)
+        content()
     }
 }
 

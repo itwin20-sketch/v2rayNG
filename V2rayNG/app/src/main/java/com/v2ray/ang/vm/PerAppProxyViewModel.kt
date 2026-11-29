@@ -91,6 +91,18 @@ class PerAppProxyViewModel(application: Application) : BaseViewModel(application
         }
     }
 
+    fun setMode(value: String) {
+        when (value) {
+            "all" -> setPerAppProxyEnabled(false)
+            "include", "exclude" -> {
+                setBypassAppsEnabled(value == "exclude")
+                setPerAppProxyEnabled(true)
+            }
+            else -> return
+        }
+        SettingsChangeManager.makeRestartService()
+    }
+
     // Load and filter apps
     fun loadApps() {
         if (appsAll != null || isAppListLoading) return

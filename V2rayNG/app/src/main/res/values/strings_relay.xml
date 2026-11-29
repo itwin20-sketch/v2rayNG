@@ -26,4 +26,20 @@
     <string name="relay_update_no_releases">No RELAY release is available.</string>
     <string name="relay_update_failed">The RELAY update source is unavailable or the APK could not be verified.</string>
     <string name="relay_system_language">System language</string>
+    <string name="relay_routing_mode">Routing mode</string>
+    <string name="relay_routing_russia">Russia direct</string>
+    <string name="relay_routing_all">Everything through VPN</string>
+    <string name="relay_routing_custom">Custom rules</string>
+    <string name="relay_routing_unavailable">Could not prepare routing. The current rules are still active.</string>
+    <string name="relay_routing_confirm">Apply the selected mode? Your previous rules will be backed up.</string>
+    <string name="relay_routing_custom_notice">Domain strategy, editor and import. CUSTOM profiles use their own routing.</string>
+    <string name="relay_app_mode">VPN app mode</string>
+    <string name="relay_app_all">All apps through VPN</string>
+    <string name="relay_app_include">Only selected apps through VPN</string>
+    <string name="relay_app_exclude">Selected apps without VPN</string>
+    <string name="relay_apps_empty">No visible apps match the current search.</string>
+    <string name="relay_notification_open">Open RELAY</string>
+    <string name="relay_notification_traffic">Session: ↓ %1$s  ↑ %2$s</string>
+    <string name="relay_diagnostics">Diagnostics</string>
+    <string name="relay_notification_settings">Notifications</string>
 </resources>

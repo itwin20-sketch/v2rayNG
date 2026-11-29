@@ -1,6 +1,8 @@
 package com.v2ray.ang.util
 
 import android.content.Context
+import android.content.Intent
+import com.v2ray.ang.AppConfig
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import com.v2ray.ang.dto.AppInfo
@@ -17,17 +19,19 @@ object AppManagerUtil {
     suspend fun loadNetworkAppList(context: Context): ArrayList<AppInfo> =
         withContext(Dispatchers.IO) {
             val packageManager = context.packageManager
-            val packages = packageManager.getInstalledPackages(PackageManager.GET_PERMISSIONS)
-            val apps = ArrayList<AppInfo>()
-
-            for (pkg in packages) {
-                val applicationInfo = pkg.applicationInfo ?: continue
-
-                val appName = applicationInfo.loadLabel(packageManager).toString()
-                val isSystemApp = applicationInfo.flags and ApplicationInfo.FLAG_SYSTEM > 0
-
-                val appInfo = AppInfo(appName, pkg.packageName, isSystemApp, 0)
-                apps.add(appInfo)
+            val applications = packageManager.getInstalledApplications(0).ifEmpty {
+                val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                packageManager.queryIntentActivities(launcher, 0).mapNotNull { it.activityInfo?.applicationInfo }
+                    .distinctBy { it.packageName }
+            }
+            val apps = ArrayList<AppInfo>(applications.size)
+            for (info in applications) {
+                val label = runCatching { info.loadLabel(packageManager).toString() }.getOrElse { error ->
+                    LogUtil.w(AppConfig.TAG, "Application label unavailable for ${info.packageName}: ${error.javaClass.simpleName}")
+                    info.packageName
+                }
+                val isSystemApp = (info.flags and ApplicationInfo.FLAG_SYSTEM) != 0
+                apps.add(AppInfo(label, info.packageName, isSystemApp, 0))
             }
 
             return@withContext apps

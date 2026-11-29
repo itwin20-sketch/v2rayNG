@@ -24,4 +24,20 @@
     <string name="relay_update_no_releases">Выпуски RELAY пока недоступны.</string>
     <string name="relay_update_failed">Источник обновлений RELAY недоступен или APK не прошёл проверку.</string>
     <string name="relay_system_language">Системный язык</string>
+    <string name="relay_routing_mode">Режим маршрутизации</string>
+    <string name="relay_routing_russia">Россия напрямую</string>
+    <string name="relay_routing_all">Всё через VPN</string>
+    <string name="relay_routing_custom">Пользовательские правила</string>
+    <string name="relay_routing_unavailable">Не удалось подготовить маршрутизацию. Действующие правила сохранены.</string>
+    <string name="relay_routing_confirm">Применить выбранный режим? Предыдущие правила сохранятся в резервной копии.</string>
+    <string name="relay_routing_custom_notice">Стратегия доменов, редактор и импорт. Профили CUSTOM используют свои правила.</string>
+    <string name="relay_app_mode">Режим VPN для приложений</string>
+    <string name="relay_app_all">Все приложения через VPN</string>
+    <string name="relay_app_include">Только выбранные приложения через VPN</string>
+    <string name="relay_app_exclude">Выбранные приложения без VPN</string>
+    <string name="relay_apps_empty">Нет доступных приложений по текущему запросу.</string>
+    <string name="relay_notification_open">Открыть RELAY</string>
+    <string name="relay_notification_traffic">За сеанс: ↓ %1$s  ↑ %2$s</string>
+    <string name="relay_diagnostics">Диагностика</string>
+    <string name="relay_notification_settings">Уведомления</string>
 </resources>
