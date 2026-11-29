@@ -21,4 +21,5 @@
     <plurals name="relay_server_count">
         <item quantity="other">%d 台伺服器</item>
     </plurals>
+    <string name="relay_ping">延遲</string>
 </resources>

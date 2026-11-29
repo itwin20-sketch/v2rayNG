@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.foundation.layout.Column
@@ -32,6 +34,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.v2ray.ang.R
@@ -65,6 +69,7 @@ internal fun RelayCatalogDock(
     dark: Boolean,
     state: MainUiState,
     canPing: Boolean,
+    subscriptionName: String?,
     onSubscriptions: () -> Unit,
     onToggle: () -> Unit,
     onPing: () -> Unit,
@@ -82,25 +87,39 @@ internal fun RelayCatalogDock(
                 .height(IntrinsicSize.Min),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            RelayDockIcon(R.drawable.ic_subscriptions_24dp, R.string.glass_subscriptions, true, onSubscriptions,
-                Modifier.weight(1f).fillMaxHeight(), palette)
+            RelayDockIcon(
+                icon = R.drawable.ic_subscriptions_24dp,
+                label = stringResource(R.string.glass_subscriptions),
+                caption = subscriptionName ?: stringResource(R.string.soft_subscription),
+                enabled = true,
+                onClick = onSubscriptions,
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+                palette = palette,
+            )
             Button(
                 onClick = onToggle,
                 enabled = state.connectionTransition == null,
                 shape = GlassNavigationShape,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = if (stopping) Color(0xFF00E5C6) else Color(0xFF0A84FF),
-                    contentColor = Color(0xFF0B0F1A),
+                    containerColor = if (stopping) Color(0xFF00E5C6) else Color(0xFF005ABA),
+                    contentColor = if (stopping) Color(0xFF0B0F1A) else Color.White,
                 ),
                 contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
                 modifier = Modifier.weight(2f).fillMaxHeight().heightIn(min = 48.dp)
                     .semantics { stateDescription = statusText },
             ) {
                 Text(stringResource(if (state.connectionTransition != null) status else action),
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    textAlign = TextAlign.Center)
             }
-            RelayDockIcon(R.drawable.ic_relay_ping, R.string.title_real_ping_all_server, canPing, onPing,
-                Modifier.weight(1f).fillMaxHeight(), palette)
+            RelayDockIcon(
+                icon = R.drawable.ic_relay_ping,
+                label = stringResource(R.string.title_real_ping_all_server),
+                caption = stringResource(R.string.relay_ping),
+                enabled = canPing,
+                onClick = onPing,
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+                palette = palette,
+            )
         }
         RelayNavigation(MainSection.Servers, dark, onNavigate)
     }
@@ -109,7 +128,8 @@ internal fun RelayCatalogDock(
 @Composable
 private fun RelayDockIcon(
     icon: Int,
-    label: Int,
+    label: String,
+    caption: String,
     enabled: Boolean,
     onClick: () -> Unit,
     modifier: Modifier,
@@ -120,11 +140,21 @@ private fun RelayDockIcon(
         enabled = enabled,
         shape = GlassNavigationShape,
         border = BorderStroke(1.dp, palette.edgeShadow),
-        contentPadding = PaddingValues(6.dp),
+        contentPadding = PaddingValues(horizontal = 5.dp, vertical = 3.dp),
         modifier = modifier.heightIn(min = 48.dp),
     ) {
-        Icon(painterResource(icon), stringResource(label), Modifier.size(21.dp),
-            tint = if (enabled) palette.accent else androidx.compose.material3.LocalContentColor.current)
+        val tint = if (enabled) palette.accent else LocalContentColor.current
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Icon(painterResource(icon), label, Modifier.size(17.dp), tint = tint)
+            Text(
+                caption,
+                color = tint,
+                style = MaterialTheme.typography.labelSmall,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 

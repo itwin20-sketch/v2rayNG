@@ -48,6 +48,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -340,6 +342,7 @@ internal fun GlassServerBrowser(
         }
         RelayCatalogDock(
             dark = dark, state = uiState, canPing = shown.isNotEmpty() && !busy,
+            subscriptionName = subscriptions.firstOrNull { it.id == catalogGroup }?.remarks?.takeIf(String::isNotBlank),
             onSubscriptions = { dialog = "subscriptions" }, onToggle = { onAction(MainAction.ToggleService) },
             onPing = { viewModel.testServerDelays(catalogGroup, shown.map(ServerCandidate::guid), rejectIfRunning = true) },
             onNavigate = { section ->
@@ -487,7 +490,10 @@ private fun GlassBrowserServerRow(
     val pinned = row.guid in policy.pinned
     val country = candidate.country
     val flag = country?.let(::serverCountryFlag)
-    val rowSurface = if (selected || dragging) palette.surfaceBottom else palette.surfaceTop
+    val rowSurface = remember(palette, selected, dragging) {
+        val tint = if (selected || dragging) 0.85f else 0.25f
+        Brush.verticalGradient(listOf(palette.surfaceTop, lerp(palette.surfaceTop, palette.surfaceBottom, tint)))
+    }
     val measured = when {
         candidate.delay > 0 -> stringResource(R.string.server_test_delay_value, candidate.delay)
         candidate.delay < 0 -> stringResource(R.string.browser_unavailable)

@@ -21,4 +21,5 @@
     <plurals name="relay_server_count">
         <item quantity="other">%d máy chủ</item>
     </plurals>
+    <string name="relay_ping">Độ trễ</string>
 </resources>

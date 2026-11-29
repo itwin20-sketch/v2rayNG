@@ -20,4 +20,6 @@
     <string name="relay_tagline" translatable="false">Simply Connected</string>
     <plurals name="relay_server_count"><item quantity="one">%d server</item><item quantity="other">%d servers</item></plurals>
     <string name="relay_upstream">Based on v2rayNG · GPL-3.0</string>
+    <string name="relay_ping">Ping</string>
+    <string name="relay_upstream_name" translatable="false">v2rayNG</string>
 </resources>

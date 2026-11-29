@@ -26,4 +26,5 @@
         <item quantity="many">%d خادمًا</item>
         <item quantity="other">%d خادم</item>
     </plurals>
+    <string name="relay_ping">زمن الرد</string>
 </resources>

@@ -22,4 +22,5 @@
         <item quantity="one">%d server</item>
         <item quantity="other">%d server</item>
     </plurals>
+    <string name="relay_ping">Pinq</string>
 </resources>

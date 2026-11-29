@@ -20,14 +20,6 @@ class AboutViewModel(application: Application) : BaseViewModel(application) {
         Utils.openUri(context, "https://github.com/itwin20-sketch/v2rayNG")
     }
 
-    fun openIssuesUrl(context: Context) {
-        Utils.openUri(context, AppConfig.APP_ISSUES_URL)
-    }
-
-    fun openTelegramChannelUrl(context: Context) {
-        Utils.openUri(context, AppConfig.TG_CHANNEL_URL)
-    }
-
     fun openPrivacyPolicyUrl(context: Context) {
         Utils.openUri(context, AppConfig.APP_PRIVACY_POLICY)
     }

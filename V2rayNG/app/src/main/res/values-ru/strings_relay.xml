@@ -19,4 +19,5 @@
     <string name="relay_subscription_settings">Настройки обновления подписок</string>
     <plurals name="relay_server_count"><item quantity="one">%d сервер</item><item quantity="few">%d сервера</item><item quantity="many">%d серверов</item><item quantity="other">%d сервера</item></plurals>
     <string name="relay_upstream">На основе v2rayNG · GPL-3.0</string>
+    <string name="relay_ping">Пинг</string>
 </resources>

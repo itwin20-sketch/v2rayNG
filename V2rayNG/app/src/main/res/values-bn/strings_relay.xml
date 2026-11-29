@@ -22,4 +22,5 @@
         <item quantity="one">%dটি সার্ভার</item>
         <item quantity="other">%dটি সার্ভার</item>
     </plurals>
+    <string name="relay_ping">পিং</string>
 </resources>

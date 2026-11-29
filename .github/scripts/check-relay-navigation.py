@@ -123,6 +123,9 @@ def back():
 
 
 def check_catalog():
+    locate("RELAY")
+    locate("Subscription")
+    locate("Ping")
     picker = locate("Subscriptions")
     vpn = locate("Connect", bottom=True)
     ping = locate("Test real delays")
@@ -166,6 +169,7 @@ def update_subscription():
             assert SubscriptionFixture.updated.wait(38), "Subscription update did not fetch the fixture"
             tap("RELAY-demo")
             locate("Subscription-Fixture")
+            locate("RELAY-demo")
             tap("Subscriptions")
             locate("All subscriptions")
             tap("All subscriptions")
@@ -207,6 +211,9 @@ def capture_russian():
     adb("shell", "settings", "put", "system", "font_scale", "1.0")
     tap("О приложении")
     locate("Simply Connected")
+    locate("На основе v2rayNG · GPL-3.0")
+    about = {label for node in screen().iter("node") for label in labels(node)}
+    assert "Обратная связь" not in about and "Telegram-канал" not in about
     capture("08-about")
     back()
     tap("Серверы", bottom=True)

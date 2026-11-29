@@ -22,7 +22,7 @@ import com.v2ray.ang.ui.mobile.compose.GlassCardShape
 import com.v2ray.ang.ui.mobile.compose.LocalDarkTheme
 import com.v2ray.ang.ui.mobile.compose.SelectListDialog
 import com.v2ray.ang.ui.mobile.compose.glassPalette
-import com.v2ray.ang.ui.mobile.compose.glassSurface
+import com.v2ray.ang.ui.mobile.compose.softAccentSurface
 import com.v2ray.ang.ui.mobile.compose.rememberReducedGlassEffects
 import com.v2ray.ang.ui.mobile.main.MainAction
 import com.v2ray.ang.ui.mobile.main.component.GlassConnectionProfiles
@@ -84,17 +84,17 @@ import com.v2ray.ang.util.Utils
 import com.v2ray.ang.vm.SettingsViewModel
 import kotlinx.coroutines.launch
 
-internal enum class RelaySettingsCategory(val label: Int, val icon: Int) {
-    Interface(R.string.relay_interface, R.drawable.ic_settings_24dp),
-    Vpn(R.string.relay_vpn, R.drawable.ic_privacy_24dp),
-    Routing(R.string.relay_routing, R.drawable.ic_routing_24dp),
-    Apps(R.string.relay_apps, R.drawable.ic_per_apps_24dp),
-    Smart(R.string.relay_smart_connect, R.drawable.ic_catalog_auto),
-    Core(R.string.relay_xray, R.drawable.ic_source_code_24dp),
-    Advanced(R.string.title_advanced, R.drawable.ic_outline_filter_alt_24),
-    Backup(R.string.relay_backup, R.drawable.ic_backup_24dp),
-    Update(R.string.relay_update, R.drawable.ic_check_update_24dp),
-    About(R.string.title_about, R.drawable.ic_about_24dp),
+internal enum class RelaySettingsCategory(val label: Int, val icon: Int, val lightTint: Long, val darkTint: Long) {
+    Interface(R.string.relay_interface, R.drawable.ic_settings_24dp, 0xFF2B5786, 0xFF9BBCE1),
+    Vpn(R.string.relay_vpn, R.drawable.ic_privacy_24dp, 0xFF116B65, 0xFF82C9BD),
+    Routing(R.string.relay_routing, R.drawable.ic_routing_24dp, 0xFF5D4D8C, 0xFFBEB1E0),
+    Apps(R.string.relay_apps, R.drawable.ic_per_apps_24dp, 0xFF356747, 0xFFA1C8AA),
+    Smart(R.string.relay_smart_connect, R.drawable.ic_catalog_auto, 0xFF885919, 0xFFD9B981),
+    Core(R.string.relay_xray, R.drawable.ic_source_code_24dp, 0xFF3D5596, 0xFFA5B8E9),
+    Advanced(R.string.title_advanced, R.drawable.ic_outline_filter_alt_24, 0xFF465F71, 0xFFA3BAC8),
+    Backup(R.string.relay_backup, R.drawable.ic_backup_24dp, 0xFF825367, 0xFFD2A6BE),
+    Update(R.string.relay_update, R.drawable.ic_check_update_24dp, 0xFF286378, 0xFF93C5D6),
+    About(R.string.title_about, R.drawable.ic_about_24dp, 0xFF626239, 0xFFC3C69A),
 }
 
 class SettingsActivity : DockedSectionActivity() {
@@ -215,7 +215,9 @@ class SettingsActivity : DockedSectionActivity() {
 
 @Composable
 private fun RelaySettingsGrid(onBack: () -> Unit, onSelect: (RelaySettingsCategory) -> Unit) {
-    val palette = glassPalette(LocalDarkTheme.current)
+    val dark = LocalDarkTheme.current
+    val palette = glassPalette(dark)
+    val cardPalette = palette.copy(surfaceBottom = androidx.compose.ui.graphics.lerp(palette.surfaceTop, palette.surfaceBottom, 0.4f))
     Column(Modifier.fillMaxSize()) {
         GlassSectionHeader(stringResource(R.string.title_settings), onBack)
         BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -228,14 +230,14 @@ private fun RelaySettingsGrid(onBack: () -> Unit, onSelect: (RelaySettingsCatego
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         row.forEach { category ->
                             Row(
-                                Modifier.weight(1f).glassSurface(palette, GlassCardShape)
+                                Modifier.weight(1f).softAccentSurface(cardPalette, GlassCardShape)
                                     .clickable(role = Role.Button) { onSelect(category) }
                                     .heightIn(min = 52.dp).padding(horizontal = 10.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 Icon(painterResource(category.icon), null, Modifier.size(21.dp),
-                                    tint = if (category.ordinal % 3 == 1) palette.traffic else palette.accent)
+                                    tint = Color(if (dark) category.darkTint else category.lightTint))
                                 Text(stringResource(category.label), color = palette.foreground,
                                     style = MaterialTheme.typography.bodyMedium)
                             }

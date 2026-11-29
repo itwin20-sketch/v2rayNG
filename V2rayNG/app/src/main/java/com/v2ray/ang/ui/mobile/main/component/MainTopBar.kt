@@ -1,5 +1,8 @@
 package com.v2ray.ang.ui.mobile.main.component
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -63,7 +66,13 @@ internal fun MainTopBar(
         onSearchQueryChange = onQueryChange,
         onSearchClose = onSearchClose,
         searchPlaceholder = stringResource(R.string.menu_item_search),
-        navigationIcon = if (searchOpen) null else ({}),
+        navigationIcon = if (searchOpen) null else ({
+            Image(
+                painter = painterResource(R.drawable.relay_logo),
+                contentDescription = stringResource(R.string.app_name),
+                modifier = Modifier.padding(start = 14.dp).size(28.dp),
+            )
+        }),
         colors = TopAppBarDefaults.topAppBarColors(
             containerColor = Color.Transparent,
             titleContentColor = palette.foreground,
