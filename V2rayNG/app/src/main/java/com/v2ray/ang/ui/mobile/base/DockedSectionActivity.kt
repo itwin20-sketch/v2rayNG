@@ -52,7 +52,6 @@ abstract class DockedSectionActivity : VpnConnectionActivity() {
                 testText = connectionViewModel.connectionTestText(state),
                 dark = dark,
                 onNavigate = { if (allowParentSectionNavigation || it != mainSection) openMainSection(it) },
-                onSelectServer = { openMainSection(MainSection.Servers) },
                 onToggle = {
                     if (connectionViewModel.uiState.value.isRunning || SmartConnectStatus.switching()) {
                         SmartConnectStatus.cancel()

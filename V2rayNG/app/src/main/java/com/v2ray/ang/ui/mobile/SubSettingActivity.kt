@@ -6,6 +6,9 @@ import androidx.activity.viewModels
 import androidx.annotation.StringRes
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -165,25 +168,28 @@ fun SubSettingScreen(
             verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
             item(contentType = "subscription actions") {
-                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = onAddClick, enabled = !isLoading, modifier = Modifier.weight(1f),
+                Row(
+                    Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Button(onClick = onAddClick, enabled = !isLoading, modifier = Modifier.fillMaxWidth().weight(1f),
                             shape = GlassCardShape) {
                             Text(stringResource(R.string.soft_subscription))
                         }
-                        OutlinedButton(onClick = onImportQr, enabled = !isLoading, modifier = Modifier.weight(1f),
-                            shape = GlassCardShape) {
-                            Text(stringResource(R.string.soft_qr))
+                        OutlinedButton(onClick = onImportClipboard, enabled = !isLoading,
+                            modifier = Modifier.fillMaxWidth().weight(1f), shape = GlassCardShape) {
+                            Text(stringResource(R.string.soft_clipboard))
                         }
                     }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = onImportClipboard, enabled = !isLoading, modifier = Modifier.weight(1f),
-                            shape = GlassCardShape) {
-                            Text(stringResource(R.string.soft_clipboard))
+                    Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        OutlinedButton(onClick = onImportQr, enabled = !isLoading,
+                            modifier = Modifier.fillMaxWidth().weight(1f), shape = GlassCardShape) {
+                            Text(stringResource(R.string.soft_qr))
                         }
                         OutlinedButton(onClick = onSubUpdate,
                             enabled = subscriptions.any { it.subscription.enabled && it.subscription.url.isNotBlank() } && !isLoading,
-                            modifier = Modifier.weight(1f), shape = GlassCardShape) {
+                            modifier = Modifier.fillMaxWidth().weight(1f), shape = GlassCardShape) {
                             Text(stringResource(R.string.soft_update_all))
                         }
                     }

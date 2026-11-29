@@ -3,7 +3,10 @@ package com.v2ray.ang.ui.mobile.main.component
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,8 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -65,17 +66,15 @@ internal fun SharedGlassBottomBar(
     testText: String?,
     dark: Boolean,
     onNavigate: (MainSection) -> Unit,
-    onSelectServer: () -> Unit,
     onToggle: () -> Unit,
     onTest: () -> Unit,
     modifier: Modifier = Modifier,
-    aboveButton: @Composable () -> Unit = {},
+    search: (@Composable (Modifier) -> Unit)? = null,
     showStatistics: Boolean = false,
     onStatisticsChange: ((Boolean) -> Unit)? = null,
 ) {
     var localStatistics by rememberSaveable { mutableStateOf(false) }
     val changeStatistics: (Boolean) -> Unit = onStatisticsChange ?: { localStatistics = it }
-    var showActions by rememberSaveable { mutableStateOf(false) }
     val palette = glassPalette(dark)
     val smart by SmartConnectStatus.phase.collectAsStateWithLifecycle()
     val stopping = state.isRunning || smart == SmartPhase.Recovering || smart == SmartPhase.Reserve
@@ -84,9 +83,12 @@ internal fun SharedGlassBottomBar(
     val action = if (stopping) R.string.glass_disconnect else R.string.glass_connect
     Column(modifier.fillMaxWidth().background(palette.navigationSurface),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        aboveButton()
-        Row(Modifier.widthIn(max = 480.dp).fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.widthIn(max = 480.dp).fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 2.dp).height(IntrinsicSize.Min),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Button(
                 onClick = onToggle,
                 enabled = state.connectionTransition == null,
@@ -95,30 +97,22 @@ internal fun SharedGlassBottomBar(
                     containerColor = if (stopping) Color(0xFF0B7269) else Color(0xFF374DC7),
                     contentColor = Color.White,
                 ),
-                modifier = Modifier.weight(1f).heightIn(min = 48.dp).semantics { stateDescription = statusText },
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                modifier = Modifier.weight(if (search == null) 1f else 0.6f)
+                    .heightIn(min = 48.dp).fillMaxHeight().semantics { stateDescription = statusText },
             ) {
-                Canvas(Modifier.size(19.dp)) {
+                Canvas(Modifier.size(17.dp)) {
                     drawPowerSymbol(Color.White, size.minDimension * 0.33f, 1.7.dp.toPx())
                 }
-                Spacer(Modifier.size(8.dp))
+                Spacer(Modifier.size(6.dp))
                 Text(stringResource(if (state.connectionTransition != null) status else action))
             }
-            if (section != MainSection.Servers) Box {
-                IconButton(onClick = { showActions = true }) {
+            if (search != null) {
+                search(Modifier.weight(0.4f).heightIn(min = 48.dp).fillMaxHeight())
+            } else if (section != MainSection.Servers) {
+                IconButton(onClick = { changeStatistics(true) }) {
                     Icon(painterResource(R.drawable.ic_expand_more_24dp),
                         stringResource(R.string.glass_home_statistics), tint = palette.secondary)
-                }
-                DropdownMenu(showActions, onDismissRequest = { showActions = false }) {
-                    DropdownMenuItem(text = { Text(statusText, color = vpnStatusColor(state, smart, palette)) },
-                        onClick = { showActions = false; changeStatistics(true) })
-                    DropdownMenuItem(text = { Text(stringResource(R.string.glass_choose_server)) },
-                        onClick = { showActions = false; onSelectServer() })
-                    DropdownMenuItem(text = { Text(stringResource(R.string.glass_home_statistics)) },
-                        onClick = { showActions = false; changeStatistics(true) })
-                    if (state.isRunning && state.connectionTransition == null) {
-                        DropdownMenuItem(text = { Text(stringResource(R.string.connection_test_pending)) },
-                            onClick = { showActions = false; onTest() })
-                    }
                 }
             }
         }

@@ -109,7 +109,9 @@ def current_fixture():
     return min(visible_fixtures)[1]
 
 def check_catalog():
-    assert locate("Search", bottom=True)[1] < locate("Connect", bottom=True)[1]
+    vpn_x, vpn_y = locate("Connect", bottom=True)
+    search_x, search_y = locate("Search", bottom=True)
+    assert vpn_x < search_x and abs(vpn_y - search_y) <= 16, "VPN and search must share one horizontal row"
     tap("Not connected")
     locate("Connection statistics")
     adb("shell", "input", "keyevent", "KEYCODE_BACK")

@@ -114,7 +114,7 @@ internal fun GlassVpnHome(
     modifier: Modifier = Modifier,
 ) {
     val palette = glassPalette(dark)
-    val visibleBlocks = layout.order.filterNot(layout.hidden::contains)
+    val visibleBlocks = layout.order.filterNot { it == HomeBlock.Regions || it in layout.hidden }
     val trafficIndex = visibleBlocks.indexOf(HomeBlock.Traffic)
     val chartInTraffic = trafficIndex >= 0 && visibleBlocks.getOrNull(trafficIndex + 1) == HomeBlock.Chart
     val spacing = if (layout.compact) 8.dp else 14.dp
@@ -151,15 +151,9 @@ internal fun GlassVpnHome(
                         )
                     }
                 }
-                GlassHeaderAction(
-                    R.drawable.ic_logcat_24dp, R.string.glass_home_diagnostics, palette,
-                ) { onNavigate(MainDestination.Diagnostics) }
                 if (onEdit != null) {
                     GlassHeaderAction(R.drawable.ic_edit_24dp, R.string.glass_home_edit, palette, onEdit)
                 }
-                GlassHeaderAction(
-                    R.drawable.ic_settings_24dp, R.string.title_settings, palette,
-                ) { onNavigate(MainDestination.Settings) }
             }
 
             if (HomeBlock.Profiles in visibleBlocks && visibleBlocks.first() == HomeBlock.Profiles) {
@@ -177,7 +171,7 @@ internal fun GlassVpnHome(
                         server, favorite, palette, inset, onServers, onFavorite,
                     )
                     HomeBlock.ExternalIp -> GlassExternalIp(uiState, palette, inset)
-                    HomeBlock.Regions -> GlassPendingBlock(block.label, R.drawable.ic_routing_24dp, palette, inset)
+                    HomeBlock.Regions -> Unit
                     HomeBlock.Traffic -> GlassTrafficCard(
                         traffic = traffic,
                         speedEnabled = uiState.speedEnabled,
@@ -323,21 +317,6 @@ private fun GlassExternalIp(uiState: MainUiState, palette: GlassPalette, inset: 
             else listOfNotNull(flag, info).joinToString(" "),
             color = palette.secondary, style = MaterialTheme.typography.bodySmall,
         )
-    }
-}
-
-@Composable
-private fun GlassPendingBlock(label: Int, icon: Int, palette: GlassPalette, inset: Dp) {
-    GlassHomeSection(palette, inset) {
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(painterResource(icon), null, Modifier.size(17.dp), tint = palette.accent)
-            Text(stringResource(label), Modifier.weight(1f), color = palette.foreground, style = MaterialTheme.typography.titleSmall)
-            Text(stringResource(R.string.glass_home_pending), color = palette.secondary, style = MaterialTheme.typography.labelSmall)
-        }
     }
 }
 

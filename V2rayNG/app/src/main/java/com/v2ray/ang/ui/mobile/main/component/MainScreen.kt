@@ -3,13 +3,17 @@ package com.v2ray.ang.ui.mobile.main.component
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Scaffold
@@ -26,12 +30,19 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.v2ray.ang.R
-import com.v2ray.ang.ui.mobile.compose.GlassCardShape
+import com.v2ray.ang.ui.mobile.compose.GlassNavigationShape
+import com.v2ray.ang.ui.mobile.compose.GlassPalette
+import com.v2ray.ang.ui.mobile.compose.glassSurface
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -197,22 +208,11 @@ internal fun MainScreen(
                 SharedGlassBottomBar(
                     section = if (showServers) MainSection.Servers else MainSection.Home,
                     modifier = Modifier.imePadding(),
-                    aboveButton = {
-                        if (showServers) {
-                            OutlinedTextField(
-                                value = searchQuery,
-                                onValueChange = { searchQuery = it },
-                                modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth().padding(horizontal = 12.dp),
-                                placeholder = { Text(stringResource(R.string.menu_item_search)) },
-                                leadingIcon = { Icon(painterResource(R.drawable.ic_search_24dp), null) },
-                                trailingIcon = if (searchQuery.isEmpty()) null else {
-                                    { TextButton(onClick = closeSearch) { Text(stringResource(android.R.string.cancel)) } }
-                                },
-                                singleLine = true,
-                                shape = GlassCardShape,
-                            )
+                    search = if (showServers) {
+                        { fieldModifier ->
+                            CatalogSearchField(searchQuery, { searchQuery = it }, closeSearch, palette, fieldModifier)
                         }
-                    },
+                    } else null,
                     showStatistics = showStatistics,
                     onStatisticsChange = { showStatistics = it },
                     state = uiState,
@@ -226,13 +226,6 @@ internal fun MainScreen(
                             MainSection.Subscriptions -> onNavigate(MainDestination.Subscriptions)
                             MainSection.Diagnostics -> onNavigate(MainDestination.Diagnostics)
                             MainSection.Settings -> onNavigate(MainDestination.Settings)
-                        }
-                    },
-                    onSelectServer = {
-                        if (!showServers) showServerList()
-                        else if (selectedGuid != null) {
-                            closeSearch()
-                            mainViewModel.locateBrowserSelection()
                         }
                     },
                     onTest = { onAction(MainAction.TestCurrentServer) },
@@ -303,4 +296,50 @@ internal fun MainScreen(
             }
         }
     }
+}
+
+@Composable
+private fun CatalogSearchField(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    onClear: () -> Unit,
+    palette: GlassPalette,
+    modifier: Modifier = Modifier,
+) {
+    val label = stringResource(R.string.menu_item_search)
+    val style = MaterialTheme.typography.bodyMedium
+    BasicTextField(
+        value = query,
+        onValueChange = onQueryChange,
+        modifier = modifier.glassSurface(palette, GlassNavigationShape)
+            .semantics { contentDescription = label },
+        textStyle = style.copy(color = palette.foreground),
+        cursorBrush = SolidColor(palette.accent),
+        singleLine = true,
+        decorationBox = { field ->
+            Row(
+                Modifier.fillMaxHeight().padding(start = 8.dp, end = if (query.isEmpty()) 8.dp else 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (query.isEmpty()) {
+                    Icon(painterResource(R.drawable.ic_search_24dp), null,
+                        Modifier.size(16.dp), tint = palette.secondary)
+                }
+                Box(Modifier.weight(1f)) {
+                    if (query.isEmpty()) {
+                        Text(label, color = palette.secondary, style = style,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    field()
+                }
+                if (query.isNotEmpty()) {
+                    IconButton(onClick = onClear, modifier = Modifier.size(36.dp)) {
+                        Icon(painterResource(R.drawable.ic_catalog_clear), stringResource(android.R.string.cancel),
+                            Modifier.size(16.dp), tint = palette.secondary)
+                    }
+                }
+            }
+        },
+    )
 }

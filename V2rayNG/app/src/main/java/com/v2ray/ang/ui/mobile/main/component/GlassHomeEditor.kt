@@ -32,6 +32,7 @@ import com.v2ray.ang.ui.mobile.compose.GlassCardShape
 import com.v2ray.ang.ui.mobile.compose.GlassPalette
 import com.v2ray.ang.ui.mobile.compose.glassSurface
 import com.v2ray.ang.ui.mobile.compose.reorderableDragHandle
+import com.v2ray.ang.ui.mobile.main.HomeBlock
 import com.v2ray.ang.ui.mobile.main.HomeLayout
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
@@ -46,6 +47,7 @@ internal fun GlassHomeEditor(
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val editableBlocks = draft.order.filterNot { it == HomeBlock.Regions }
     val listState = rememberLazyListState()
     val dragState = rememberReorderableLazyListState(listState) { from, to ->
         val fromId = from.key as? String ?: return@rememberReorderableLazyListState
@@ -94,16 +96,16 @@ internal fun GlassHomeEditor(
                     )
                 }
             }
-            itemsIndexed(draft.order, key = { _, block -> block.id }) { index, block ->
+            itemsIndexed(editableBlocks, key = { _, block -> block.id }) { index, block ->
                 ReorderableItem(dragState, key = block.id) { isDragging ->
                     val title = stringResource(block.label)
                     val actions = buildList {
                         if (!saving && index > 0) add(CustomAccessibilityAction(moveUp) {
-                            onChange(draft.move(block.id, draft.order[index - 1].id))
+                            onChange(draft.move(block.id, editableBlocks[index - 1].id))
                             true
                         })
-                        if (!saving && index < draft.order.lastIndex) add(CustomAccessibilityAction(moveDown) {
-                            onChange(draft.move(block.id, draft.order[index + 1].id))
+                        if (!saving && index < editableBlocks.lastIndex) add(CustomAccessibilityAction(moveDown) {
+                            onChange(draft.move(block.id, editableBlocks[index + 1].id))
                             true
                         })
                     }

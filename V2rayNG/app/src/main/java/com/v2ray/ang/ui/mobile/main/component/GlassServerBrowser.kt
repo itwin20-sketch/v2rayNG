@@ -4,6 +4,8 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +17,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -267,15 +270,23 @@ internal fun GlassServerBrowser(
             verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
             SoftVpnSummary(uiState, selectedServer, palette, onConnectionDetails)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 ProfileMode.entries.forEach { mode ->
-                    val label = when (mode) {
-                        ProfileMode.Auto -> R.string.profile_auto
-                        ProfileMode.Wifi -> R.string.profile_wifi
-                        ProfileMode.Mobile -> R.string.soft_lte
+                    val (label, icon) = when (mode) {
+                        ProfileMode.Auto -> R.string.profile_auto to R.drawable.ic_catalog_auto
+                        ProfileMode.Wifi -> R.string.profile_wifi to R.drawable.ic_catalog_wifi
+                        ProfileMode.Mobile -> R.string.soft_lte to R.drawable.ic_catalog_lte
                     }
-                    BrowserChip(stringResource(label), profileFilter == mode, palette, Modifier.weight(1f)) {
-                        profileFilter = mode
+                    val active = profileFilter == mode
+                    Box(
+                        Modifier.width(48.dp).heightIn(min = 42.dp)
+                            .glassSurface(palette, GlassCardShape)
+                            .background(palette.accent.copy(alpha = if (active) 0.17f else 0f))
+                            .selectable(selected = active, role = Role.Tab, onClick = { profileFilter = mode }),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(painterResource(icon), stringResource(label), Modifier.size(20.dp),
+                            tint = if (active) palette.accent else palette.foreground)
                     }
                 }
             }
@@ -349,7 +360,7 @@ internal fun GlassServerBrowser(
                 listModifier,
                 state = listState,
                 contentPadding = listPadding,
-                verticalArrangement = Arrangement.spacedBy(3.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 if (isGroupPicker) {
                     val matchingGroups = groups.filter { it.remarks.contains(query, ignoreCase = true) }
@@ -470,10 +481,10 @@ private fun GlassBrowserServerRow(
                 .semantics { this.selected = selected }
                 .combinedClickable(onLongClickLabel = stringResource(R.string.acc_more),
                     onLongClick = { expanded = true }, onClick = onSelect)
-                .heightIn(min = if (policy.compact) 50.dp else 58.dp)
-                .padding(start = 9.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
+                .heightIn(min = if (policy.compact) 44.dp else 52.dp)
+                .padding(start = 7.dp, end = 2.dp, top = 1.dp, bottom = 1.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             if (flag == null) {
                 Icon(painterResource(R.drawable.ic_nav_servers_24dp), null, Modifier.size(20.dp), tint = palette.accent)
@@ -508,7 +519,7 @@ private fun GlassBrowserServerRow(
             val favoriteLabel = stringResource(if (favorite) R.string.glass_home_unfavorite else R.string.glass_home_favorite)
             IconButton(
                 onClick = onFavorite,
-                modifier = Modifier.size(44.dp).semantics { contentDescription = favoriteLabel },
+                modifier = Modifier.size(40.dp).semantics { contentDescription = favoriteLabel },
             ) {
                 Text(
                     if (favorite) "★" else "☆",
@@ -522,7 +533,6 @@ private fun GlassBrowserServerRow(
         }
         DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
             val options = listOf(
-                (if (favorite) R.string.glass_home_unfavorite else R.string.glass_home_favorite) to onFavorite,
                 (if (pinned) R.string.browser_unpin else R.string.browser_pin) to onPin,
                 R.string.browser_ping_one to onTest,
                 R.string.browser_country to onCountry,
