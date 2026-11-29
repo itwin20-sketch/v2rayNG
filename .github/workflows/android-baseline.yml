@@ -4,7 +4,7 @@ name: Android baseline APK
   workflow_dispatch:
     inputs:
       screenshots:
-        description: Capture the home and server screens in light and dark mode
+        description: Capture Android previews, including release checks on the RELAY 1.5 branch
         type: boolean
         default: false
       navigation:
@@ -114,7 +114,9 @@ jobs:
           adb shell settings put global animator_duration_scale 0
           adb install -g V2rayNG/app/build/outputs/apk/playstore/debug/*_x86_64.apk
           if [[ "$GITHUB_REF_NAME" == feature/relay-v1.5 ]]; then
-            if [[ "${{ inputs.navigation }}" == true ]]; then
+            if [[ "${{ inputs.screenshots }}" == true ]]; then
+              python3 .github/scripts/check-relay15-notification.py
+            elif [[ "${{ inputs.navigation }}" == true ]]; then
               python3 .github/scripts/check-relay15-navigation.py --tile-only
             else
               python3 .github/scripts/check-relay15-navigation.py
@@ -142,12 +144,12 @@ jobs:
           if-no-files-found: warn
 
       - name: Test and assemble the emulator APK
-        if: inputs.screenshots
+        if: ${{ inputs.screenshots && github.ref_name != 'feature/relay-v1.5' }}
         working-directory: V2rayNG
         run: ./gradlew :app:testPlaystoreDebugUnitTest :app:assemblePlaystoreDebug -PABI_FILTERS=x86_64 --stacktrace
 
       - name: Capture Android screen previews
-        if: inputs.screenshots
+        if: ${{ inputs.screenshots && github.ref_name != 'feature/relay-v1.5' }}
         timeout-minutes: 15
         run: |
           sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
@@ -290,7 +292,7 @@ jobs:
           done
 
       - name: Upload Android screenshots
-        if: ${{ always() && inputs.screenshots }}
+        if: ${{ always() && inputs.screenshots && github.ref_name != 'feature/relay-v1.5' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: android-screenshots
