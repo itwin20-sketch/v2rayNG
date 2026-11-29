@@ -19,7 +19,13 @@ object AppManagerUtil {
     suspend fun loadNetworkAppList(context: Context): ArrayList<AppInfo> =
         withContext(Dispatchers.IO) {
             val packageManager = context.packageManager
-            val applications = packageManager.getInstalledApplications(0).ifEmpty {
+            val installed = try {
+                packageManager.getInstalledApplications(0)
+            } catch (error: SecurityException) {
+                LogUtil.w(AppConfig.TAG, "Installed app enumeration unavailable: ${error.javaClass.simpleName}")
+                emptyList()
+            }
+            val applications = installed.ifEmpty {
                 val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
                 packageManager.queryIntentActivities(launcher, 0).mapNotNull { it.activityInfo?.applicationInfo }
                     .distinctBy { it.packageName }

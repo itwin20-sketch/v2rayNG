@@ -52,8 +52,7 @@ object SettingsManager {
      * @param context The application context.
      */
     private fun initRoutingRulesets(context: Context) {
-        val exist = MmkvManager.decodeRoutingRulesets()
-        if (exist.isNullOrEmpty()) {
+        if (MmkvManager.decodeSettingsString(AppConfig.PREF_ROUTING_RULESET) == null) {
             val rulesetList = getPresetRoutingRulesets(context)
             MmkvManager.encodeRoutingRulesets(rulesetList)
         }

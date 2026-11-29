@@ -147,34 +147,34 @@ fun RoutingSettingScreen(
                 isLoading = isLoading,
                 actions = {
                     if (advanced) {
-                    IconButton(onClick = onAddRule) {
-                        Icon(
-                            painterResource(R.drawable.ic_add_24dp),
-                            contentDescription = stringResource(R.string.acc_add_rule)
-                        )
-                    }
-                    Box {
-                        IconButton(onClick = { showMenu = true }) {
+                        IconButton(onClick = onAddRule) {
                             Icon(
-                                painterResource(R.drawable.ic_more_vert_24dp),
-                                contentDescription = stringResource(R.string.acc_more)
+                                painterResource(R.drawable.ic_add_24dp),
+                                contentDescription = stringResource(R.string.acc_add_rule)
                             )
                         }
-                        DropdownMenu(
-                            expanded = showMenu,
-                            onDismissRequest = { showMenu = false },
-                            containerColor = MaterialTheme.colorScheme.surface
-                        ) {
-                            AppDropdownMenuItems(RoutingMenuAction.entries, { it.labelRes }) { action ->
-                                showMenu = false
-                                when (action) {
-                                    RoutingMenuAction.ImportClipboard -> onImportClipboard()
-                                    RoutingMenuAction.ImportQRCode -> onImportQRcode()
-                                    RoutingMenuAction.ExportClipboard -> onExportClipboard()
+                        Box {
+                            IconButton(onClick = { showMenu = true }) {
+                                Icon(
+                                    painterResource(R.drawable.ic_more_vert_24dp),
+                                    contentDescription = stringResource(R.string.acc_more)
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = showMenu,
+                                onDismissRequest = { showMenu = false },
+                                containerColor = MaterialTheme.colorScheme.surface
+                            ) {
+                                AppDropdownMenuItems(RoutingMenuAction.entries, { it.labelRes }) { action ->
+                                    showMenu = false
+                                    when (action) {
+                                        RoutingMenuAction.ImportClipboard -> onImportClipboard()
+                                        RoutingMenuAction.ImportQRCode -> onImportQRcode()
+                                        RoutingMenuAction.ExportClipboard -> onExportClipboard()
+                                    }
                                 }
                             }
                         }
-                    }
                     }
                 }
             )
@@ -194,50 +194,51 @@ fun RoutingSettingScreen(
                     subtitle = stringResource(R.string.relay_routing_custom_notice), onClick = { advanced = true })
             }
         } else {
-        LazyColumn(
-            state = lazyListState,
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .verticalScrollbar(lazyListState),
-            contentPadding = NavigationBarsBottomPadding()
-        ) {
-            item(key = "domain_strategy") {
-                SettingsListItem(
-                    title = stringResource(R.string.routing_settings_domain_strategy),
-                    entries = domainStrategies,
-                    values = domainStrategies,
-                    selectedValue = domainStrategy,
-                    onSelected = { onDomainStrategySelected(it) }
-                )
-            }
-            item {
-                Text(
-                    text = stringResource(R.string.routing_settings_rule_title),
-                    style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier.padding(16.dp)
-                )
-            }
+            LazyColumn(
+                state = lazyListState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .verticalScrollbar(lazyListState),
+                contentPadding = NavigationBarsBottomPadding()
+            ) {
+                item(key = "domain_strategy") {
+                    SettingsListItem(
+                        title = stringResource(R.string.routing_settings_domain_strategy),
+                        entries = domainStrategies,
+                        values = domainStrategies,
+                        selectedValue = domainStrategy,
+                        onSelected = { onDomainStrategySelected(it) }
+                    )
+                }
+                item {
+                    Text(
+                        text = stringResource(R.string.routing_settings_rule_title),
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.padding(16.dp)
+                    )
+                }
 
-            itemsIndexed(
-                items = rulesets,
-                key = { _, ruleset -> ruleset.id }
-            ) { index, ruleset ->
-                ReorderableItem(reorderableState, key = ruleset.id) { isDragging ->
-                    ReorderableListItem(
-                        scope = this,
-                        isDragging = isDragging
-                    ) {
-                        RoutingRulesetItem(
-                            ruleset = ruleset,
-                            onEdit = { onEditRule(index) },
-                            onEnabledChange = { checked ->
-                                val updated = ruleset.copy(enabled = checked)
-                                viewModel.update(index, updated)
-                            }
-                        )
+                itemsIndexed(
+                    items = rulesets,
+                    key = { _, ruleset -> ruleset.id }
+                ) { index, ruleset ->
+                    ReorderableItem(reorderableState, key = ruleset.id) { isDragging ->
+                        ReorderableListItem(
+                            scope = this,
+                            isDragging = isDragging
+                        ) {
+                            RoutingRulesetItem(
+                                ruleset = ruleset,
+                                onEdit = { onEditRule(index) },
+                                onEnabledChange = { checked ->
+                                    val updated = ruleset.copy(enabled = checked)
+                                    viewModel.update(index, updated)
+                                }
+                            )
+                        }
+                        ItemDivider()
                     }
-                    ItemDivider()
                 }
             }
         }
