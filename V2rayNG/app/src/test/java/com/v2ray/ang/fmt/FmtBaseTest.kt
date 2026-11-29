@@ -12,6 +12,12 @@ class FmtBaseTest {
     private val fmt = object : FmtBase() {}
 
     @Test
+    fun vlessNameDecodesUriFragmentExactlyOnce() {
+        val parsed = VlessFmt.parse("vless://id@example.com:443?type=tcp#%D0%A2%D0%B5%D1%81%D1%82+%252F%2B")
+        assertEquals("Тест+%2F+", parsed?.remarks)
+    }
+
+    @Test
     fun queryValueKeepsUnencodedEqualsSigns() {
         val params = fmt.getQueryParam(
             URI("vless://id@example.com:443?type=ws&path=/ws?ed=2048&ech=AEX+/AEE==&security=tls")

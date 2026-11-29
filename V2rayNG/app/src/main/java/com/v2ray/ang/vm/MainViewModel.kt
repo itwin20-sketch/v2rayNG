@@ -1,6 +1,7 @@
 package com.v2ray.ang.vm
 
 import java.util.UUID
+import com.v2ray.ang.dto.DoctorServiceRequest
 import com.v2ray.ang.dto.DoctorProbe
 import com.v2ray.ang.dto.DoctorRequest
 import android.app.Application
@@ -704,6 +705,7 @@ class MainViewModel(
                     GroupMapItem(
                         id = it.guid,
                         remarks = subscriptionDisplayName(it.subscription) ?: getString(R.string.soft_subscription),
+                        subscriptionTitle = it.subscription.usageInfo?.title,
                     )
                 }
                 val selectedGroup = resolveSelectedGroup(groups)
@@ -819,6 +821,9 @@ class MainViewModel(
                         updateConfigViaSub(SubscriptionCache(subId, item))
                     }
                     when {
+                        result.unsupportedClientCount > 0 && result.unsupportedClientCount == result.failureCount && result.successCount == 0 ->
+                            toastError(R.string.subscription_unsupported_client)
+
                         result.successCount + result.failureCount + result.skipCount == 0 ->
                             toast(R.string.title_update_subscription_no_subscription)
 
@@ -1226,16 +1231,17 @@ class MainViewModel(
         }
     }
 
-    internal suspend fun doctorProbe(mode: DoctorRequest): DoctorProbe? {
+    internal suspend fun doctorProbe(mode: DoctorRequest, serviceRequest: DoctorServiceRequest? = null): DoctorProbe? {
+        if (doctorReply != null) return null
         val request = UUID.randomUUID().toString() to CompletableDeferred<DoctorProbe?>()
         doctorReply = request
         return try {
-            MessageHelper.sendMsg2ServiceForResult(app, AppConfig.MSG_DOCTOR_PROBE, mode.name, request.first,
+            MessageHelper.sendMsg2ServiceForResult(app, AppConfig.MSG_DOCTOR_PROBE, serviceRequest?.encode() ?: mode.name, request.first,
                 AppConfig.BROADCAST_ACTION_DOCTOR) { accepted ->
                 if (!accepted) request.second.complete(null)
             }
             withTimeoutOrNull(when (mode) {
-                DoctorRequest.Deep -> 85_000L
+                DoctorRequest.Deep, DoctorRequest.Services -> 85_000L
                 DoctorRequest.Latency -> 50_000L
                 DoctorRequest.Quick, DoctorRequest.Monitor -> 26_000L
             }) { request.second.await() }

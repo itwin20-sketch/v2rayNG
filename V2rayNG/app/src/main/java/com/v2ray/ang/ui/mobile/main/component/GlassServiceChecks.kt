@@ -140,12 +140,7 @@ internal fun GlassServiceChecks(
                 }
             }
         }
-        val status = when (state.connection) {
-            ServiceConnection.Disconnected -> R.string.svc_connect_vpn
-            ServiceConnection.Waiting -> R.string.svc_waiting
-            ServiceConnection.Unavailable -> R.string.svc_no_proxy
-            ServiceConnection.Ready -> if (visible.isEmpty()) R.string.svc_empty else null
-        }
+        val status = state.connection.notice() ?: R.string.svc_empty.takeIf { visible.isEmpty() }
         if (status != null) Text(stringResource(status), Modifier.padding(bottom = 6.dp),
             color = palette.secondary, style = MaterialTheme.typography.bodySmall)
         if (layout != null && visible.isNotEmpty()) {
@@ -344,6 +339,14 @@ private fun serviceStatus(checking: Boolean, result: ServiceCheckResult?): Int =
     else -> R.string.svc_unchecked
 }
 
+private fun ServiceConnection.notice(): Int? = when (this) {
+    ServiceConnection.Disconnected -> R.string.svc_connect_vpn
+    ServiceConnection.Waiting -> R.string.svc_waiting
+    ServiceConnection.Unavailable -> R.string.svc_no_proxy
+    ServiceConnection.CustomUnavailable -> R.string.svc_custom_no_route
+    ServiceConnection.Ready -> null
+}
+
 @Composable
 private fun ServiceDetails(
     service: InternetService,
@@ -363,9 +366,7 @@ private fun ServiceDetails(
         }
         Text(stringResource(category), color = palette.secondary)
         Text(stringResource(serviceStatus(checking, result)), color = palette.foreground, fontWeight = FontWeight.SemiBold)
-        if (state.connection == ServiceConnection.Disconnected) {
-            Text(stringResource(R.string.svc_connect_vpn), color = palette.secondary)
-        }
+        state.connection.notice()?.let { Text(stringResource(it), color = palette.secondary) }
         result?.latencyMillis?.let { time ->
             Text(stringResource(R.string.svc_latency, time), color = palette.foreground)
         }

@@ -8,4 +8,8 @@
     <string name="soft_subscription">Subscription</string>
     <string name="soft_clipboard">Import from clipboard</string>
     <string name="soft_qr" translatable="false">QR</string>
+    <string name="catalog_network">Server network category</string>
+    <string name="catalog_both_networks">Wi-Fi and LTE</string>
+    <string name="subscription_unsupported_client">The provider reported that it does not support this client. The saved servers were kept.</string>
+    <string name="svc_custom_no_route">VPN route for this CUSTOM profile could not be verified. External checks are unavailable.</string>
 </resources>

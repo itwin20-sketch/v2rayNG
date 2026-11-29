@@ -6,4 +6,8 @@
     <string name="soft_update">تحديث</string>
     <string name="soft_subscription">اشتراك</string>
     <string name="soft_clipboard">استيراد من الحافظة</string>
+    <string name="catalog_network">فئة شبكة الخادم</string>
+    <string name="catalog_both_networks">Wi-Fi وLTE</string>
+    <string name="subscription_unsupported_client">أفاد المزوّد بأن هذا العميل غير مدعوم. تم الاحتفاظ بالخوادم المحفوظة.</string>
+    <string name="svc_custom_no_route">تعذّر التحقق من مسار VPN لهذا الملف CUSTOM. الفحوص الخارجية غير متاحة.</string>
 </resources>

@@ -24,6 +24,7 @@ import com.v2ray.ang.fmt.V2rayNFmt
 import com.v2ray.ang.fmt.VlessFmt
 import com.v2ray.ang.fmt.VmessFmt
 import com.v2ray.ang.fmt.WireguardFmt
+import com.v2ray.ang.util.SubscriptionHttpException
 import com.v2ray.ang.util.HttpUtil
 import com.v2ray.ang.util.JsonUtil
 import com.v2ray.ang.util.LogUtil
@@ -192,15 +193,9 @@ object AngConfigManager {
         onSubscriptionUpdate: ((SubscriptionUpdateResult) -> Unit)? = null,
     ): Pair<Int, Int> {
         return try {
-            var count = parseBatchConfig(Utils.decode(server), subid, append)
-            if (count <= 0) {
-                count = parseBatchConfig(server, subid, append)
-            }
-            if (count <= 0) {
-                count = parseCustomConfigServer(server, subid, append)
-            }
-
-            val imported = parseBatchSubscription(server).ifEmpty { parseBatchSubscription(Utils.decode(server)) }
+            val count = parseConfigViaSub(server, subid, append)
+            val imported = subscriptionPayloads(server, Utils::decode)
+                .firstNotNullOfOrNull { parseBatchSubscription(it).takeIf(List<SubscriptionCache>::isNotEmpty) }.orEmpty()
             if (imported.isNotEmpty()) {
                 val result = imported.fold(SubscriptionUpdateResult()) { total, subscription ->
                     total + updateConfigViaSub(subscription)
@@ -260,8 +255,9 @@ object AngConfigManager {
             val configs = mutableListOf<ProfileItem>()
             val v2raynLines = mutableListOf<String>()
 
-            servers.lines()
-                .distinct()
+            servers.lineSequence()
+                .map(::normalizeSubscriptionText)
+                .distinct().toList()
                 .reversed()
                 .forEach {
                     if (it.startsWith(AppConfig.V2RAYNFMTS, ignoreCase = true)) {
@@ -335,70 +331,26 @@ object AngConfigManager {
         if (server == null) {
             return 0
         }
-        if (server.contains("inbounds")
-            && server.contains("outbounds")
-            && server.contains("routing")
-        ) {
-            try {
-                val serverList: Array<Any> =
-                    JsonUtil.fromJson(server, Array<Any>::class.java) ?: arrayOf()
-
-                if (serverList.isNotEmpty()) {
-                    val configs = serverList.reversed().map { srv ->
-                        val config = CustomFmt.parse(JsonUtil.toJson(srv))
-                        config.subscriptionId = subid
-                        config.description = generateDescription(config)
-                        ParsedProfile(
-                            profile = config,
-                            rawConfig = JsonUtil.toJsonPretty(srv) ?: "",
-                        )
-                    }
-                    commitProfiles(configs, subid, append)
-                    return configs.size
+        val trimmed = normalizeSubscriptionText(server)
+        if (trimmed.startsWith('{') || trimmed.startsWith('[') && !trimmed.startsWith("[Interface]")) {
+            val configs = try {
+                customSubscriptionObjects(trimmed).asReversed().map { entry ->
+                    val raw = if (trimmed.startsWith('{')) trimmed else JsonUtil.toJsonPretty(entry) ?: entry.toString()
+                    val (config, payload) = if (entry.has("outbounds")) CustomFmt.parse(raw) to raw
+                        else CustomOutboundFmt.parse(raw)
+                    config.subscriptionId = subid
+                    config.description = generateDescription(config)
+                    ParsedProfile(config, payload)
                 }
-            } catch (e: ProfileStorageException) {
-                throw e
-            } catch (e: Exception) {
-                LogUtil.e(AppConfig.TAG, "Failed to parse custom config server JSON array", e)
+            } catch (error: Exception) {
+                LogUtil.w(AppConfig.TAG, "Subscription JSON parsing failed: ${error.javaClass.simpleName}")
+                return 0
             }
-
+            if (configs.isNotEmpty()) commitProfiles(configs, subid, append)
+            return configs.size
+        } else if (trimmed.startsWith("[Interface]") && trimmed.contains("[Peer]")) {
             try {
-                // For compatibility
-                val config = CustomFmt.parse(server)
-                config.subscriptionId = subid
-                config.description = generateDescription(config)
-                commitProfiles(
-                    configs = listOf(ParsedProfile(config, server)),
-                    subid = subid,
-                    append = append,
-                )
-                return 1
-            } catch (e: ProfileStorageException) {
-                throw e
-            } catch (e: Exception) {
-                LogUtil.e(AppConfig.TAG, "Failed to parse custom config server as single config", e)
-            }
-            return 0
-        } else if (!server.contains("outbounds") && server.contains("protocol")) {
-            try {
-                val (config, rawOutbound) = CustomOutboundFmt.parse(server)
-                config.subscriptionId = subid
-                config.description = generateDescription(config)
-                commitProfiles(
-                    configs = listOf(ParsedProfile(config, rawOutbound)),
-                    subid = subid,
-                    append = append,
-                )
-                return 1
-            } catch (e: ProfileStorageException) {
-                throw e
-            } catch (e: Exception) {
-                LogUtil.e(AppConfig.TAG, "Failed to parse custom outbound", e)
-            }
-            return 0
-        } else if (server.startsWith("[Interface]") && server.contains("[Peer]")) {
-            try {
-                val config = WireguardFmt.parseWireguardConfFile(server)
+                val config = WireguardFmt.parseWireguardConfFile(trimmed)
                 config.subscriptionId = subid
                 config.description = generateDescription(config)
                 commitProfiles(
@@ -538,6 +490,10 @@ object AngConfigManager {
                     ),
                     captureUsageInfo
                 )
+            } catch (rejected: SubscriptionHttpException) {
+                LogUtil.w(AppConfig.TAG, "Subscription ${it.guid}: HTTP ${rejected.status}")
+                return SubscriptionUpdateResult(failureCount = 1,
+                    unsupportedClientCount = if (isUnsupportedSubscriptionClient(rejected.responseText)) 1 else 0)
             } catch (e: Exception) {
                 LogUtil.e(AppConfig.TAG, "Subscription ${it.guid}: proxy request failed (${e.javaClass.simpleName})")
                 ""
@@ -552,6 +508,10 @@ object AngConfigManager {
                         ),
                         captureUsageInfo
                     )
+                } catch (rejected: SubscriptionHttpException) {
+                    LogUtil.w(AppConfig.TAG, "Subscription ${it.guid}: HTTP ${rejected.status}")
+                    return SubscriptionUpdateResult(failureCount = 1,
+                        unsupportedClientCount = if (isUnsupportedSubscriptionClient(rejected.responseText)) 1 else 0)
                 } catch (e: Exception) {
                     LogUtil.e(AppConfig.TAG, "Subscription ${it.guid}: direct request failed (${e.javaClass.simpleName})")
                     ""
@@ -561,6 +521,9 @@ object AngConfigManager {
                 return SubscriptionUpdateResult(failureCount = 1)
             }
 
+            if (subscriptionPayloads(configText, Utils::decode).any(::isUnsupportedSubscriptionClient)) {
+                return SubscriptionUpdateResult(failureCount = 1, unsupportedClientCount = 1)
+            }
             val count = parseConfigViaSub(configText, it.guid, false)
             if (count > 0) {
                 it.subscription.lastUpdated = System.currentTimeMillis()
@@ -626,14 +589,16 @@ object AngConfigManager {
      * @return The number of configurations parsed.
      */
     private fun parseConfigViaSub(server: String?, subid: String, append: Boolean): Int {
-        var count = parseBatchConfig(Utils.decode(server), subid, append)
-        if (count <= 0) {
-            count = parseBatchConfig(server, subid, append)
+        for (payload in subscriptionPayloads(server, Utils::decode)) {
+            if (isUnsupportedSubscriptionClient(payload)) return 0
+            val count = if (payload.startsWith('{') || payload.startsWith('[')) {
+                parseCustomConfigServer(payload, subid, append)
+            } else {
+                parseBatchConfig(payload, subid, append)
+            }
+            if (count > 0) return count
         }
-        if (count <= 0) {
-            count = parseCustomConfigServer(server, subid, append)
-        }
-        return count
+        return 0
     }
 
     private fun importUrlAsSubscription(url: String, uri: URI): SubscriptionCache {

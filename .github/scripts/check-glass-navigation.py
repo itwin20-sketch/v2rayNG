@@ -121,6 +121,8 @@ def check_catalog():
     tap("Done")
     tap("LTE")
     locate("LTE", selected=True)
+    locate("No matching servers")
+    tap("Auto")
     locate("Fixture-00")
     capture("servers-light")
     starting = current_fixture()
@@ -133,7 +135,7 @@ def check_catalog():
     tap("Servers", bottom=True)
     locate(scrolled)
     assert current_fixture() == scrolled
-    locate("LTE", selected=True)
+    locate("Auto", selected=True)
     tap("Search", bottom=True)
     adb("shell", "input", "text", "Fixture-01")
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
@@ -141,7 +143,7 @@ def check_catalog():
     tap("Subscriptions", bottom=True)
     tap("Servers", bottom=True)
     locate("Fixture-01")
-    locate("LTE", selected=True)
+    locate("Auto", selected=True)
     tap("Cancel", bottom=True)
 
 

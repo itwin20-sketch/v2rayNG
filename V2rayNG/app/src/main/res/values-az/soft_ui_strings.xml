@@ -6,4 +6,8 @@
     <string name="soft_update">Yenilə</string>
     <string name="soft_subscription">Abunəlik</string>
     <string name="soft_clipboard">Mübadilə buferindən</string>
+    <string name="catalog_network">Serverin şəbəkə kateqoriyası</string>
+    <string name="catalog_both_networks">Wi-Fi və LTE</string>
+    <string name="subscription_unsupported_client">Provayder bu müştərinin dəstəklənmədiyini bildirdi. Saxlanmış serverlər qorundu.</string>
+    <string name="svc_custom_no_route">Bu CUSTOM profili üçün VPN marşrutu təsdiqlənmədi. Xarici yoxlamalar əlçatan deyil.</string>
 </resources>

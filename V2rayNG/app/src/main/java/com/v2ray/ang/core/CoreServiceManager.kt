@@ -13,12 +13,12 @@ import android.os.ParcelFileDescriptor
 import android.system.OsConstants
 import androidx.core.content.ContextCompat
 import android.os.SystemClock
-import com.google.gson.JsonParser
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.contracts.IDialerService
 import com.v2ray.ang.contracts.ServiceControl
 import com.v2ray.ang.dto.ConnectionTestResult
 import com.v2ray.ang.dto.OutboundTrafficStat
+import com.v2ray.ang.dto.DoctorServiceRequest
 import com.v2ray.ang.dto.DoctorProbe
 import com.v2ray.ang.dto.DoctorRequest
 import com.v2ray.ang.dto.DoctorSample
@@ -28,6 +28,7 @@ import com.v2ray.ang.handler.ServiceCatalog
 import com.v2ray.ang.handler.ServiceCheckResult
 import com.v2ray.ang.handler.ServiceCheckTransport
 import com.v2ray.ang.handler.ServiceIssue
+import com.v2ray.ang.handler.ServiceLayoutStorage
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.enums.BrowserDialerMode
 import com.v2ray.ang.extension.delay
@@ -89,6 +90,7 @@ object CoreServiceManager {
     private var cachedHealth: Pair<Long, DoctorSample>? = null
     @Volatile
     private var doctorTransport: ServiceCheckTransport? = null
+    private var doctorProfileGuid: String? = null
     private val restartScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var restartJob: Job? = null
 
@@ -203,6 +205,7 @@ object CoreServiceManager {
         cachedHealth = null
         smartRouteVerified = canProbeSmartRoute(result.content)
         doctorTransport = if (service is VpnService) createDoctorTransport(result.content) else null
+        doctorProfileGuid = guid.takeIf { service is VpnService }
         coreController.startLoop(result.content, tunFd)
 
         if (!isRunning()) {
@@ -243,6 +246,7 @@ object CoreServiceManager {
         smartHealthScope.coroutineContext.cancelChildren()
         smartRouteVerified = false
         doctorTransport = null
+        doctorProfileGuid = null
         connectionTestScope.coroutineContext.cancelChildren()
         val service = getService() ?: return false
         cancelSmartHealth(service)
@@ -317,6 +321,7 @@ object CoreServiceManager {
             isReloading = true
             smartHealthScope.coroutineContext.cancelChildren()
             doctorTransport = null
+            doctorProfileGuid = null
             connectionTestScope.coroutineContext.cancelChildren()
             LogUtil.i(AppConfig.TAG, "StartCore-Manager: Core reload start...")
 
@@ -410,42 +415,51 @@ object CoreServiceManager {
 
     private fun createDoctorTransport(config: String): ServiceCheckTransport? {
         val port = SettingsManager.getHttpPort()
-        if (!Utils.isXray() || port !in 1..65535 || currentConfig?.configType == com.v2ray.ang.enums.EConfigType.CUSTOM ||
-            !canProbeSmartRoute(config, setOf("socks"))
-        ) return null
-        val hasListener = runCatching {
-            JsonParser.parseString(config).asJsonObject.getAsJsonArray("inbounds").any {
-                val inbound = it.asJsonObject
-                inbound.get("tag")?.asString == "socks" && inbound.get("protocol")?.asString == "socks" &&
-                    inbound.get("port")?.asInt == port
-            }
-        }.getOrDefault(false)
-        if (!hasListener) return null
+        val custom = currentConfig?.configType == com.v2ray.ang.enums.EConfigType.CUSTOM
+        if (!Utils.isXray() || !canUseDiagnosticProxy(config, port, custom)) return null
         val username = SettingsManager.getSocksUsername()
         val password = SettingsManager.getSocksPassword()
         return ServiceCheckTransport(port, if (username != null && password != null) Credentials.basic(username, password) else null)
     }
 
-    private fun checkDoctor(service: Service, mode: DoctorRequest, id: String): Boolean {
+    private fun checkDoctor(
+        service: Service,
+        mode: DoctorRequest,
+        id: String,
+        serviceRequest: DoctorServiceRequest?,
+    ): Boolean {
         if (service !is VpnService || id.length != 36 || doctorJob?.isActive == true || isReloading) return false
+        if (mode == DoctorRequest.Services && (serviceRequest == null || serviceRequest.guid != doctorProfileGuid)) return false
         doctorRequestId = id
         doctorJob = smartHealthScope.launch {
             val descriptor = currentVpnInterface
             val running = isRunning()
             val tun = descriptor?.fileDescriptor?.valid() == true
+            val transport = doctorTransport
+            val custom = currentConfig?.configType == com.v2ray.ang.enums.EConfigType.CUSTOM
             val snapshot = DoctorProbe(System.currentTimeMillis(), running, tun,
-                hasVpnLockdown(service).takeIf { Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q }, smartRouteVerified)
+                hasVpnLockdown(service).takeIf { Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q }, smartRouteVerified && !custom,
+                transportAvailable = running && tun && transport != null, customConfiguration = custom)
             if (!running || !tun) {
                 MessageHelper.sendMsg2UI(service, AppConfig.MSG_DOCTOR_RESULT, snapshot, id)
                 return@launch
             }
-            val transport = doctorTransport
             val result = coroutineScope {
                 val extra = async { if (mode == DoctorRequest.Quick || mode == DoctorRequest.Deep) transport?.egress() else null }
                 val services = async {
-                    if (mode != DoctorRequest.Deep || transport == null) return@async emptyMap()
+                    if (transport == null) return@async emptyMap()
+                    val targets = when (mode) {
+                        DoctorRequest.Deep -> ServiceCatalog.defaults
+                        DoctorRequest.Services -> {
+                            val ids = serviceRequest?.ids.orEmpty()
+                            if (ids.isEmpty()) return@async emptyMap()
+                            val layout = ServiceLayoutStorage.decode(MmkvManager.decodeSettingsString(AppConfig.PREF_SERVICE_LAYOUT))
+                            layout.all.filter { it.id in ids }
+                        }
+                        else -> return@async emptyMap()
+                    }
                     val workers = Semaphore(3)
-                    ServiceCatalog.defaults.map { entry ->
+                    targets.map { entry ->
                         async {
                             entry.id to workers.withPermit {
                                 try {
@@ -461,9 +475,11 @@ object CoreServiceManager {
                         }
                     }.awaitAll().toMap()
                 }
-                val samples = List(if (mode == DoctorRequest.Deep || mode == DoctorRequest.Latency) 3 else 1) { index ->
-                    sampleHealth(fresh = index > 0)
-                }.filterNotNull()
+                val samples = if (mode == DoctorRequest.Services || custom) emptyList() else {
+                    List(if (mode == DoctorRequest.Deep || mode == DoctorRequest.Latency) 3 else 1) { index ->
+                        sampleHealth(fresh = index > 0)
+                    }.filterNotNull()
+                }
                 snapshot.copy(samples = samples, egress = extra.await(), services = services.await())
             }
             ensureActive()
@@ -493,9 +509,11 @@ object CoreServiceManager {
             val message = intent ?: return
             when (message.getIntExtra("key", 0)) {
                 AppConfig.MSG_DOCTOR_PROBE -> {
-                    val mode = DoctorRequest.entries.firstOrNull { it.name == message.getStringExtra("content") }
+                    val payload = message.getStringExtra("content")
+                    val services = DoctorServiceRequest.decode(payload)
+                    val mode = if (services != null) DoctorRequest.Services else DoctorRequest.entries.firstOrNull { it.name == payload }
                     val id = message.getStringExtra(MessageHelper.EXTRA_REQUEST_ID).orEmpty()
-                    if (isOrderedBroadcast && mode != null && checkDoctor(service, mode, id)) resultCode = Activity.RESULT_OK
+                    if (isOrderedBroadcast && mode != null && checkDoctor(service, mode, id, services)) resultCode = Activity.RESULT_OK
                 }
                 AppConfig.MSG_DOCTOR_CANCEL -> {
                     if (doctorRequestId == message.getStringExtra("content")) doctorJob?.cancel()

@@ -6,4 +6,8 @@
     <string name="soft_update">হালনাগাদ করুন</string>
     <string name="soft_subscription">সাবস্ক্রিপশন</string>
     <string name="soft_clipboard">ক্লিপবোর্ড থেকে আমদানি</string>
+    <string name="catalog_network">সার্ভারের নেটওয়ার্ক বিভাগ</string>
+    <string name="catalog_both_networks">Wi-Fi ও LTE</string>
+    <string name="subscription_unsupported_client">প্রদানকারী জানিয়েছে এই ক্লায়েন্ট সমর্থিত নয়। সংরক্ষিত সার্ভার রাখা হয়েছে।</string>
+    <string name="svc_custom_no_route">এই CUSTOM প্রোফাইলের VPN পথ যাচাই করা যায়নি। বাহ্যিক পরীক্ষা অনুপলব্ধ।</string>
 </resources>

@@ -444,7 +444,8 @@ private fun doctorChecks(state: DoctorSnapshot?): List<DoctorCheck> {
         DoctorCheck(R.string.doctor_mtu, if (mtuWarning) CheckStatus.Warning else checkStatus(true.takeIf { link?.mtu != null }), R.string.doctor_mtu_note,
             link?.let { state.at }, link?.mtu?.let { stringResource(R.string.doctor_mtu_value, it) }),
         DoctorCheck(R.string.doctor_route, if (probe?.nativeRoute == false) CheckStatus.Warning else checkStatus(probe?.nativeRoute),
-            R.string.doctor_route_note, probe?.at, link?.let { properties ->
+            if (probe?.customConfiguration == true && !probe.transportAvailable) R.string.svc_custom_no_route
+            else R.string.doctor_route_note, probe?.at, link?.let { properties ->
                 listOfNotNull("IPv4".takeIf { properties.defaultIpv4 }, "IPv6".takeIf { properties.defaultIpv6 })
                     .joinToString(" / ").takeIf(String::isNotEmpty)?.let { found -> stringResource(R.string.doctor_default_routes, found) }
             }),

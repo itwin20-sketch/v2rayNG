@@ -1,5 +1,12 @@
 package com.v2ray.ang.ui.main
 
+import com.v2ray.ang.ui.mobile.main.CatalogNetwork
+import com.v2ray.ang.ui.mobile.main.ProfileMode
+import com.v2ray.ang.ui.mobile.main.ProfileNetwork
+import com.v2ray.ang.ui.mobile.main.ProfileRules
+import com.v2ray.ang.ui.mobile.main.catalogMode
+import com.v2ray.ang.ui.mobile.main.catalogNetworkLabel
+import com.v2ray.ang.ui.mobile.main.filterCatalogNetwork
 import com.v2ray.ang.ui.mobile.main.ServerBrowserPolicy
 import com.v2ray.ang.ui.mobile.main.ServerCandidate
 import com.v2ray.ang.ui.mobile.main.ServerRegion
@@ -12,6 +19,37 @@ import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
 
 class ServerBrowserPolicyTest {
+    @Test
+    fun catalogUsesLabelsAndManualCategoriesWithoutChangingPing() {
+        assertEquals(CatalogNetwork.Wifi, catalogNetworkLabel("🇸🇪 Wi‑Fi Stockholm"))
+        assertEquals(CatalogNetwork.Mobile, catalogNetworkLabel("Стокгольм [LTE/5G]"))
+        assertEquals(CatalogNetwork.Both, catalogNetworkLabel("WiFi / mobile"))
+        assertEquals(null, catalogNetworkLabel("FILTER mobile01"))
+        val entries = listOf(
+            ServerCandidate("wifi", "Wi-Fi", "VLESS", 0, "SE", network = CatalogNetwork.Wifi),
+            ServerCandidate("mobile", "Mobile", "VLESS", -1, "SE", network = CatalogNetwork.Mobile),
+            ServerCandidate("unknown", "Unknown", "VLESS", 0, "DE"),
+        )
+        val selected = filterCatalogNetwork(entries, ProfileMode.Mobile, null)
+        assertEquals(listOf("mobile"), selected.map(ServerCandidate::guid))
+        assertEquals(-1L, selected.single().delay)
+        assertEquals(ProfileMode.Wifi, catalogMode(ProfileMode.Auto, ProfileNetwork.Wifi))
+        assertEquals(ProfileMode.Mobile, catalogMode(ProfileMode.Auto, ProfileNetwork.Mobile))
+        assertEquals(listOf("wifi", "unknown"),
+            filterCatalogNetwork(entries, ProfileMode.Wifi, null, includeUnclassified = true).map(ServerCandidate::guid))
+        assertEquals(emptyList<ServerCandidate>(),
+            filterCatalogNetwork(entries, ProfileMode.Mobile, ProfileRules(excludedCountries = setOf("SE"))))
+    }
+
+    @Test
+    fun catalogCategoryStorageReadsExistingUserPreferences() {
+        val original = ServerBrowserPolicy(favorites = listOf("wifi"), pinned = setOf("wifi"))
+        val versionOne = original.encode().substringBeforeLast('|').replaceFirst("2|", "1|")
+        assertEquals(original, ServerBrowserPolicy.decode(versionOne))
+        val changed = original.copy(networks = mapOf("wifi" to CatalogNetwork.Both))
+        assertEquals(changed, ServerBrowserPolicy.decode(changed.encode()))
+    }
+
     @Test
     fun automaticSelectionHonorsPriorityAndExclusions() {
         val germany = ServerCandidate("de", "Berlin", "VLESS", 38, "DE")

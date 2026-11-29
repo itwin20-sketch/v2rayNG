@@ -40,6 +40,61 @@ internal fun countryFromProfileFlag(label: String): String? {
 internal fun serverCountryFlag(code: String): String =
     code.map { String(Character.toChars(0x1F1E6 + (it - 'A'))) }.joinToString("")
 
+internal enum class CatalogNetwork(val id: String) {
+    Wifi("wifi"), Mobile("mobile"), Both("both");
+
+    fun matches(mode: ProfileMode): Boolean = when (mode) {
+        ProfileMode.Auto -> true
+        ProfileMode.Wifi -> this != Mobile
+        ProfileMode.Mobile -> this != Wifi
+    }
+}
+
+private val wifiLabel = Regex("""(?<![\p{L}\p{N}])wi[\p{Pd} _]*fi(?![\p{L}\p{N}])""", RegexOption.IGNORE_CASE)
+private val mobileLabel = Regex(
+    """(?<![\p{L}\p{N}])(?:lte|[345]g|mobile|cellular|мобильн(?:ый|ая|ые|ой)|сотов(?:ый|ая|ые|ой))(?![\p{L}\p{N}])""",
+    RegexOption.IGNORE_CASE,
+)
+
+/** A provider's label classifies a row for browsing. It supplies no health measurement. */
+internal fun catalogNetworkLabel(label: String): CatalogNetwork? {
+    val wifi = wifiLabel.containsMatchIn(label)
+    val mobile = mobileLabel.containsMatchIn(label)
+    return when {
+        wifi && mobile -> CatalogNetwork.Both
+        wifi -> CatalogNetwork.Wifi
+        mobile -> CatalogNetwork.Mobile
+        else -> null
+    }
+}
+
+internal fun catalogMode(filter: ProfileMode, network: ProfileNetwork): ProfileMode =
+    if (filter != ProfileMode.Auto) filter else when (network) {
+        ProfileNetwork.Wifi -> ProfileMode.Wifi
+        ProfileNetwork.Mobile -> ProfileMode.Mobile
+        else -> ProfileMode.Auto
+    }
+
+internal fun filterCatalogNetwork(
+    candidates: List<ServerCandidate>,
+    mode: ProfileMode,
+    rules: ProfileRules?,
+    includeUnclassified: Boolean = false,
+): List<ServerCandidate> {
+    val configuredIds = if (rules?.configured == true) (listOfNotNull(rules.primary) + rules.reserves).toHashSet()
+        else emptySet()
+    return candidates.filter { candidate ->
+        val category = candidate.network
+        val matches = when {
+            mode == ProfileMode.Auto -> true
+            category != null -> category.matches(mode)
+            candidate.guid in configuredIds -> true
+            else -> includeUnclassified
+        }
+        matches && rules?.allowsCountry(candidate.country) != false
+    }
+}
+
 internal data class ServerCandidate(
     val guid: String,
     val name: String,
@@ -47,6 +102,7 @@ internal data class ServerCandidate(
     val delay: Long,
     val country: String?,
     val countryName: String = "",
+    val network: CatalogNetwork? = null,
 ) {
     val region: ServerRegion? get() = ServerRegion.forCountry(country)
 }
@@ -61,6 +117,7 @@ internal data class ServerBrowserPolicy(
     val sortByDelay: Boolean = false,
     val hideUnavailable: Boolean = false,
     val compact: Boolean = true,
+    val networks: Map<String, CatalogNetwork> = emptyMap(),
 ) {
     fun toggleFavorite(guid: String): ServerBrowserPolicy =
         if (guid in favorites) copy(favorites = favorites - guid, pinned = pinned - guid)
@@ -128,7 +185,7 @@ internal data class ServerBrowserPolicy(
 
     fun encode(): String =
         listOf(
-            "1",
+            "2",
             favorites.joinToString(","),
             pinned.joinToString(","),
             countries.entries.joinToString(",") { "${it.key}:${it.value}" },
@@ -138,12 +195,15 @@ internal data class ServerBrowserPolicy(
             if (sortByDelay) "1" else "0",
             if (hideUnavailable) "1" else "0",
             if (compact) "1" else "0",
+            networks.entries.joinToString(",") { "${it.key}:${it.value.id}" },
         ).joinToString("|")
 
     companion object {
         fun decode(stored: String?, legacyFavorites: Set<String> = emptySet()): ServerBrowserPolicy {
             val values = stored.orEmpty().split('|')
-            if (values.size != 10 || values[0] != "1") return ServerBrowserPolicy(favorites = legacyFavorites.sorted())
+            if ((values.size != 10 || values[0] != "1") && (values.size != 11 || values[0] != "2")) {
+                return ServerBrowserPolicy(favorites = legacyFavorites.sorted())
+            }
             fun list(index: Int) = values[index].split(',').filter(String::isNotEmpty).distinct()
             fun regions(index: Int) = list(index).mapNotNull { id -> ServerRegion.entries.find { it.id == id } }
             val favorites = list(1)
@@ -163,6 +223,11 @@ internal data class ServerBrowserPolicy(
                 sortByDelay = values[7] == "1",
                 hideUnavailable = values[8] == "1",
                 compact = values[9] != "0",
+                networks = if (values.size == 11) list(10).mapNotNull { entry ->
+                    val guid = entry.substringBeforeLast(':', "")
+                    val category = CatalogNetwork.entries.find { it.id == entry.substringAfterLast(':') }
+                    if (guid.isNotBlank() && category != null) guid to category else null
+                }.toMap() else emptyMap(),
             )
         }
     }

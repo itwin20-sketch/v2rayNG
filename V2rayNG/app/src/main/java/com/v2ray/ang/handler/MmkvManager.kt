@@ -27,6 +27,7 @@ import com.v2ray.ang.dto.entities.SubscriptionItem
 import com.v2ray.ang.dto.entities.WebDavConfig
 import com.v2ray.ang.extension.moveGuid
 import com.v2ray.ang.util.JsonUtil
+import com.v2ray.ang.util.LogUtil
 import com.v2ray.ang.util.Utils
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -323,11 +324,8 @@ object MmkvManager {
         if (profiles.isEmpty()) return
 
         withProfileIndexLock {
-            val replacedServers = if (append) {
-                emptyList()
-            } else {
-                decodeServerList(subscriptionId).toList()
-            }
+            val previousOrder = decodeServerList(subscriptionId).toList()
+            val replacedServers = if (append) emptyList() else previousOrder
             val previous = replacedServers.associateWith(::decodeServerConfig)
             val retained = ProfileReplacement.unchangedProfileIds(previous, profiles) { old, fresh ->
                 serverRawStorage.decodeString(old) == rawConfigs[fresh]
@@ -343,22 +341,8 @@ object MmkvManager {
                     selectedProfile = previousSelection?.let(previous::get),
                 )
 
-            profiles.forEach { (guid, profile) ->
-                if (guid in retained) return@forEach
-                requireStorageWrite(
-                    profileFullStorage.encode(guid, JsonUtil.toJson(profile)),
-                    "Failed to save profile payload",
-                )
-                rawConfigs[guid]?.let { raw ->
-                    requireStorageWrite(
-                        serverRawStorage.encode(guid, raw),
-                        "Failed to save raw profile payload",
-                    )
-                }
-            }
-
             val serverList = if (append) {
-                decodeServerList(subscriptionId)
+                previousOrder.toMutableList()
             } else {
                 ProfileReplacement.findKeptGroups(
                     replacedProfiles = previous,
@@ -371,15 +355,39 @@ object MmkvManager {
                     serverList.add(0, guid)
                 }
             }
-            requireStorageWrite(
-                persistServerList(serverList, subscriptionId),
-                "Failed to publish profile index",
-            )
-            replacementSelection?.let { guid ->
+
+            var indexPublished = false
+            try {
+                profiles.forEach { (guid, profile) ->
+                    if (guid in retained) return@forEach
+                    requireStorageWrite(
+                        profileFullStorage.encode(guid, JsonUtil.toJson(profile)),
+                        "Failed to save profile payload",
+                    )
+                    rawConfigs[guid]?.let { raw ->
+                        requireStorageWrite(
+                            serverRawStorage.encode(guid, raw),
+                            "Failed to save raw profile payload",
+                        )
+                    }
+                }
+
                 requireStorageWrite(
-                    mainStorage.encode(KEY_SELECTED_SERVER, guid),
-                    "Failed to update selected profile",
+                    persistServerList(serverList, subscriptionId),
+                    "Failed to publish profile index",
                 )
+                indexPublished = true
+                replacementSelection?.let { guid ->
+                    requireStorageWrite(
+                        mainStorage.encode(KEY_SELECTED_SERVER, guid),
+                        "Failed to update selected profile",
+                    )
+                }
+            } catch (error: ProfileStorageException) {
+                val restored = !indexPublished || persistServerList(previousOrder, subscriptionId)
+                if (restored) removeProfilePayloads(profiles.keys - retained.keys)
+                else LogUtil.e(TAG, "Failed to restore subscription index: $subscriptionId")
+                throw error
             }
             if (replacedServers.isEmpty()) return@withProfileIndexLock
 

@@ -6,4 +6,8 @@
     <string name="soft_update">更新</string>
     <string name="soft_subscription">訂閱</string>
     <string name="soft_clipboard">從剪貼簿匯入</string>
+    <string name="catalog_network">伺服器網路類別</string>
+    <string name="catalog_both_networks">Wi-Fi 和 LTE</string>
+    <string name="subscription_unsupported_client">服務供應商回報不支援此用戶端。已儲存的伺服器仍然保留。</string>
+    <string name="svc_custom_no_route">無法驗證此 CUSTOM 設定的 VPN 路由。外部檢測無法使用。</string>
 </resources>

@@ -112,7 +112,7 @@ object SubscriptionInfoParser {
                 decodeBase64(value.substring(BASE64_PREFIX.length).trim())
 
             value.contains('%') ->
-                runCatching { URLDecoder.decode(value, "UTF-8") }.getOrDefault(value)
+                runCatching { URLDecoder.decode(value.replace("+", "%2B"), "UTF-8") }.getOrDefault(value)
 
             else -> value
         }

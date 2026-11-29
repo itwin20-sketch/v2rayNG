@@ -60,11 +60,14 @@ import com.v2ray.ang.ui.mobile.compose.GlassCardShape
 import com.v2ray.ang.ui.mobile.compose.GlassPalette
 import com.v2ray.ang.ui.mobile.compose.glassSurface
 import com.v2ray.ang.ui.mobile.compose.reorderableDragHandle
+import com.v2ray.ang.ui.mobile.main.CatalogNetwork
+import com.v2ray.ang.ui.mobile.main.catalogMode
+import com.v2ray.ang.ui.mobile.main.catalogNetworkLabel
+import com.v2ray.ang.ui.mobile.main.filterCatalogNetwork
 import com.v2ray.ang.ui.mobile.main.MainAction
 import com.v2ray.ang.ui.mobile.main.MainUiState
 import com.v2ray.ang.ui.mobile.main.ProfileMode
 import com.v2ray.ang.ui.mobile.main.ProfileRules
-import com.v2ray.ang.ui.mobile.main.ProfileServer
 import com.v2ray.ang.ui.mobile.main.catalogProfileRules
 import com.v2ray.ang.ui.mobile.main.ServerBrowserPolicy
 import com.v2ray.ang.ui.mobile.main.ServerCandidate
@@ -104,6 +107,8 @@ private data class BrowserFilterKey(
     val region: ServerRegion?,
     val tab: ServerBrowserTab,
     val rules: ProfileRules?,
+    val networkMode: ProfileMode,
+    val includeUnclassified: Boolean,
 )
 
 private data class BrowserResults(val key: BrowserFilterKey, val shown: List<ServerCandidate>, val testGuids: List<String>)
@@ -112,7 +117,6 @@ private data class BrowserIndex(
     val group: String? = null,
     val rows: Map<String, ServerRowUiModel> = emptyMap(),
     val candidates: List<ServerCandidate> = emptyList(),
-    val profileServers: Map<String, ProfileServer> = emptyMap(),
 )
 
 @Composable
@@ -134,10 +138,12 @@ internal fun GlassServerBrowser(
     var tab by rememberSaveable { mutableStateOf(ServerBrowserTab.All) }
     var profileFilter by rememberSaveable { mutableStateOf(ProfileMode.Auto) }
     val profileState by profiles.state.collectAsStateWithLifecycle()
+    val networkMode = catalogMode(profileFilter, profileState.link.network)
     val rules = catalogProfileRules(profileState.settings, profileState.link.network, profileFilter)
     var region by rememberSaveable { mutableStateOf<ServerRegion?>(null) }
     var groupId by rememberSaveable { mutableStateOf<String?>(null) }
     var dialog by rememberSaveable { mutableStateOf<String?>(null) }
+    var networkTarget by rememberSaveable { mutableStateOf<String?>(null) }
     var countryTarget by rememberSaveable { mutableStateOf<String?>(null) }
     var noMatch by rememberSaveable { mutableStateOf(false) }
     var catalogReady by remember { mutableStateOf(false) }
@@ -146,6 +152,9 @@ internal fun GlassServerBrowser(
     val currentPolicy = policy ?: ServerBrowserPolicy()
     val favorites = remember(currentPolicy.favorites) { currentPolicy.favorites.toHashSet() }
     val groups = uiState.groups.filter { it.id.isNotEmpty() }
+    val groupLabels = remember(groups) {
+        groups.associate { it.id to catalogNetworkLabel(listOfNotNull(it.remarks, it.subscriptionTitle).joinToString(" ")) }
+    }
     val activeGroup = if (tab == ServerBrowserTab.Groups) groupId?.takeIf { id -> groups.any { it.id == id } } else ""
     val catalogGroup = activeGroup.orEmpty()
     val groupFlow = remember(catalogGroup) { viewModel.serverGroupState(catalogGroup) }
@@ -154,7 +163,7 @@ internal fun GlassServerBrowser(
         viewModel.loadBrowserCatalog()
         catalogReady = true
     }
-    val index by produceState(BrowserIndex(), available.rows, currentPolicy.countries, locale, catalogGroup, uiState.isTesting) {
+    val index by produceState(BrowserIndex(), available.rows, currentPolicy.countries, currentPolicy.networks, groupLabels, locale, catalogGroup, uiState.isTesting) {
         if (uiState.isTesting && value.group == catalogGroup && value.rows.isNotEmpty()) return@produceState
         val rows = available.rows
         val countries = currentPolicy.countries
@@ -165,29 +174,23 @@ internal fun GlassServerBrowser(
                 val displayName = country?.let { code ->
                     displayNames.getOrPut(code) { Locale.Builder().setRegion(code).build().getDisplayCountry(locale) }
                 }.orEmpty()
-                ServerCandidate(row.guid, row.remarks, row.typeDescription, row.testDelayMillis, country, displayName)
+                val network = currentPolicy.networks[row.guid] ?: catalogNetworkLabel(row.remarks)
+                    ?: groupLabels[row.profile.subscriptionId]
+                ServerCandidate(row.guid, row.remarks, row.typeDescription, row.testDelayMillis, country, displayName, network)
             }
             BrowserIndex(
                 catalogGroup, rows.associateBy(ServerRowUiModel::guid), candidates,
-                candidates.associate { it.guid to ProfileServer(it.guid, it.name, it.country) },
             )
         }
     }
-    val filterKey = BrowserFilterKey(catalogGroup, query, region, tab, rules)
+    val filterKey = BrowserFilterKey(catalogGroup, query, region, tab, rules, networkMode, profileFilter == ProfileMode.Auto)
     val filtered by produceState<BrowserResults?>(null, index, currentPolicy, filterKey) {
         if (index.group != catalogGroup) return@produceState
         val requestedIndex = index
         if (query.isNotBlank()) delay(180)
         value = withContext(Dispatchers.Default) {
             val favoritesOnly = tab == ServerBrowserTab.Favorites
-            val relevant = when {
-                rules == null -> requestedIndex.candidates
-                rules.configured -> {
-                    val allowed = rules.candidates(requestedIndex.profileServers).mapTo(hashSetOf(), ProfileServer::guid)
-                    requestedIndex.candidates.filter { it.guid in allowed }
-                }
-                else -> requestedIndex.candidates.filter { rules.allowsCountry(it.country) }
-            }
+            val relevant = filterCatalogNetwork(requestedIndex.candidates, networkMode, rules, filterKey.includeUnclassified)
             val matching = currentPolicy.copy(hideUnavailable = false)
                 .filtered(relevant, favoritesOnly, region, query)
             BrowserResults(
@@ -259,6 +262,7 @@ internal fun GlassServerBrowser(
                 onPin = { viewModel.updateServerBrowserPolicy { it.togglePin(row.guid) } },
                 onTest = { viewModel.testServerDelays(catalogGroup, listOf(row.guid)) },
                 onCountry = { countryTarget = row.guid },
+                onNetwork = { networkTarget = row.guid },
                 onEdit = { onAction(MainAction.EditServer(row.guid, row.profile)) },
                 onMore = { onMore(row.guid, row.profile) },
             )
@@ -403,6 +407,26 @@ internal fun GlassServerBrowser(
             dialog = "filters"
         }
     }
+    networkTarget?.let { guid ->
+        BrowserDialog(R.string.catalog_network, palette, onClose = { networkTarget = null }) {
+            (listOf(null) + CatalogNetwork.entries).forEach { option ->
+                val title = when (option) {
+                    null -> R.string.profile_auto
+                    CatalogNetwork.Wifi -> R.string.profile_wifi
+                    CatalogNetwork.Mobile -> R.string.soft_lte
+                    CatalogNetwork.Both -> R.string.catalog_both_networks
+                }
+                TextButton(onClick = {
+                    viewModel.updateServerBrowserPolicy {
+                        it.copy(networks = if (option == null) it.networks - guid else it.networks + (guid to option))
+                    }
+                    networkTarget = null
+                }) {
+                    Text(stringResource(title))
+                }
+            }
+        }
+    }
     countryTarget?.let { guid ->
         BrowserCountryDialog(locale, palette, onClose = { countryTarget = null }) { code ->
             viewModel.updateServerBrowserPolicy {
@@ -454,6 +478,7 @@ private fun GlassBrowserServerRow(
     onPin: () -> Unit,
     onTest: () -> Unit,
     onCountry: () -> Unit,
+    onNetwork: () -> Unit,
     onEdit: () -> Unit,
     onMore: () -> Unit,
 ) {
@@ -536,6 +561,7 @@ private fun GlassBrowserServerRow(
                 (if (pinned) R.string.browser_unpin else R.string.browser_pin) to onPin,
                 R.string.browser_ping_one to onTest,
                 R.string.browser_country to onCountry,
+                R.string.catalog_network to onNetwork,
                 R.string.acc_edit to onEdit,
                 R.string.acc_more to onMore,
             )

@@ -12,26 +12,21 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.CreationExtras
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
-import com.v2ray.ang.enums.EConfigType
+import com.v2ray.ang.dto.DoctorRequest
+import com.v2ray.ang.dto.DoctorServiceRequest
 import com.v2ray.ang.handler.InternetService
 import com.v2ray.ang.handler.MmkvManager
-import com.v2ray.ang.handler.ServiceAvailability
 import com.v2ray.ang.handler.ServiceCheckResult
-import com.v2ray.ang.handler.ServiceCheckTransport
-import com.v2ray.ang.handler.ServiceIssue
 import com.v2ray.ang.handler.ServiceLayout
 import com.v2ray.ang.handler.ServiceLayoutStorage
-import com.v2ray.ang.handler.SettingsManager
-import com.v2ray.ang.ui.mobile.main.MainUiState
 import com.v2ray.ang.util.LogUtil
-import com.v2ray.ang.util.Utils
 import kotlinx.coroutines.CoroutineStart
+import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -43,14 +38,10 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
-import okhttp3.Credentials
-import kotlin.coroutines.cancellation.CancellationException
 
-internal enum class ServiceConnection { Disconnected, Waiting, Unavailable, Ready }
+internal enum class ServiceConnection { Disconnected, Waiting, Unavailable, CustomUnavailable, Ready }
 
 internal data class ServiceChecksState(
     val layout: ServiceLayout? = null,
@@ -62,14 +53,14 @@ internal data class ServiceChecksState(
 /** Mobile-only owner for observations and tests, independent of whether the home block is visible. */
 internal class ServiceChecksViewModel(
     application: Application,
-    vpnState: StateFlow<MainUiState>,
+    private val vpn: MainViewModel,
 ) : BaseViewModel(application) {
     private val model = MutableStateFlow(ServiceChecksState())
     val state = model.asStateFlow()
     private val layoutLock = Mutex()
-    private val workers = Semaphore(3)
-    private val checks = mutableMapOf<String, Job>()
-    private var transport: ServiceCheckTransport? = null
+    private val pending = linkedSetOf<String>()
+    private var checkJob: Job? = null
+    private var activeGuid: String? = null
 
     init {
         viewModelScope.launch {
@@ -79,7 +70,7 @@ internal class ServiceChecksViewModel(
             model.update { it.copy(layout = saved) }
         }
         viewModelScope.launch {
-            val connection = vpnState.map { status ->
+            val connection = vpn.uiState.map { status ->
                 if (status.isRunning && status.connectionTransition == null && !status.connectionError) {
                     status.selectedGuid?.let { Session(it, status.connectedAtElapsedMillis) }
                 } else null
@@ -97,12 +88,15 @@ internal class ServiceChecksViewModel(
                 }
                 if (session == null) return@collectLatest
                 delay(SETTLE_MS)
-                val next = withContext(Dispatchers.IO) { buildTransport(session.guid) }
-                transport = next
-                model.update {
-                    it.copy(connection = if (next == null) ServiceConnection.Unavailable else ServiceConnection.Ready)
+                val probe = vpn.doctorProbe(DoctorRequest.Services, DoctorServiceRequest(session.guid, emptySet()))
+                val status = when {
+                    probe?.transportAvailable == true -> ServiceConnection.Ready
+                    probe?.customConfiguration == true -> ServiceConnection.CustomUnavailable
+                    else -> ServiceConnection.Unavailable
                 }
-                if (next != null) {
+                model.update { it.copy(connection = status) }
+                if (status == ServiceConnection.Ready) {
+                    activeGuid = session.guid
                     val layout = model.map { it.layout }.filterNotNull().first()
                     check(layout.visible)
                 }
@@ -111,35 +105,36 @@ internal class ServiceChecksViewModel(
     }
 
     fun check(services: List<InternetService>) {
-        val client = transport ?: return
-        for (item in services) {
-            if (item.id in checks) continue
-            model.update { it.copy(running = it.running + item.id) }
-            viewModelScope.launch(start = CoroutineStart.LAZY) {
-                try {
-                    val result = workers.withPermit { client.check(item) }
-                    if (transport === client) model.update { it.copy(results = it.results + (item.id to result)) }
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (error: Exception) {
-                    // Exception messages may contain a private site URL. Log only the stable ID and type.
-                    LogUtil.w(AppConfig.TAG, "Service check error ${item.id}: ${error.javaClass.simpleName}")
-                    if (transport === client) model.update {
-                        val failure = ServiceCheckResult(ServiceAvailability.Unavailable, System.currentTimeMillis(),
-                            issue = ServiceIssue.Transport)
-                        it.copy(results = it.results + (item.id to failure))
+        val guid = activeGuid ?: return
+        val ids = services.map(InternetService::id).filterNot(model.value.running::contains)
+        if (ids.isEmpty()) return
+        pending.addAll(ids)
+        model.update { it.copy(running = it.running + ids) }
+        if (checkJob?.isActive == true) return
+        checkJob = viewModelScope.launch(start = CoroutineStart.LAZY) {
+            try {
+                while (pending.isNotEmpty()) {
+                    val batch = pending.take(12).toSet()
+                    pending.removeAll(batch)
+                    val result = vpn.doctorProbe(DoctorRequest.Services, DoctorServiceRequest(guid, batch))
+                    if (result?.transportAvailable != true) {
+                        activeGuid = null
+                        pending.clear()
+                        model.update { it.copy(connection = if (result?.customConfiguration == true) {
+                            ServiceConnection.CustomUnavailable
+                        } else ServiceConnection.Unavailable) }
+                        break
                     }
-                } finally {
-                    if (transport === client) {
-                        checks.remove(item.id)
-                        model.update { it.copy(running = it.running - item.id) }
-                    }
+                    model.update { it.copy(results = it.results + result.services, running = it.running - batch) }
                 }
-            }.also { job ->
-                checks[item.id] = job
-                job.start()
+            } finally {
+                if (checkJob === coroutineContext[Job]) {
+                    checkJob = null
+                    model.update { it.copy(running = emptySet()) }
+                }
             }
         }
+        checkJob?.start()
     }
 
     suspend fun save(layout: ServiceLayout): Boolean {
@@ -162,25 +157,12 @@ internal class ServiceChecksViewModel(
     }
 
     private fun stopChecks() {
-        transport = null
-        checks.values.forEach(Job::cancel)
-        checks.clear()
+        activeGuid = null
+        val running = checkJob
+        checkJob = null
+        running?.cancel()
+        pending.clear()
         model.update { it.copy(running = emptySet()) }
-    }
-
-    private fun buildTransport(guid: String): ServiceCheckTransport? {
-        if (!SettingsManager.isVpnMode() || MmkvManager.decodeSettingsBool(AppConfig.PREF_DYNAMIC_SOCKS_PORT)) return null
-        val profile = MmkvManager.decodeServerConfig(guid) ?: return null
-        if (profile.configType == EConfigType.CUSTOM) return null
-        if (!MmkvManager.decodeSettingsBool(AppConfig.PREF_ENABLE_LOCAL_PROXY, true) &&
-            !SettingsManager.isUsingHevTun() && !MmkvManager.decodeSettingsBool(AppConfig.PREF_ROOT_LAN_SHARING)
-        ) return null
-        val port = SettingsManager.getHttpPort()
-        if (port !in 1..65535) return null
-        val user = SettingsManager.getSocksUsername()
-        val password = SettingsManager.getSocksPassword()
-        val auth = if (Utils.isXray() && user != null && password != null) Credentials.basic(user, password) else null
-        return ServiceCheckTransport(port, auth)
     }
 
     private data class Session(val guid: String, val startedAt: Long?)
@@ -220,12 +202,12 @@ internal class ServiceChecksViewModel(
 
     class Factory(
         private val application: Application,
-        private val vpnState: StateFlow<MainUiState>,
+        private val vpn: MainViewModel,
     ) : ViewModelProvider.Factory {
         override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T {
             require(modelClass == ServiceChecksViewModel::class.java)
             @Suppress("UNCHECKED_CAST")
-            return ServiceChecksViewModel(application, vpnState) as T
+            return ServiceChecksViewModel(application, vpn) as T
         }
     }
 

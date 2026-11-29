@@ -127,7 +127,13 @@ class SubscriptionUpdateService : Service() {
         )
 
         if (forcedUpdate || MmkvManager.decodeSettingsBool(AppConfig.PREF_UPDATE_SUBSCRIPTION, false)) {
-            AngConfigManager.updateConfigViaSub(sub)
+            val result = AngConfigManager.updateConfigViaSub(sub)
+            if (result.successCount == 0) {
+                val reason = if (result.unsupportedClientCount > 0) R.string.subscription_unsupported_client
+                    else R.string.toast_failure
+                showNotification(this, R.string.title_pref_auto_update_subscription, getString(reason))
+                return
+            }
         }
 
         if (MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_TEST_AFTER_UPDATE_SUBSCRIPTION, false)) {

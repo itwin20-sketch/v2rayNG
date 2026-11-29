@@ -6,4 +6,8 @@
     <string name="soft_update">Обновить</string>
     <string name="soft_subscription">Подписка</string>
     <string name="soft_clipboard">Импорт из буфера</string>
+    <string name="catalog_network">Категория сети сервера</string>
+    <string name="catalog_both_networks">Wi-Fi и LTE</string>
+    <string name="subscription_unsupported_client">Провайдер сообщил, что клиент не поддерживается. Сохранённые серверы остались в списке.</string>
+    <string name="svc_custom_no_route">Безопасный маршрут VPN для CUSTOM не подтверждён. Внешние проверки недоступны.</string>
 </resources>

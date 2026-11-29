@@ -70,7 +70,7 @@ open class MainActivity : VpnConnectionActivity() {
     override val connectionViewModel: MainViewModel get() = mainViewModel
 
     private val serviceChecks by viewModels<ServiceChecksViewModel> {
-        ServiceChecksViewModel.Factory(application, mainViewModel.uiState)
+        ServiceChecksViewModel.Factory(application, mainViewModel)
     }
 
     private val profilesDelegate = viewModels<ConnectionProfilesViewModel> {

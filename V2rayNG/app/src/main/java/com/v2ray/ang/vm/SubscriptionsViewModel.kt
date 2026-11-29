@@ -109,7 +109,9 @@ class SubscriptionsViewModel(application: Application) : BaseViewModel(applicati
                     SettingsChangeManager.makeSetupGroupTab()
                     reload()
                     val result = update
-                    if (result != null && result.failureCount > 0) {
+                    if (result != null && result.unsupportedClientCount == result.failureCount && result.failureCount > 0) {
+                        toastError(R.string.subscription_unsupported_client)
+                    } else if (result != null && result.failureCount > 0) {
                         toast(getString(R.string.title_update_subscription_result, result.configCount,
                             result.successCount, result.failureCount, result.skipCount))
                     } else toastSuccess(R.string.toast_success)
@@ -154,6 +156,9 @@ class SubscriptionsViewModel(application: Application) : BaseViewModel(applicati
                 }
 
                 when {
+                    result.unsupportedClientCount > 0 && result.unsupportedClientCount == result.failureCount && result.successCount == 0 ->
+                        toastError(R.string.subscription_unsupported_client)
+
                     result.successCount + result.failureCount + result.skipCount == 0 ->
                         toast(R.string.title_update_subscription_no_subscription)
 
@@ -193,7 +198,7 @@ class SubscriptionsViewModel(application: Application) : BaseViewModel(applicati
         }
 
         if (subIds.isNotEmpty()) {
-            MessageHelper.sendMsg2SubscriptionService(app, SubscriptionUpdateMessage(AppConfig.MSG_SUB_UPDATE_START, false, subIds))
+            MessageHelper.sendMsg2SubscriptionService(app, SubscriptionUpdateMessage(AppConfig.MSG_SUB_UPDATE_START, true, subIds))
         }
 
         toast(R.string.subscription_updater_job_tips)

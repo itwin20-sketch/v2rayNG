@@ -22,6 +22,8 @@ import java.net.URI
 import java.net.URL
 import java.util.concurrent.TimeUnit
 
+internal class SubscriptionHttpException(val status: Int, val responseText: String) : IOException("HTTP $status")
+
 object HttpUtil {
 
     /**
@@ -215,7 +217,8 @@ object HttpUtil {
                     }
 
                     else -> {
-                        throw IOException("Request failed with status code ${response.code}")
+                        val message = runCatching { response.peekBody(4096).string() }.getOrDefault("")
+                        throw SubscriptionHttpException(response.code, message)
                     }
                 }
             }
