@@ -22,4 +22,7 @@
     <string name="relay_upstream">Based on v2rayNG · GPL-3.0</string>
     <string name="relay_ping">Ping</string>
     <string name="relay_upstream_name" translatable="false">v2rayNG</string>
+    <string name="relay_stop_ping">Stop ping test</string>
+    <string name="relay_update_no_releases">No RELAY release is available.</string>
+    <string name="relay_update_failed">The RELAY update source is unavailable or the APK could not be verified.</string>
 </resources>

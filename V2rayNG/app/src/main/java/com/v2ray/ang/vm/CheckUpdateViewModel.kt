@@ -9,6 +9,7 @@ import com.v2ray.ang.dto.CheckUpdateResult
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.UpdateCheckerManager
 import com.v2ray.ang.util.LogUtil
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -39,16 +40,19 @@ class CheckUpdateViewModel(application: Application) : BaseViewModel(application
     fun checkForUpdates() {
         launchLoading {
             try {
-                val result = UpdateCheckerManager.checkForUpdate(_checkPreRelease.value)
+                val result = UpdateCheckerManager.checkForUpdate(app, _checkPreRelease.value)
                 if (result.hasUpdate) {
                     _updateResult.value = result
                     _showUpdateDialog.value = true
                 } else {
-                    toastSuccess(R.string.update_already_latest_version)
+                    toast(if (result.error == "no_releases") R.string.relay_update_no_releases
+                    else R.string.update_already_latest_version)
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (e: Exception) {
                 LogUtil.e(AppConfig.TAG, "Failed to check for updates", e)
-                toastError(R.string.toast_failure)
+                toastError(R.string.relay_update_failed)
             }
         }
     }

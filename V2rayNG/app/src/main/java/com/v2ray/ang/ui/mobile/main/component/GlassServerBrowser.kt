@@ -344,7 +344,10 @@ internal fun GlassServerBrowser(
             dark = dark, state = uiState, canPing = shown.isNotEmpty() && !busy,
             subscriptionName = subscriptions.firstOrNull { it.id == catalogGroup }?.remarks?.takeIf(String::isNotBlank),
             onSubscriptions = { dialog = "subscriptions" }, onToggle = { onAction(MainAction.ToggleService) },
-            onPing = { viewModel.testServerDelays(catalogGroup, shown.map(ServerCandidate::guid), rejectIfRunning = true) },
+            onPing = {
+                if (uiState.bulkPingProgress != null) onAction(MainAction.CancelTesting)
+                else viewModel.testServerDelays(catalogGroup, shown.map(ServerCandidate::guid), rejectIfRunning = true)
+            },
             onNavigate = { section ->
                 when (section) {
                     MainSection.Subscriptions -> onNavigate(MainDestination.Subscriptions)

@@ -40,6 +40,7 @@ data class MainUiState(
     val connectionTransition: ConnectionTransition? = null,
     val profileManualStop: Int = 0,
     val isTesting: Boolean = false,
+    val bulkPingProgress: String? = null,
     val status: MainStatus = MainStatus.Disconnected,
     val searchQuery: String = "",
     val locateTarget: LocateTarget? = null,

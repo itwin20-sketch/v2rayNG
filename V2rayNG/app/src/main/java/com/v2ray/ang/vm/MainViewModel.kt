@@ -337,7 +337,7 @@ class MainViewModel(
 
             is MainServiceEvent.MeasureConfigNotify -> {
                 if (event.requestId == testRequests.bulk?.id) {
-                    _uiState.update { it.copy(status = MainStatus.TestProgress(event.progress)) }
+                    _uiState.update { it.copy(status = MainStatus.TestProgress(event.progress), bulkPingProgress = event.progress) }
                 }
             }
 
@@ -1137,6 +1137,7 @@ class MainViewModel(
         _uiState.update {
             it.copy(
                 isTesting = testRequests.isTesting,
+                bulkPingProgress = null,
                 status = if (testRequests.isTesting) MainStatus.Testing
                 else if (it.isRunning) MainStatus.Connected else MainStatus.Disconnected
             )
@@ -1161,7 +1162,7 @@ class MainViewModel(
         rejectIfRunning: Boolean = false,
     ) {
         if (serverGuids.isEmpty() || (rejectIfRunning && testRequests.isTesting)) return
-        cancelAllPing()
+        if (testRequests.isTesting) cancelAllPing()
         val request = testRequests.beginBulk(groupId)
         val message = TestServiceMessage(
             key = AppConfig.MSG_MEASURE_CONFIG_START,
@@ -1172,6 +1173,7 @@ class MainViewModel(
         _uiState.update {
             it.copy(
                 isTesting = true,
+                bulkPingProgress = "0/${serverGuids.distinct().size}",
                 status = MainStatus.Testing
             )
         }

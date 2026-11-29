@@ -112,10 +112,10 @@ internal fun RelayCatalogDock(
                     textAlign = TextAlign.Center)
             }
             RelayDockIcon(
-                icon = R.drawable.ic_relay_ping,
-                label = stringResource(R.string.title_real_ping_all_server),
-                caption = stringResource(R.string.relay_ping),
-                enabled = canPing,
+                icon = if (state.bulkPingProgress != null) R.drawable.ic_stop_24dp else R.drawable.ic_relay_ping,
+                label = stringResource(if (state.bulkPingProgress != null) R.string.relay_stop_ping else R.string.title_real_ping_all_server),
+                caption = state.bulkPingProgress ?: stringResource(R.string.relay_ping),
+                enabled = canPing || state.bulkPingProgress != null,
                 onClick = onPing,
                 modifier = Modifier.weight(1f).fillMaxHeight(),
                 palette = palette,

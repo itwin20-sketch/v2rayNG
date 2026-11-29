@@ -21,7 +21,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.Executors
-import java.util.concurrent.atomic.AtomicInteger
+import com.v2ray.ang.AppConfig
+import com.v2ray.ang.util.LogUtil
 
 internal object RealPingExecutionLimiter {
     private val customConfigMutex = Mutex()
@@ -53,26 +54,30 @@ class RealPingWorkerService(
     private val dispatcher = Executors.newFixedThreadPool(if (onlyTcp) concurrency * 2 else concurrency).asCoroutineDispatcher()
     private val scope = CoroutineScope(job + dispatcher + CoroutineName("RealPingBatchWorker"))
 
-    private val runningCount = AtomicInteger(0)
-    private val totalCount = AtomicInteger(0)
+    private val progressLock = Any()
+    private var completed = 0
+
+    init {
+        job.invokeOnCompletion { dispatcher.close() }
+    }
 
     fun start() {
-        val jobs = guids.map { guid ->
-            totalCount.incrementAndGet()
+        val targets = guids.distinct()
+        val jobs = targets.map { guid ->
             scope.launch {
-                runningCount.incrementAndGet()
-                try {
-                    val result = if (onlyTcp) startTcping(guid) else startRealPing(guid)
+                val result = try {
+                    if (onlyTcp) startTcping(guid) else startRealPing(guid)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    LogUtil.w(AppConfig.TAG, "Ping failed for profile $guid: ${error.javaClass.simpleName}")
+                    -1L
+                }
+                synchronized(progressLock) {
                     if (scope.isActive) {
                         onEvent(RealPingEvent.Result(guid, result))
-                    }
-                } catch (_: Throwable) {
-                    // ignore
-                } finally {
-                    val count = totalCount.decrementAndGet()
-                    val left = runningCount.decrementAndGet()
-                    if (scope.isActive) {
-                        onEvent(RealPingEvent.Progress("$left / $count"))
+                        completed++
+                        onEvent(RealPingEvent.Progress("$completed/${targets.size}"))
                     }
                 }
             }
@@ -87,21 +92,13 @@ class RealPingWorkerService(
             } catch (_: CancellationException) {
                 // If cancelled, don't send finish event to avoid confusion
             } finally {
-                close()
+                job.complete()
             }
         }
     }
 
     fun cancel() {
         job.cancel()
-    }
-
-    private fun close() {
-        try {
-            dispatcher.close()
-        } catch (_: Throwable) {
-            // ignore
-        }
     }
 
     private suspend fun startRealPing(guid: String): Long {
