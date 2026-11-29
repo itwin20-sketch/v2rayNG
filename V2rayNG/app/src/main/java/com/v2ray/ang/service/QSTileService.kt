@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.drawable.Icon
+import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import androidx.core.content.ContextCompat
@@ -29,16 +30,17 @@ class QSTileService : TileService() {
      * @param state The state to set.
      */
     fun setState(state: Int) {
-        qsTile?.icon = Icon.createWithResource(applicationContext, R.drawable.ic_relay_status)
-        if (state == Tile.STATE_INACTIVE) {
-            qsTile?.state = Tile.STATE_INACTIVE
-            qsTile?.label = getString(R.string.app_name)
-        } else if (state == Tile.STATE_ACTIVE) {
-            qsTile?.state = Tile.STATE_ACTIVE
-            qsTile?.label = CoreServiceManager.getRunningServerName()
+        val tile = qsTile ?: return
+        val active = state == Tile.STATE_ACTIVE
+        tile.icon = Icon.createWithResource(applicationContext, R.drawable.ic_relay_status)
+        tile.state = state
+        tile.label = getString(R.string.app_name)
+        if (Build.VERSION.SDK_INT >= 29) {
+            tile.subtitle = if (active) CoreServiceManager.getRunningServerName().ifBlank {
+                getString(R.string.connection_connected_tv)
+            } else getString(R.string.connection_not_connected)
         }
-
-        qsTile?.updateTile()
+        tile.updateTile()
     }
 
     /**
@@ -79,14 +81,10 @@ class QSTileService : TileService() {
      */
     override fun onClick() {
         super.onClick()
-        when (qsTile.state) {
-            Tile.STATE_INACTIVE -> {
-                LauncherManager.startServiceFromToggle(this)
-            }
-
-            Tile.STATE_ACTIVE -> {
-                LauncherManager.stopService(this)
-            }
+        if (CoreServiceManager.isRunning()) {
+            LauncherManager.stopService(this)
+        } else {
+            LauncherManager.startServiceFromToggle(this)
         }
     }
 

@@ -233,6 +233,7 @@ object CoreServiceManager {
         if (!isReload) {
             MessageHelper.sendMsg2UI(service, AppConfig.MSG_STATE_START_SUCCESS, "")
         }
+        NotificationManager.onConnected()
         NotificationManager.startSpeedNotification()
         LogUtil.i(AppConfig.TAG, "StartCore-Manager: Core started successfully")
     }
@@ -564,6 +565,7 @@ object CoreServiceManager {
             )
             withContext(Dispatchers.Main.immediate) {
                 if (isRunning()) {
+                    NotificationManager.recordConnectionTest(initialResult)
                     MessageHelper.sendMsg2UI(service, AppConfig.MSG_MEASURE_DELAY_RESULT, initialResult, requestId)
                 } else {
                     MessageHelper.sendMsg2UI(service, AppConfig.MSG_MEASURE_DELAY_CANCEL, "", requestId)
@@ -583,6 +585,7 @@ object CoreServiceManager {
                     )
                     withContext(Dispatchers.Main.immediate) {
                         if (isRunning()) {
+                            NotificationManager.recordConnectionTest(fullResult)
                             MessageHelper.sendMsg2UI(service, AppConfig.MSG_MEASURE_DELAY_RESULT, fullResult, requestId)
                         }
                     }
