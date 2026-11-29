@@ -121,7 +121,6 @@ internal fun GlassServerBrowser(
     profiles: ConnectionProfilesViewModel,
     selectedServer: ServerRowUiModel?,
     serviceChecks: ServiceChecksViewModel,
-    showServices: Boolean,
     reducedEffects: Boolean,
     onConnectionDetails: () -> Unit,
     palette: GlassPalette,
@@ -138,7 +137,6 @@ internal fun GlassServerBrowser(
     var dialog by rememberSaveable { mutableStateOf<String?>(null) }
     var countryTarget by rememberSaveable { mutableStateOf<String?>(null) }
     var noMatch by rememberSaveable { mutableStateOf(false) }
-    var servicesExpanded by rememberSaveable { mutableStateOf(false) }
     var catalogReady by remember { mutableStateOf(false) }
     val configuration = LocalConfiguration.current
     val locale = ConfigurationCompat.getLocales(configuration)[0] ?: Locale.ENGLISH
@@ -332,14 +330,10 @@ internal fun GlassServerBrowser(
                                 noMatch = best == null
                                 best?.let { onAction(MainAction.SelectServer(it.guid)) }
                             })
-                        if (showServices) {
-                            DropdownMenuItem(text = { Text(stringResource(
-                                if (servicesExpanded) R.string.svc_hide else R.string.soft_show_services
-                            )) }, onClick = {
-                                actionsOpen = false
-                                servicesExpanded = !servicesExpanded
-                            })
-                        }
+                        DropdownMenuItem(text = { Text(stringResource(R.string.soft_show_services)) }, onClick = {
+                            actionsOpen = false
+                            dialog = "services"
+                        })
                     }
                 }
             }
@@ -384,15 +378,14 @@ internal fun GlassServerBrowser(
                         } else rowContent(candidate, false, null)
                     }
                 }
-                if (showServices && servicesExpanded) {
-                    item(key = "catalog-service-checks") {
-                        GlassServiceChecks(serviceChecks, palette, 10.dp, reducedEffects, onHide = { servicesExpanded = false })
-                    }
-                }
+
             }
         }
     }
     when (dialog) {
+        "services" -> BrowserDialog(R.string.glass_services, palette, onClose = { dialog = null }) {
+            GlassServiceChecks(serviceChecks, palette, 8.dp, reducedEffects)
+        }
         "filters" -> BrowserFilterDialog(currentPolicy, policy != null, palette, viewModel::updateServerBrowserPolicy,
             onRegions = { dialog = "regions" }, onClose = { dialog = null })
         "regions" -> BrowserRegionDialog(currentPolicy, policy != null, palette, locale, viewModel::updateServerBrowserPolicy) {

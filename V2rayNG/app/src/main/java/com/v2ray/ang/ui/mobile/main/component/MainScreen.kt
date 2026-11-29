@@ -45,7 +45,6 @@ import com.v2ray.ang.ui.mobile.compose.QRCodeDialog
 import com.v2ray.ang.ui.mobile.compose.glassBackdrop
 import com.v2ray.ang.ui.mobile.compose.glassPalette
 import com.v2ray.ang.ui.mobile.compose.rememberReducedGlassEffects
-import com.v2ray.ang.ui.mobile.main.HomeBlock
 import com.v2ray.ang.ui.mobile.main.HomeLayout
 import com.v2ray.ang.ui.mobile.main.MainAction
 import kotlinx.coroutines.launch
@@ -251,7 +250,6 @@ internal fun MainScreen(
                         profiles = profiles,
                         selectedServer = selectedServer,
                         serviceChecks = serviceChecks,
-                        showServices = savedLayout?.let { HomeBlock.Services !in it.hidden } == true,
                         reducedEffects = reducedEffects,
                         onConnectionDetails = { showStatistics = true },
                         palette = palette,

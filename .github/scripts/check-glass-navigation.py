@@ -22,6 +22,11 @@ def screen():
     return ET.fromstring(adb("exec-out", "cat", REMOTE_LAYOUT))
 
 
+def labels(node):
+    return tuple(part.strip() for key in ("text", "content-desc")
+                 for line in (node.get(key) or "").splitlines() for part in (line, *line.split(", ")))
+
+
 def locate(label, *, bottom=False, selected=False):
     deadline = time.monotonic() + 35
     while time.monotonic() < deadline:
@@ -32,8 +37,7 @@ def locate(label, *, bottom=False, selected=False):
         matches = []
         parents = {child: parent for parent in root.iter() for child in parent}
         for node in root.iter("node"):
-            values = (node.get("text"), node.get("content-desc"))
-            if label not in values:
+            if label not in labels(node):
                 continue
             if selected:
                 ancestor = node
@@ -92,14 +96,15 @@ def import_catalog():
 
 def current_fixture():
     root = screen()
-    top = next(node for node in root.iter("node") if node.get("text") == "Favorites")
+    top = next(node for node in root.iter("node") if "Favorites" in labels(node))
     _, _, _, controls_bottom = map(int, re.findall(r"\d+", top.attrib["bounds"]))
     visible_fixtures = []
     for node in root.iter("node"):
-        if re.fullmatch(r"Fixture-\d{2}", node.get("text", "")):
+        fixture = next((label for label in labels(node) if re.fullmatch(r"Fixture-\d{2}", label)), None)
+        if fixture is not None:
             _, item_top, _, item_bottom = map(int, re.findall(r"\d+", node.attrib["bounds"]))
             if item_bottom > controls_bottom:
-                visible_fixtures.append((item_top, node.get("text")))
+                visible_fixtures.append((item_top, fixture))
     assert visible_fixtures, "No catalog fixture row is visible"
     return min(visible_fixtures)[1]
 
@@ -108,6 +113,10 @@ def check_catalog():
     tap("Not connected")
     locate("Connection statistics")
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    tap("Sorting and filters")
+    tap("Show services")
+    locate("Services")
+    tap("Done")
     tap("LTE")
     locate("LTE", selected=True)
     locate("Fixture-00")
