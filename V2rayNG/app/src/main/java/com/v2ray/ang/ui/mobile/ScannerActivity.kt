@@ -44,9 +44,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -69,7 +69,7 @@ import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.enums.PermissionType
 import com.v2ray.ang.ui.mobile.base.HelperBaseComponentActivity
-import com.v2ray.ang.ui.mobile.compose.AppTopBar
+import com.v2ray.ang.ui.mobile.compose.GlassSectionHeader
 import com.v2ray.ang.util.LogUtil
 import com.v2ray.ang.vm.ScannerViewModel
 import kotlinx.coroutines.launch
@@ -161,9 +161,9 @@ fun ScannerScreen(
     Scaffold(
         contentWindowInsets = ScaffoldDefaults.contentWindowInsets,
         topBar = {
-            AppTopBar(
+            GlassSectionHeader(
                 title = stringResource(R.string.menu_item_import_config_qrcode),
-                onBackClick = onBackClick,
+                onBack = onBackClick,
                 actions = {
                     IconButton(
                         onClick = {
@@ -255,7 +255,7 @@ private fun ScannerIdlePlaceholder(onStartClick: () -> Unit) {
             Icon(
                 painter = painterResource(R.drawable.ic_scan_24dp),
                 contentDescription = stringResource(R.string.acc_start_scanner),
-                modifier = Modifier.size(80.dp),
+                modifier = Modifier.size(40.dp),
                 tint = MaterialTheme.colorScheme.primary
             )
             Spacer(modifier = Modifier.height(12.dp))
@@ -278,8 +278,8 @@ private fun ScannerIdlePlaceholder(onStartClick: () -> Unit) {
 fun ScannerOverlay() {
     val scanBoxSize = 250.dp
     val cornerLength = 24.dp
-    val cornerWidth = 3.dp
-    val cornerColor = Color(0xFF4CAF50)
+    val cornerWidth = 2.dp
+    val cornerColor = Color(0xFF9ECFC3)
 
     Box(modifier = Modifier.fillMaxSize()) {
         Canvas(modifier = Modifier.fillMaxSize()) {
@@ -288,13 +288,12 @@ fun ScannerOverlay() {
             val boxSizePx = scanBoxSize.toPx()
             val left = (canvasWidth - boxSizePx) / 2f
             val top = (canvasHeight - boxSizePx) / 2f
-            drawRect(color = Color(0x80000000))
-            drawRect(
-                color = Color.Transparent,
-                topLeft = Offset(left, top),
-                size = Size(boxSizePx, boxSizePx),
-                blendMode = BlendMode.Clear
-            )
+            val shade = Path().apply {
+                fillType = PathFillType.EvenOdd
+                addRect(Rect(0f, 0f, canvasWidth, canvasHeight))
+                addRect(Rect(left, top, left + boxSizePx, top + boxSizePx))
+            }
+            drawPath(shade, Color(0x99121316))
         }
         Box(
             modifier = Modifier

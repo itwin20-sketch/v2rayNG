@@ -5,6 +5,9 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.runtime.SideEffect
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.ui.mobile.main.relayCatalogNetwork
 import androidx.compose.foundation.background
@@ -438,12 +441,14 @@ private fun RelaySubscriptionPicker(
     onClose: () -> Unit, onSelected: (String) -> Unit,
 ) {
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        val window = (LocalView.current.parent as? DialogWindowProvider)?.window
+        SideEffect { window?.setDimAmount(0.32f) }
         Box(Modifier.fillMaxSize().navigationBarsPadding(), contentAlignment = Alignment.BottomCenter) {
             Box(Modifier.matchParentSize().clickable(onClick = onClose))
             Column(Modifier.widthIn(max = 520.dp).fillMaxWidth().padding(12.dp)
-                .glassSurface(palette, GlassCardShape).padding(12.dp)) {
-                Text(stringResource(R.string.glass_subscriptions), Modifier.padding(8.dp), color = palette.foreground,
-                    style = MaterialTheme.typography.titleLarge)
+                .glassSurface(palette.copy(surfaceTop = palette.surfaceTop.copy(alpha = 0.96f)), GlassCardShape).padding(8.dp)) {
+                Text(stringResource(R.string.glass_subscriptions), Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    color = palette.foreground, style = MaterialTheme.typography.titleMedium)
                 RelaySubscriptionChoices(groups, selected, palette, onSelected)
             }
         }

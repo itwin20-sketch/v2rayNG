@@ -12,6 +12,10 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Box
+import android.text.format.Formatter
+import androidx.compose.ui.platform.LocalContext
+import java.text.DateFormat
+import java.util.Date
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -188,22 +192,25 @@ fun SubSettingScreen(
                 ) {
                     Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Button(onClick = onAddClick, enabled = !isLoading, modifier = Modifier.fillMaxWidth().weight(1f),
-                            shape = GlassCardShape) {
+                            shape = GlassCardShape, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
                             SubscriptionActionLabel(R.drawable.ic_add_24dp, R.string.soft_subscription)
                         }
                         OutlinedButton(onClick = onImportClipboard, enabled = !isLoading,
-                            modifier = Modifier.fillMaxWidth().weight(1f), shape = GlassCardShape) {
+                            modifier = Modifier.fillMaxWidth().weight(1f), shape = GlassCardShape,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
                             SubscriptionActionLabel(R.drawable.ic_copy, R.string.soft_clipboard)
                         }
                     }
                     Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         OutlinedButton(onClick = onImportQr, enabled = !isLoading,
-                            modifier = Modifier.fillMaxWidth().weight(1f), shape = GlassCardShape) {
+                            modifier = Modifier.fillMaxWidth().weight(1f), shape = GlassCardShape,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
                             SubscriptionActionLabel(R.drawable.ic_scan_24dp, R.string.soft_qr)
                         }
                         OutlinedButton(onClick = onSubUpdate,
                             enabled = subscriptions.any { it.subscription.enabled && it.subscription.url.isNotBlank() } && !isLoading,
-                            modifier = Modifier.fillMaxWidth().weight(1f), shape = GlassCardShape) {
+                            modifier = Modifier.fillMaxWidth().weight(1f), shape = GlassCardShape,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
                             SubscriptionActionLabel(R.drawable.ic_refresh_24dp, R.string.soft_update_all)
                         }
                     }
@@ -239,33 +246,41 @@ fun SubSettingScreen(
                                 val label = remember(subscription) { subscriptionDisplayName(subscription) }
                                 Text(label ?: stringResource(R.string.soft_subscription), color = palette.foreground,
                                     style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                val details = buildList {
-                                    serverCounts[cache.guid]?.let {
-                                        add(pluralStringResource(R.plurals.relay_server_count, it, it))
-                                    }
-                                    subscription.usageInfo?.let { usage ->
-                                        if (usage.trafficReported ?: (usage.used > 0)) {
-                                            add(stringResource(R.string.relay_traffic_used, usage.used.toTrafficString()))
+                                val context = LocalContext.current
+                                serverCounts[cache.guid]?.let {
+                                    Text(pluralStringResource(R.plurals.relay_server_count, it, it),
+                                        color = palette.secondary, style = MaterialTheme.typography.labelMedium)
+                                }
+                                subscription.usageInfo?.let { usage ->
+                                    val used = if (usage.trafficReported ?: (usage.used > 0)) {
+                                        stringResource(R.string.relay_traffic_used, Formatter.formatShortFileSize(context, usage.used))
+                                    } else null
+                                    val quota = if (usage.quotaReported ?: (usage.total > 0)) {
+                                        if (usage.total == 0L) stringResource(R.string.sub_info_unlimited)
+                                        else stringResource(R.string.relay_traffic_limit, Formatter.formatShortFileSize(context, usage.total))
+                                    } else null
+                                    val trafficLabel = listOfNotNull(used, quota).joinToString(" · ")
+                                    if (trafficLabel.isNotEmpty()) Text(trafficLabel,
+                                        color = palette.secondary, style = MaterialTheme.typography.labelMedium)
+                                    if (usage.expire in 1..253402300799L) {
+                                        val expires = remember(usage.expire) {
+                                            DateFormat.getDateInstance(DateFormat.SHORT).format(Date(usage.expire * 1000))
                                         }
-                                        if (usage.quotaReported ?: (usage.total > 0)) {
-                                            add(if (usage.total == 0L) stringResource(R.string.sub_info_unlimited)
-                                                else stringResource(R.string.relay_traffic_limit, usage.total.toTrafficString()))
-                                        }
-                                        if (usage.expire in 1..253402300799L) {
-                                            add(stringResource(R.string.relay_expires, Utils.formatTimestamp(usage.expire * 1000)))
-                                        }
-                                    }
-                                    if (subscription.lastUpdated > 0) {
-                                        add(stringResource(R.string.relay_updated, Utils.formatTimestamp(subscription.lastUpdated)))
+                                        Text(stringResource(R.string.relay_expires, expires),
+                                            color = palette.secondary, style = MaterialTheme.typography.labelMedium)
                                     }
                                 }
-                                if (details.isNotEmpty()) Text(details.joinToString(" · "), color = palette.secondary,
-                                    style = MaterialTheme.typography.labelMedium)
                             }
                             Icon(painterResource(R.drawable.ic_menu_24dp), stringResource(R.string.browser_reorder),
                                 handle.padding(9.dp), tint = palette.secondary)
                         }
                         DropdownMenu(showCardActions, onDismissRequest = { showCardActions = false }, containerColor = palette.surfaceTop) {
+                            if (subscription.lastUpdated > 0) {
+                                DropdownMenuItem(enabled = false, onClick = {}, text = {
+                                    Text(stringResource(R.string.relay_updated, Utils.formatTimestamp(subscription.lastUpdated)),
+                                        color = palette.secondary, style = MaterialTheme.typography.labelSmall)
+                                })
+                            }
                             DropdownMenuItem(text = { Text(stringResource(R.string.acc_edit)) },
                                 onClick = { showCardActions = false; onEditSub(cache.guid) })
                             if (subscription.url.isNotBlank()) {

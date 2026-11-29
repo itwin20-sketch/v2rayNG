@@ -36,6 +36,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.window.Dialog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -539,27 +540,29 @@ internal fun GlassConnectionStatistics(
     onTest: (() -> Unit)? = null,
 ) {
     val palette = glassPalette(dark)
-    AlertDialog(
-        onDismissRequest = onClose,
-        containerColor = palette.navigationSurface.copy(alpha = 1f),
-        titleContentColor = palette.foreground,
-        textContentColor = palette.secondary,
-        title = { Text(stringResource(R.string.glass_home_statistics)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                GlassTrafficCard(traffic, speedEnabled, dark, includeChart = true, onSettings = onSettings)
-                if (testText != null) Text(testText, color = palette.secondary)
+    Dialog(onDismissRequest = onClose) {
+        Column(
+            Modifier.fillMaxWidth().glassSurface(palette, GlassCardShape)
+                .verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            Text(stringResource(R.string.glass_home_statistics), color = palette.foreground,
+                style = MaterialTheme.typography.titleSmall)
+            if (traffic != null || !speedEnabled) {
+                GlassTrafficCard(traffic, speedEnabled, dark, includeChart = traffic != null, onSettings = onSettings)
+            }
+            if (testText != null) Text(testText, color = palette.secondary, style = MaterialTheme.typography.bodySmall)
+            if (traffic == null && testText == null && speedEnabled) {
+                Text(stringResource(R.string.glass_traffic_unavailable), color = palette.secondary)
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 if (onTest != null) TextButton(onClick = onTest) {
                     Text(stringResource(R.string.connection_test_pending), color = palette.accent)
                 }
+                TextButton(onClick = onClose) { Text(stringResource(android.R.string.ok), color = palette.accent) }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onClose) {
-                Text(stringResource(android.R.string.ok), color = palette.accent)
-            }
-        },
-    )
+        }
+    }
 }
 
 @Composable
