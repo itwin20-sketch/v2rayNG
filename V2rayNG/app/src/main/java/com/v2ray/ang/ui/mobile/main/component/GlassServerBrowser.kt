@@ -179,10 +179,13 @@ internal fun GlassServerBrowser(
         if (query.isNotBlank()) delay(180)
         value = withContext(Dispatchers.Default) {
             val favoritesOnly = tab == ServerBrowserTab.Favorites
-            val relevant = if (rules == null) requestedIndex.candidates else {
-                val profileServers = requestedIndex.profileServers
-                val allowed = rules.candidates(profileServers).mapTo(hashSetOf(), ProfileServer::guid)
-                requestedIndex.candidates.filter { it.guid in allowed }
+            val relevant = when {
+                rules == null -> requestedIndex.candidates
+                rules.configured -> {
+                    val allowed = rules.candidates(requestedIndex.profileServers).mapTo(hashSetOf(), ProfileServer::guid)
+                    requestedIndex.candidates.filter { it.guid in allowed }
+                }
+                else -> requestedIndex.candidates.filter { rules.allowsCountry(it.country) }
             }
             val matching = currentPolicy.copy(hideUnavailable = false)
                 .filtered(relevant, favoritesOnly, region, query)
@@ -370,6 +373,7 @@ internal fun GlassServerBrowser(
                     item {
                         BrowserEmpty(palette, when {
                             tab == ServerBrowserTab.Favorites && currentPolicy.favorites.isEmpty() -> R.string.browser_no_favorites
+                            rules != null && tab == ServerBrowserTab.All && query.isBlank() && region == null -> R.string.profile_no_server
                             else -> R.string.browser_empty
                         })
                     }

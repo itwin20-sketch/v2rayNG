@@ -33,13 +33,19 @@ internal data class ProfileRules(
 ) {
     val configured: Boolean get() = primary != null || reserves.isNotEmpty()
 
+    val filtersCatalog: Boolean
+        get() = configured || excludedCountries.isNotEmpty() || excludedRegions.isNotEmpty() ||
+            (keepCountry && lastCountry != null)
+
+    fun allowsCountry(country: String?): Boolean {
+        if (keepCountry && lastCountry != null && country != lastCountry) return false
+        if (country == null) return excludedCountries.isEmpty() && excludedRegions.isEmpty()
+        return country !in excludedCountries &&
+            (ServerRegion.forCountry(country)?.let { it !in excludedRegions } ?: excludedRegions.isEmpty())
+    }
+
     fun candidates(servers: Map<String, ProfileServer>): List<ProfileServer> =
-        (listOfNotNull(primary) + reserves).distinct().mapNotNull(servers::get).filter { server ->
-            if (keepCountry && lastCountry != null && server.country != lastCountry) return@filter false
-            if (server.country == null) return@filter excludedCountries.isEmpty() && excludedRegions.isEmpty()
-            server.country !in excludedCountries &&
-                (ServerRegion.forCountry(server.country)?.let { it !in excludedRegions } ?: excludedRegions.isEmpty())
-        }
+        (listOfNotNull(primary) + reserves).distinct().mapNotNull(servers::get).filter { allowsCountry(it.country) }
 }
 
 internal data class ProfileServer(val guid: String, val title: String, val country: String?)
@@ -75,9 +81,9 @@ internal data class ConnectionProfiles(
 internal fun catalogProfileRules(settings: ConnectionProfiles?, network: ProfileNetwork, filter: ProfileMode): ProfileRules? =
     when (filter) {
         ProfileMode.Auto -> settings?.copy(mode = ProfileMode.Auto)?.let { profiles ->
-            profiles.profile(network)?.let(profiles::rules)?.takeIf(ProfileRules::configured)
+            profiles.profile(network)?.let(profiles::rules)?.takeIf(ProfileRules::filtersCatalog)
         }
-        ProfileMode.Wifi, ProfileMode.Mobile -> settings?.rules(filter)?.takeIf(ProfileRules::configured)
+        ProfileMode.Wifi, ProfileMode.Mobile -> settings?.rules(filter)?.takeIf(ProfileRules::filtersCatalog)
     }
 
 internal object ConnectionProfilesStorage {

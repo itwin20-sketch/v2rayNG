@@ -322,7 +322,7 @@ class MainViewModel(
                 if (!uiState.value.isRunning || !testRequests.acceptCurrentResult(event.requestId)) return
                 _uiState.update {
                     it.copy(
-                        isTesting = false,
+                        isTesting = testRequests.isTesting,
                         status = MainStatus.ConnectionTest(event.result),
                         connectionTest = event.result,
                     )

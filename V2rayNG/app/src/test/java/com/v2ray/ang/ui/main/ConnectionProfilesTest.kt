@@ -49,6 +49,18 @@ class ConnectionProfilesTest {
     }
 
     @Test
+    fun unassignedCatalogModeStillHonorsExplicitCountryRules() {
+        val rules = ProfileRules(excludedCountries = setOf("DE"), excludedRegions = setOf(ServerRegion.Asia))
+        val settings = ConnectionProfiles(wifi = rules)
+        assertEquals(rules, catalogProfileRules(settings, ProfileNetwork.Wifi, ProfileMode.Auto))
+        assertEquals(rules, catalogProfileRules(settings, ProfileNetwork.Offline, ProfileMode.Wifi))
+        assertFalse(rules.allowsCountry("DE"))
+        assertFalse(rules.allowsCountry("JP"))
+        assertFalse(rules.allowsCountry(null))
+        assertTrue(rules.allowsCountry("FR"))
+    }
+
+    @Test
     fun filteredCandidatesPreserveFailoverOrderAndRejectUnknownCountriesWithRestrictions() {
         val candidates = listOf(
             ProfileServer("private", "Unclassified", null),
