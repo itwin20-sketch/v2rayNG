@@ -1,4 +1,25 @@
-# Soft UI 1.1.0 для Android ARM64
+# Premium Minimal 1.2.0 для Android ARM64
+
+**[Подписанный APK](https://raw.githubusercontent.com/itwin20-sketch/v2rayNG/e547ed9bb0934a9657075901cb5e122e90b2c981/v2rayNG-Premium-Minimal-1.2.0-arm64-v8a.apk)** · [Скриншоты обеих тем](https://github.com/itwin20-sketch/v2rayNG/tree/cf0dba5c5050dbafa6b58a35cf74ee265c846cee/screenshots)
+
+Установите APK поверх 1.1.0 без удаления приложения. Пакет
+com.v2ray.ang.glass и сертификат совпадают. Код версии увеличен до 4000766.
+Библиотеки Xray и HEV проверены на побайтовое совпадение.
+
+Выполнены компиляция Android, сборка ARM64, 216 JVM-тестов в каждом
+варианте и Lint без ошибок. Эмулятор подтвердил восстановление позиции
+списка и фильтров при навигации, поиск, раскрытие статистики и обновление
+локальной подписки. Скриншоты сделаны на эмуляторе с тестовыми данными.
+
+**Not run** — установка поверх 1.1.0 на физическом Samsung и проверка
+пользовательской подписки 3X-UI. У Codex нет доступа к устройству
+и действующей подписке.
+
+[Релиз и исходники](https://github.com/itwin20-sketch/v2rayNG/releases/tag/premium-minimal-v1.2.0)
+· [Контрольная точка](https://github.com/itwin20-sketch/v2rayNG/tree/checkpoint-before-premium-minimal)
+· [GitHub Actions](https://github.com/itwin20-sketch/v2rayNG/actions/runs/46246526506)
+
+## Soft UI 1.1.0 для Android ARM64
 
 Обновление канала v2rayNG Glass. Установите новый APK поверх версии 1.0.0
 без удаления приложения. Пакет com.v2ray.ang.glass сохраняется, код версии
