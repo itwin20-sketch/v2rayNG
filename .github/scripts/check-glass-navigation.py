@@ -1,9 +1,9 @@
 """Exercise bottom navigation and subscription editing on an isolated Android emulator."""
 
+from base64 import urlsafe_b64encode
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import re
-import shlex
 import subprocess
 import threading
 import time
@@ -76,21 +76,32 @@ def capture(name):
 
 
 def fixture_profile(name, port=18443):
-    return f"vless://00000000-0000-4000-8000-000000000001@127.0.0.1:{port}#{name}"
+    return (
+        f"vless://00000000-0000-4000-8000-000000000001@127.0.0.1:{port}"
+        f"?type=tcp&security=none&encryption=none#{name}"
+    )
 
 
 def import_catalog():
     profiles = "\n".join(fixture_profile(f"Fixture-{i:02}", port=18443 + i) for i in range(20))
+    payload = urlsafe_b64encode(profiles.encode()).decode()
     adb("shell", "am", "start", "-n", PACKAGE + "/com.v2ray.ang.ui.UrlSchemeActivity",
-        "-a", "android.intent.action.SEND", "-t", "text/plain", "--es", "android.intent.extra.TEXT", shlex.quote(profiles))
-    locate("Fixture-19")
+        "-a", "android.intent.action.SEND", "-t", "text/plain", "--es", "android.intent.extra.TEXT", payload)
+    locate("Fixture-00")
 
 
 def current_fixture():
-    nodes = [node for node in screen().iter("node")
-             if re.fullmatch(r"Fixture-\d{2}", node.get("text", ""))]
-    return next(iter(nodes)).get("text")
-
+    root = screen()
+    top = next(node for node in root.iter("node") if node.get("text") == "Favorites")
+    _, _, _, controls_bottom = map(int, re.findall(r"\d+", top.attrib["bounds"]))
+    visible_fixtures = []
+    for node in root.iter("node"):
+        if re.fullmatch(r"Fixture-\d{2}", node.get("text", "")):
+            _, item_top, _, item_bottom = map(int, re.findall(r"\d+", node.attrib["bounds"]))
+            if item_bottom > controls_bottom:
+                visible_fixtures.append((item_top, node.get("text")))
+    assert visible_fixtures, "No catalog fixture row is visible"
+    return min(visible_fixtures)[1]
 
 def check_catalog():
     assert locate("Search", bottom=True)[1] < locate("Connect", bottom=True)[1]
@@ -99,12 +110,13 @@ def check_catalog():
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
     tap("LTE")
     locate("LTE", selected=True)
-    locate("Fixture-19")
+    locate("Fixture-00")
     capture("servers-light")
-    x, y = locate("Fixture-15")
+    starting = current_fixture()
+    x, y = locate("Fixture-04")
     adb("shell", "input", "swipe", str(x), str(y), str(x), str(y - 380), "500")
     scrolled = current_fixture()
-    assert scrolled != "Fixture-19", scrolled
+    assert scrolled != starting, scrolled
     locate("Favorites")
     tap("Home", bottom=True)
     tap("Servers", bottom=True)
@@ -200,7 +212,7 @@ def main():
     check_tabs("light")
     adb("shell", "cmd", "uimode", "night", "yes")
     open_home()
-    locate("Fixture-19")
+    locate("Fixture-00")
     capture("servers-dark")
     tap("Subscriptions", bottom=True)
     locate("CI-glass-sub")
