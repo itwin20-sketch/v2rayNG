@@ -1,6 +1,10 @@
 """Capture the actual RELAY 1.5 interface and exercise the primary routes on Android."""
 
+from base64 import urlsafe_b64encode
 from pathlib import Path
+import re
+from socketserver import BaseRequestHandler, ThreadingTCPServer
+import threading
 import runpy
 import subprocess
 import time
@@ -11,6 +15,8 @@ tap = support["tap"]
 locate = support["locate"]
 back = support["back"]
 capture = support["capture"]
+screen = support["screen"]
+labels = support["labels"]
 open_catalog = support["open_catalog"]
 PACKAGE = support["PACKAGE"]
 
@@ -73,12 +79,62 @@ def capture_theme(theme):
     return_catalog()
     locate("Disconnect", bottom=True)
     adb("shell", "cmd", "statusbar", "expand-notifications")
-    locate("Open RELAY")
+    locate("RELAY")
     capture(f"notification-{theme}")
     adb("shell", "cmd", "statusbar", "expand-settings")
     locate("RELAY")
     capture(f"quick-settings-{theme}")
     adb("shell", "cmd", "statusbar", "collapse")
+
+
+class LocalProbe(BaseRequestHandler):
+    def handle(self):
+        # Give closed VLESS handshakes a reproducible duration, without asserting a successful ping.
+        time.sleep(1.1)
+
+
+class LocalProbeServer(ThreadingTCPServer):
+    request_queue_size = 64
+    allow_reuse_address = True
+    daemon_threads = True
+
+
+def verify_ping_batches():
+    adb("reverse", "tcp:20555", "tcp:20555")
+    with LocalProbeServer(("127.0.0.1", 20555), LocalProbe) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            for count in (20, 100, 250):
+                prefix = f"Batch{count}"
+                profiles = "\n".join(
+                    f"vless://00000000-0000-4000-8000-{count * 1000 + i:012d}@127.0.0.1:20555"
+                    f"?type=tcp&security=none&encryption=none#{prefix}-{i:03}"
+                    for i in range(count)
+                )
+                payload = urlsafe_b64encode(profiles.encode()).decode()
+                adb("shell", "am", "start", "-n", PACKAGE + "/com.v2ray.ang.ui.UrlSchemeActivity",
+                    "-a", "android.intent.action.SEND", "-t", "text/plain", "--es", "android.intent.extra.TEXT", payload)
+                tap("More options")
+                tap("Search servers")
+                adb("shell", "input", "text", prefix)
+                back()  # Collapse IME while retaining the filter.
+                locate(f"{prefix}-000")
+                start = time.monotonic()
+                tap("Test real delays")
+                deadline = start + 150
+                measured_progress = False
+                while time.monotonic() < deadline:
+                    values = {text for node in screen().iter("node") for text in labels(node)}
+                    measured_progress |= any(re.fullmatch(rf"\d+/{count}", text) for text in values)
+                    if "Stop ping test" not in values and measured_progress:
+                        break
+                else:
+                    raise AssertionError(f"Did not see a complete {count}-profile batch")
+                locate("Disconnect", bottom=True)
+                print(f"{count} loopback profiles completed in {time.monotonic() - start:.1f}s including UI polling")
+                back()
+        finally:
+            server.shutdown()
 
 
 def main():
@@ -88,7 +144,10 @@ def main():
     support["import_catalog"]()
     support["check_catalog"]()
     support["update_subscription"]()
-    adb("shell", "cmd", "statusbar", "add-tile", PACKAGE + "/com.v2ray.ang.service.QSTileService")
+    tile = PACKAGE + "/com.v2ray.ang.service.QSTileService"
+    adb("shell", "cmd", "statusbar", "add-tile", tile)
+    adb("shell", "settings", "put", "secure", "sysui_qs_tiles",
+        f"'custom({tile}),internet,bt,flashlight'")
     connect()
     failures = []
     for theme in ("light", "dark"):
@@ -98,6 +157,8 @@ def main():
             failures.append(f"{theme}: {error}")
             adb("shell", "cmd", "statusbar", "collapse")
     return_catalog()
+    if not failures:
+        verify_ping_batches()
     tap("Disconnect", bottom=True)
     locate("Connect", bottom=True)
     assert not failures, "\n".join(failures)
