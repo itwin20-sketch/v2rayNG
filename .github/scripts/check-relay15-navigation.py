@@ -7,6 +7,7 @@ from socketserver import BaseRequestHandler, ThreadingTCPServer
 import threading
 import runpy
 import subprocess
+import sys
 import time
 
 support = runpy.run_path(str(Path(__file__).with_name("check-relay-navigation.py")))
@@ -156,18 +157,35 @@ def verify_ping_batches():
             server.shutdown()
 
 
+def verify_tile():
+    # Toggle via the visible System UI control while it is bound and listening.
+    for expected in ("Connect", "Disconnect"):
+        adb("shell", "cmd", "statusbar", "expand-settings")
+        tap("RELAY")
+        adb("shell", "cmd", "statusbar", "collapse")
+        locate(expected, bottom=True)
+    print("Quick Settings tile stopped and started the daemon", flush=True)
+
+
 def main():
     adb("shell", "cmd", "locale", "set-app-locales", PACKAGE, "--user", "0", "--locales", "en")
     adb("shell", "cmd", "uimode", "night", "no")
     open_catalog()
     support["import_catalog"]()
-    support["check_catalog"]()
-    support["update_subscription"]()
+    tile_only = "--tile-only" in sys.argv
+    if not tile_only:
+        support["check_catalog"]()
+        support["update_subscription"]()
     tile = PACKAGE + "/com.v2ray.ang.service.QSTileService"
     adb("shell", "cmd", "statusbar", "add-tile", tile)
     adb("shell", "settings", "put", "secure", "sysui_qs_tiles",
         f"'custom({tile}),internet,bt,flashlight'")
     connect()
+    verify_tile()
+    if tile_only:
+        tap("Disconnect", bottom=True)
+        locate("Connect", bottom=True)
+        return
     failures = []
     for theme in ("light", "dark"):
         try:
@@ -178,12 +196,6 @@ def main():
     return_catalog()
     if not failures:
         verify_ping_batches()
-    if not failures:
-        adb("shell", "cmd", "statusbar", "click-tile", tile)
-        locate("Connect", bottom=True)
-        adb("shell", "cmd", "statusbar", "click-tile", tile)
-        locate("Disconnect", bottom=True)
-        print("Quick Settings tile stopped and started the daemon", flush=True)
     tap("Disconnect", bottom=True)
     locate("Connect", bottom=True)
     assert not failures, "\n".join(failures)

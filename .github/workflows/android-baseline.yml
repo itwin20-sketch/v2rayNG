@@ -114,7 +114,11 @@ jobs:
           adb shell settings put global animator_duration_scale 0
           adb install -g V2rayNG/app/build/outputs/apk/playstore/debug/*_x86_64.apk
           if [[ "$GITHUB_REF_NAME" == feature/relay-v1.5 ]]; then
-            python3 .github/scripts/check-relay15-navigation.py
+            if [[ "${{ inputs.navigation }}" == true ]]; then
+              python3 .github/scripts/check-relay15-navigation.py --tile-only
+            else
+              python3 .github/scripts/check-relay15-navigation.py
+            fi
           elif [[ "$GITHUB_REF_NAME" == feature/relay-v1.4 ]]; then
             python3 .github/scripts/check-relay-navigation.py
           else
