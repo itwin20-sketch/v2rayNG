@@ -1,0 +1,25 @@
+<resources>
+    <string name="relay_search_server">Server axtarışı</string>
+    <string name="relay_clean_profiles">Profilləri təmizlə</string>
+    <string name="relay_all_subscriptions">Bütün abunəliklər</string>
+    <string name="relay_traffic_used">İstifadə edilib: %1$s</string>
+    <string name="relay_traffic_limit">Limit: %1$s</string>
+    <string name="relay_expires">%1$s tarixinədək etibarlıdır</string>
+    <string name="relay_updated">Yenilənib: %1$s</string>
+    <string name="relay_experimental">Eksperimental funksiyalar</string>
+    <string name="relay_interface">İnterfeys</string>
+    <string name="relay_vpn">VPN</string>
+    <string name="relay_routing">Marşrutlaşdırma</string>
+    <string name="relay_apps">Tətbiqləri seç</string>
+    <string name="relay_smart_connect">Smart Connect</string>
+    <string name="relay_xray">Xray nüvəsi</string>
+    <string name="relay_backup">Ehtiyat nüsxə</string>
+    <string name="relay_update">Yeniləmə</string>
+    <string name="relay_manual_add">Serveri əl ilə əlavə et</string>
+    <string name="relay_subscription_settings">Abunəlik yeniləmə seçimləri</string>
+    <string name="relay_upstream">v2rayNG əsasında · GPL-3.0</string>
+    <plurals name="relay_server_count">
+        <item quantity="one">%d server</item>
+        <item quantity="other">%d server</item>
+    </plurals>
+</resources>

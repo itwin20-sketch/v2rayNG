@@ -1,0 +1,24 @@
+<resources>
+    <string name="relay_search_server">搜尋伺服器</string>
+    <string name="relay_clean_profiles">清理設定檔</string>
+    <string name="relay_all_subscriptions">所有訂閱</string>
+    <string name="relay_traffic_used">已用 %1$s</string>
+    <string name="relay_traffic_limit">上限 %1$s</string>
+    <string name="relay_expires">有效期限至 %1$s</string>
+    <string name="relay_updated">更新於 %1$s</string>
+    <string name="relay_experimental">實驗性功能</string>
+    <string name="relay_interface">介面</string>
+    <string name="relay_vpn">VPN</string>
+    <string name="relay_routing">路由</string>
+    <string name="relay_apps">選擇應用程式</string>
+    <string name="relay_smart_connect">智慧連線</string>
+    <string name="relay_xray">Xray 核心</string>
+    <string name="relay_backup">備份</string>
+    <string name="relay_update">更新</string>
+    <string name="relay_manual_add">手動新增伺服器</string>
+    <string name="relay_subscription_settings">訂閱更新選項</string>
+    <string name="relay_upstream">以 v2rayNG 為基礎 · GPL-3.0</string>
+    <plurals name="relay_server_count">
+        <item quantity="other">%d 台伺服器</item>
+    </plurals>
+</resources>

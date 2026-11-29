@@ -1,0 +1,24 @@
+<resources>
+    <string name="relay_search_server">Tìm máy chủ</string>
+    <string name="relay_clean_profiles">Dọn dẹp cấu hình</string>
+    <string name="relay_all_subscriptions">Tất cả đăng ký</string>
+    <string name="relay_traffic_used">Đã dùng %1$s</string>
+    <string name="relay_traffic_limit">Giới hạn %1$s</string>
+    <string name="relay_expires">Có hiệu lực đến %1$s</string>
+    <string name="relay_updated">Đã cập nhật %1$s</string>
+    <string name="relay_experimental">Tính năng thử nghiệm</string>
+    <string name="relay_interface">Giao diện</string>
+    <string name="relay_vpn">VPN</string>
+    <string name="relay_routing">Định tuyến</string>
+    <string name="relay_apps">Chọn ứng dụng</string>
+    <string name="relay_smart_connect">Smart Connect</string>
+    <string name="relay_xray">Lõi Xray</string>
+    <string name="relay_backup">Sao lưu</string>
+    <string name="relay_update">Cập nhật</string>
+    <string name="relay_manual_add">Thêm máy chủ thủ công</string>
+    <string name="relay_subscription_settings">Tùy chọn cập nhật đăng ký</string>
+    <string name="relay_upstream">Dựa trên v2rayNG · GPL-3.0</string>
+    <plurals name="relay_server_count">
+        <item quantity="other">%d máy chủ</item>
+    </plurals>
+</resources>

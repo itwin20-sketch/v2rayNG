@@ -1,0 +1,29 @@
+<resources>
+    <string name="relay_search_server">البحث عن خادم</string>
+    <string name="relay_clean_profiles">تنظيف الملفات التعريفية</string>
+    <string name="relay_all_subscriptions">كل الاشتراكات</string>
+    <string name="relay_traffic_used">المستخدم %1$s</string>
+    <string name="relay_traffic_limit">الحد %1$s</string>
+    <string name="relay_expires">صالح حتى %1$s</string>
+    <string name="relay_updated">آخر تحديث %1$s</string>
+    <string name="relay_experimental">ميزات تجريبية</string>
+    <string name="relay_interface">الواجهة</string>
+    <string name="relay_vpn">VPN</string>
+    <string name="relay_routing">التوجيه</string>
+    <string name="relay_apps">اختيار التطبيقات</string>
+    <string name="relay_smart_connect">Smart Connect</string>
+    <string name="relay_xray">محرك Xray</string>
+    <string name="relay_backup">النسخ الاحتياطي</string>
+    <string name="relay_update">التحديث</string>
+    <string name="relay_manual_add">إضافة خادم يدويًا</string>
+    <string name="relay_subscription_settings">خيارات تحديث الاشتراك</string>
+    <string name="relay_upstream">مبني على v2rayNG · GPL-3.0</string>
+    <plurals name="relay_server_count">
+        <item quantity="zero">%d خادم</item>
+        <item quantity="one">%d خادم</item>
+        <item quantity="two">%d خادمان</item>
+        <item quantity="few">%d خوادم</item>
+        <item quantity="many">%d خادمًا</item>
+        <item quantity="other">%d خادم</item>
+    </plurals>
+</resources>

@@ -1,0 +1,25 @@
+<resources>
+    <string name="relay_search_server">সার্ভার খুঁজুন</string>
+    <string name="relay_clean_profiles">প্রোফাইল পরিষ্কার করুন</string>
+    <string name="relay_all_subscriptions">সব সাবস্ক্রিপশন</string>
+    <string name="relay_traffic_used">ব্যবহৃত %1$s</string>
+    <string name="relay_traffic_limit">সীমা %1$s</string>
+    <string name="relay_expires">%1$s পর্যন্ত বৈধ</string>
+    <string name="relay_updated">হালনাগাদ %1$s</string>
+    <string name="relay_experimental">পরীক্ষামূলক সুবিধা</string>
+    <string name="relay_interface">ইন্টারফেস</string>
+    <string name="relay_vpn">VPN</string>
+    <string name="relay_routing">রাউটিং</string>
+    <string name="relay_apps">অ্যাপ নির্বাচন</string>
+    <string name="relay_smart_connect">Smart Connect</string>
+    <string name="relay_xray">Xray কোর</string>
+    <string name="relay_backup">ব্যাকআপ</string>
+    <string name="relay_update">হালনাগাদ</string>
+    <string name="relay_manual_add">ম্যানুয়ালি সার্ভার যোগ করুন</string>
+    <string name="relay_subscription_settings">সাবস্ক্রিপশন হালনাগাদের বিকল্প</string>
+    <string name="relay_upstream">v2rayNG ভিত্তিক · GPL-3.0</string>
+    <plurals name="relay_server_count">
+        <item quantity="one">%dটি সার্ভার</item>
+        <item quantity="other">%dটি সার্ভার</item>
+    </plurals>
+</resources>
