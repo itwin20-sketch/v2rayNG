@@ -11,7 +11,9 @@
 Play Store ARM64 debug собирается. Прошли 229 JVM-тестов, Android Lint завершился
 с 0 ошибок. [Скриншоты Android 15](previews/relay-1.5/) сделаны с коммита
 `22681eb`. Системное уведомление и плитка сняты в обеих темах.
-[Прогон экранов и массивов пинга](https://github.com/itwin20-sketch/v2rayNG/actions/runs/46303653841).
+[Прогон экранов и пакетов пинга](https://github.com/itwin20-sketch/v2rayNG/actions/runs/46303653841)
+завершил все три замера. Плитка прошла [отдельную проверку нажатием в шторке](https://github.com/itwin20-sketch/v2rayNG/actions/runs/46306037999)
+и остановила, затем запустила VPN на эмуляторе.
 
 ## RELAY 1.4.0
 
