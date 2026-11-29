@@ -161,8 +161,28 @@ def verify_tile():
     # Toggle via the visible System UI control while it is bound and listening.
     for expected in ("Connect", "Disconnect"):
         adb("shell", "cmd", "statusbar", "expand-settings")
-        tap("RELAY")
+        locate("RELAY")
+        time.sleep(1)
+        # Match the tile itself. Android can also include its name in a group description.
+        tiles = []
+        for node in screen().iter("node"):
+            if not ((node.get("text") or "") == "RELAY" or
+                    (node.get("content-desc") or "").startswith(("RELAY,", "RELAY."))):
+                continue
+            bounds = list(map(int, re.findall(r"\d+", node.get("bounds", ""))))
+            if len(bounds) != 4:
+                continue
+            left, top, right, bottom = bounds
+            if 0 < right - left <= 540 and 0 < bottom - top <= 280 and 380 <= top < 900:
+                tiles.append((left, (left + right) // 2, (top + bottom) // 2))
+        assert tiles, "The RELAY tile was not visible in the first row"
+        _, x, y = min(tiles)
+        if "--tile-only" in sys.argv:
+            capture("tile-before-" + expected.lower())
+            print(f"Clicking the RELAY tile at ({x}, {y}); expected app action {expected}", flush=True)
+        adb("shell", "input", "tap", str(x), str(y))
         adb("shell", "cmd", "statusbar", "collapse")
+        return_catalog()
         locate(expected, bottom=True)
     print("Quick Settings tile stopped and started the daemon", flush=True)
 
