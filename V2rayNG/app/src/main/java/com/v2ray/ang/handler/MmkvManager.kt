@@ -13,6 +13,7 @@ import com.tencent.mmkv.MMKVHandler
 import com.tencent.mmkv.MMKVLogLevel
 import com.tencent.mmkv.MMKVRecoverStrategic
 import com.v2ray.ang.AppConfig.DEFAULT_SUBSCRIPTION_ID
+import com.v2ray.ang.AppConfig.PREF_CONNECTION_PROFILES
 import com.v2ray.ang.AppConfig.PREF_IS_BOOTED
 import com.v2ray.ang.AppConfig.PREF_ROUTING_RULESET
 import com.v2ray.ang.AppConfig.TAG
@@ -89,6 +90,17 @@ object MmkvManager {
             } finally {
                 mainStorage.unlock()
             }
+        }
+    }
+
+    internal fun updateConnectionProfiles(update: (String?) -> String): String? = synchronized(settingsStorage) {
+        settingsStorage.lock()
+        try {
+            val previous = settingsStorage.decodeString(PREF_CONNECTION_PROFILES)
+            val next = update(previous)
+            next.takeIf { it == previous || settingsStorage.encode(PREF_CONNECTION_PROFILES, it) }
+        } finally {
+            settingsStorage.unlock()
         }
     }
 

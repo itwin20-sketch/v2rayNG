@@ -1,0 +1,264 @@
+package com.v2ray.ang.service
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.provider.Settings
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import android.os.PowerManager
+import com.v2ray.ang.AppConfig
+import com.v2ray.ang.R
+import com.v2ray.ang.core.LauncherManager
+import com.v2ray.ang.handler.MmkvManager
+import com.v2ray.ang.helper.MessageHelper
+import com.v2ray.ang.ui.mobile.main.ConnectionProfilesStorage
+import com.v2ray.ang.ui.mobile.main.ProfileMode
+import com.v2ray.ang.ui.mobile.main.ProfileNetwork
+import com.v2ray.ang.ui.mobile.main.ProfileRules
+import com.v2ray.ang.ui.mobile.main.SmartEvent
+import com.v2ray.ang.ui.mobile.main.SmartPhase
+import com.v2ray.ang.ui.mobile.main.SmartProbe
+import com.v2ray.ang.ui.mobile.main.TrustedWifiAction
+import com.v2ray.ang.vm.ProfileLink
+import com.v2ray.ang.vm.SmartJournal
+import com.v2ray.ang.vm.loadProfileServers
+import com.v2ray.ang.vm.label
+import com.v2ray.ang.util.LogUtil
+import kotlinx.coroutines.delay
+
+internal enum class SmartSwitchResult { Started, Failed, Abandoned }
+
+internal fun smartSwitchAllowed(held: Boolean, paused: Boolean, lockdown: Boolean, current: Boolean): Boolean =
+    !held && !paused && lockdown && current
+
+/** One candidate at a time. Unknown health consumes no retry and never initiates a switch. */
+internal fun confirmsSmartFailure(first: SmartProbe?, second: SmartProbe?): Boolean =
+    first != null && first != SmartProbe.Healthy && first == second
+
+internal class SmartSwitchPlan(candidates: List<String>, limit: Int) {
+    private val remaining = candidates.distinct().take(limit).iterator()
+    fun next(): String? = if (remaining.hasNext()) remaining.next() else null
+}
+
+internal class SmartConnectEngine(
+    private val context: Context,
+    private val preserveInitialServer: Boolean,
+    private val currentServer: () -> String?,
+    private val running: () -> Boolean,
+    private val hasLockdown: () -> Boolean,
+    private val plainHandover: suspend (current: () -> Boolean) -> Unit,
+    private val switch: suspend (String, () -> Boolean) -> SmartSwitchResult,
+    private val health: suspend () -> SmartProbe?,
+) {
+    private var lastPhysicalHandle: Long? = null
+    @Volatile private var phase: SmartPhase? = null
+    private var appliedEpoch: Pair<Long, ProfileRules>? = null
+    private var exhausted: Pair<Long, ProfileRules>? = null
+    private var lastProtection: Pair<Long, ProfileRules>? = null
+
+    fun publish() {
+        MessageHelper.sendMsg2UI(context, AppConfig.MSG_SMART_CONNECT_STATE, phase?.name.orEmpty())
+    }
+
+    suspend fun evaluate(link: ProfileLink, current: () -> Boolean) {
+        val previousHandle = lastPhysicalHandle
+        val token = LauncherManager.manualStopToken()
+        fun enabled() = current() && !LauncherManager.automationHeld() && VpnPause.current() == null &&
+            LauncherManager.manualStopToken() == token
+        val settings = ConnectionProfilesStorage.decode(MmkvManager.decodeSettingsString(AppConfig.PREF_CONNECTION_PROFILES))
+        val profile = settings.effectiveProfile(link.network, link.ssid)
+        val rules = profile?.let(settings::rules)
+        if (!link.validated || link.network == ProfileNetwork.Offline) {
+            if (phase != SmartPhase.NoInternet) report(SmartEvent.NoNetwork, SmartPhase.NoInternet, link, profile)
+            return
+        }
+        val handover = previousHandle != null && previousHandle != link.handle
+        if (previousHandle != link.handle) {
+            lastPhysicalHandle = link.handle
+            exhausted = null
+            lastProtection = null
+            report(SmartEvent.Handover, null, link, profile)
+        }
+        if (!enabled()) return
+        if (settings.trustedAction(link.network, link.ssid) == TrustedWifiAction.Keep) {
+            if (handover) plainHandover(::enabled)
+            return
+        }
+        if (rules == null || (!rules.configured && !rules.smart.enabled)) {
+            if (handover) plainHandover(::enabled)
+            return
+        }
+        val power = context.getSystemService(PowerManager::class.java)
+        fun interval() = rules.smart.intervalMillis(power?.isPowerSaveMode == true)
+        val epoch = link.handle to rules
+        val servers = loadProfileServers(rules)
+        val ranked = rules.ranked(servers, link.network, System.currentTimeMillis())
+        var candidates = if (rules.hasAssignedServers) rules.candidates(servers).map { it.guid }
+            else if (rules.configured) ranked.map { it.guid } else listOfNotNull(currentServer())
+        val primary = candidates.firstOrNull()
+        val needsSwitch = primary != null && (!running() ||
+            (primary != currentServer() && appliedEpoch != epoch && !(preserveInitialServer && previousHandle == null)))
+        if (exhausted == epoch) {
+            if (handover && running()) plainHandover(::enabled)
+            return
+        }
+        if (needsSwitch && hasLockdown()) {
+            if (!tryCandidates(candidates, rules, link, profile, null, ::enabled)) {
+                if (enabled() && hasLockdown()) exhausted = epoch
+                return
+            }
+        } else {
+            if (handover) plainHandover(::enabled)
+            if (needsSwitch && lastProtection != epoch) {
+                lastProtection = epoch
+                report(SmartEvent.Protection, SmartPhase.ProtectionRequired, link, profile, to = primary)
+            }
+            if (primary == null && rules.configured) {
+                exhausted = epoch
+                report(SmartEvent.Exhausted, SmartPhase.Error, link, profile)
+                return
+            }
+        }
+        if (!needsSwitch || hasLockdown()) appliedEpoch = epoch
+        if (enabled() && running() && rules.keepCountry && rules.lastCountry == null) {
+            val country = currentServer()?.takeIf { it in candidates }?.let(servers::get)?.country
+            if (country != null) {
+                val saved = MmkvManager.updateConnectionProfiles { raw ->
+                    val latest = ConnectionProfilesStorage.decode(raw)
+                    if (latest.rules(profile) == rules) {
+                        ConnectionProfilesStorage.encode(latest.edit(profile, rules.copy(lastCountry = country)))
+                    } else raw ?: ConnectionProfilesStorage.encode(latest)
+                }
+                val pinned = rules.copy(lastCountry = country)
+                if (saved != null && ConnectionProfilesStorage.decode(saved).rules(profile) == pinned) {
+                    appliedEpoch = link.handle to pinned
+                    candidates = candidates.filter { pinned.allowsCountry(servers[it]?.country) }
+                }
+            }
+        }
+        if (!rules.smart.enabled) return
+
+        while (enabled() && running()) {
+            delay(interval())
+            if (!enabled()) return
+            val first = health() ?: continue
+            if (first == SmartProbe.Healthy) {
+                if (phase == SmartPhase.Unstable) report(SmartEvent.Recovered, null, link, profile)
+                continue
+            }
+            report(SmartEvent.Outage, SmartPhase.Unstable, link, profile, first)
+            delay(2_000L)
+            if (!enabled()) return
+            val second = health()
+            if (second == SmartProbe.Healthy) {
+                report(SmartEvent.Recovered, null, link, profile)
+                continue
+            }
+            if (!confirmsSmartFailure(first, second)) continue
+            if (!hasLockdown()) {
+                if (lastProtection != epoch) {
+                    lastProtection = epoch
+                    report(SmartEvent.Protection, SmartPhase.ProtectionRequired, link, profile, first)
+                }
+                continue
+            }
+            val targets = listOfNotNull(currentServer()?.takeIf { it in candidates }) + candidates
+            if (!tryCandidates(targets, rules, link, profile, first, ::enabled)) {
+                if (enabled() && hasLockdown()) exhausted = appliedEpoch ?: epoch
+                return
+            }
+        }
+    }
+
+    private suspend fun tryCandidates(
+        targets: List<String>, rules: ProfileRules, link: ProfileLink, profile: ProfileMode,
+        reason: SmartProbe?, enabled: () -> Boolean,
+    ): Boolean {
+        val plan = SmartSwitchPlan(targets, rules.smart.normalized().maxAttempts)
+        var attempt = 0
+        while (enabled()) {
+            val target = plan.next() ?: break
+            if (attempt > 0) delay(2_000L shl (attempt - 1).coerceAtMost(4))
+            if (!enabled() || !hasLockdown()) break
+            val previous = currentServer()
+            val reserve = target != targets.first()
+            report(if (reserve) SmartEvent.Reserve else SmartEvent.Attempt,
+                if (reserve) SmartPhase.Reserve else SmartPhase.Recovering, link, profile, reason, previous, target)
+            when (switch(target, enabled)) {
+                SmartSwitchResult.Abandoned -> {
+                    if (enabled() && !hasLockdown()) {
+                        report(SmartEvent.Protection, SmartPhase.ProtectionRequired, link, profile, reason, previous, target)
+                    }
+                    return false
+                }
+                SmartSwitchResult.Failed -> Unit
+                SmartSwitchResult.Started -> {
+                    if (!enabled()) return false
+                    val first = health()
+                    val second = if (first != null && first != SmartProbe.Healthy) {
+                        delay(2_000L)
+                        if (!enabled()) return false
+                        health()
+                    } else null
+                    if (!enabled()) return false
+                    if (!confirmsSmartFailure(first, second)) {
+                        val event = if (first == SmartProbe.Healthy || second == SmartProbe.Healthy)
+                            SmartEvent.Restored else SmartEvent.StartedUnverified
+                        report(event, null, link, profile, reason, previous, target)
+                        return true
+                    }
+                }
+            }
+            report(SmartEvent.RetryFailed, SmartPhase.Recovering, link, profile, reason, previous, target)
+            attempt++
+        }
+        if (enabled()) {
+            if (hasLockdown()) report(SmartEvent.Exhausted, SmartPhase.Error, link, profile, reason)
+            else report(SmartEvent.Protection, SmartPhase.ProtectionRequired, link, profile, reason)
+        }
+        return false
+    }
+
+    private suspend fun report(
+        event: SmartEvent, state: SmartPhase?, link: ProfileLink, profile: ProfileMode?,
+        reason: SmartProbe? = null, from: String? = null, to: String? = null,
+    ) {
+        SmartJournal.append(event, reason, from, to, link.network, profile)
+        val previous = phase
+        phase = state
+        publish()
+        if (event in setOf(SmartEvent.Protection, SmartEvent.Outage, SmartEvent.Reserve, SmartEvent.Restored) &&
+            (state != previous || event == SmartEvent.Restored)
+        ) notify(event)
+    }
+
+    private fun notify(event: SmartEvent) {
+        val manager = NotificationManagerCompat.from(context)
+        if (!manager.areNotificationsEnabled()) return
+        val channel = "smart_connection_events"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            manager.createNotificationChannel(NotificationChannel(
+                channel, context.getString(R.string.smart_title), NotificationManager.IMPORTANCE_LOW,
+            ))
+        }
+        val notification = NotificationCompat.Builder(context, channel)
+            .setSmallIcon(R.drawable.ic_relay_status)
+            .setContentTitle(context.getString(R.string.smart_title))
+            .setContentText(context.getString(event.label()))
+            .setAutoCancel(true)
+        if (event == SmartEvent.Protection) {
+            val intent = Intent(Settings.ACTION_VPN_SETTINGS)
+            notification.setContentIntent(PendingIntent.getActivity(context, 626, intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+        }
+        try {
+            manager.notify(626, notification.build())
+        } catch (error: SecurityException) {
+            LogUtil.w(AppConfig.TAG, "Smart Connect notification permission unavailable", error)
+        }
+    }
+}

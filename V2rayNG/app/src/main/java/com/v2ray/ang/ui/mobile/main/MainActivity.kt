@@ -327,7 +327,7 @@ open class MainActivity : VpnConnectionActivity() {
     private fun setSelectServer(guid: String) {
         val selected = mainViewModel.uiState.value.selectedGuid
         if (guid != selected) {
-            if (profilesDelegate.isInitialized()) profiles.pauseAutomation(stopRecovery = false)
+            if (profilesDelegate.isInitialized()) profiles.pauseAutomation()
             mainViewModel.updateSelectedGuid(guid)
             if (mainViewModel.uiState.value.isRunning) {
                 mainViewModel.beginConnectionTransition(ConnectionTransition.Reconnecting)

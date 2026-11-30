@@ -4,6 +4,8 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
+import android.os.Build
+import kotlinx.coroutines.SupervisorJob
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.extension.delay
 import com.v2ray.ang.util.LogUtil
@@ -27,11 +29,13 @@ class NetworkMonitor(
     private val connectivity: ConnectivityManager,
     private val onUnderlyingNetworksChanged: (Array<Network>?) -> Unit,
     private val onHandover: suspend () -> Unit,
+    private val physicalLink: ((Network?, NetworkCapabilities?) -> Unit)? = null,
 ) {
     private companion object {
         const val HANDOVER_DEBOUNCE_MS = 1000L
     }
 
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var upstream: Network? = null
     private var handoverJob: Job? = null
     private var registered = false
@@ -50,26 +54,42 @@ class NetworkMonitor(
         NetworkRequest.Builder()
             .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
             .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_RESTRICTED)
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
             .build()
     }
 
-    private val callback = object : ConnectivityManager.NetworkCallback() {
-        override fun onAvailable(network: Network) {
-            val previous = upstream
-            upstream = network
-            onUnderlyingNetworksChanged(arrayOf(network))
-            if (previous != null && previous != network) {
-                scheduleHandover(network)
-            }
-        }
+    private fun available(network: Network) {
+        val previous = upstream
+        upstream = network
+        onUnderlyingNetworksChanged(arrayOf(network))
+        if (physicalLink == null && previous != null && previous != network) scheduleHandover(network)
+        if (physicalLink != null && previous != network) physicalLink.invoke(null, null)
+    }
 
-        override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
-            // it's a good idea to refresh capabilities
-            onUnderlyingNetworksChanged(arrayOf(network))
-        }
+    private fun changed(network: Network, capabilities: NetworkCapabilities) {
+        if (upstream != network) return
+        onUnderlyingNetworksChanged(arrayOf(network))
+        physicalLink?.invoke(network, capabilities)
+    }
 
-        override fun onLost(network: Network) {
-            onUnderlyingNetworksChanged(null)
+    private fun lost(network: Network) {
+        if (upstream != network) return
+        if (physicalLink != null) upstream = null
+        onUnderlyingNetworksChanged(null)
+        physicalLink?.invoke(null, null)
+    }
+
+    private val callback = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && physicalLink != null) {
+        object : ConnectivityManager.NetworkCallback(ConnectivityManager.NetworkCallback.FLAG_INCLUDE_LOCATION_INFO) {
+            override fun onAvailable(network: Network) = available(network)
+            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) = changed(network, capabilities)
+            override fun onLost(network: Network) = lost(network)
+        }
+    } else {
+        object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) = available(network)
+            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) = changed(network, capabilities)
+            override fun onLost(network: Network) = lost(network)
         }
     }
 
@@ -90,7 +110,7 @@ class NetworkMonitor(
      * Stops watching and drops the tracked state. Safe to call more than once.
      */
     fun unregister() {
-        handoverJob?.cancel()
+        scope.coroutineContext[Job]?.cancel()
         handoverJob = null
         upstream = null
         if (!registered) return
@@ -105,7 +125,7 @@ class NetworkMonitor(
     private fun scheduleHandover(network: Network) {
         LogUtil.i(AppConfig.TAG, "NetworkMonitor: Upstream is now $network")
         handoverJob?.cancel()
-        handoverJob = CoroutineScope(Dispatchers.IO).launch {
+        handoverJob = scope.launch {
             try {
                 delay(HANDOVER_DEBOUNCE_MS)
                 onHandover()

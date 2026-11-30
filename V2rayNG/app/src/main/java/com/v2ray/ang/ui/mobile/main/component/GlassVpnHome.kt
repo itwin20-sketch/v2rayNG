@@ -468,6 +468,7 @@ private fun GlassTrafficChart(rates: List<Long>, accent: Color, secondary: Color
 internal fun vpnStatusLabel(state: MainUiState, smart: SmartPhase?): Int = when {
     smart == SmartPhase.Recovering -> R.string.smart_recovering
     smart == SmartPhase.Reserve -> R.string.smart_reserve
+    smart == SmartPhase.ProtectionRequired -> R.string.profile_protection_required
     smart == SmartPhase.NoInternet -> R.string.smart_no_internet
     smart == SmartPhase.Unstable -> R.string.smart_unstable
     state.connectionTransition == ConnectionTransition.Connecting -> R.string.dock_connecting

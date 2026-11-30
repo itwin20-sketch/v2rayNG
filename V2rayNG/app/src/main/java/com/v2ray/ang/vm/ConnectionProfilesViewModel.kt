@@ -34,7 +34,6 @@ import com.v2ray.ang.ui.mobile.main.ProfileNetworkAction
 import com.v2ray.ang.ui.mobile.main.ProfileRules
 import com.v2ray.ang.ui.mobile.main.ProfileServer
 import com.v2ray.ang.ui.mobile.main.ServerBrowserPolicy
-import com.v2ray.ang.ui.mobile.main.SmartPhase
 import com.v2ray.ang.ui.mobile.main.countryFromProfileFlag
 import com.v2ray.ang.ui.mobile.main.profileNetworkAction
 import com.v2ray.ang.util.LogUtil
@@ -99,18 +98,7 @@ internal class ConnectionProfilesViewModel(
     private var observedStop = 0
     private var evaluationKey: EvaluationKey? = null
     private val attempted = mutableSetOf<String>()
-    private var lastRejected: String? = null
     private var pending: Pending? = null
-    private val recovery = SmartConnectRuntime(
-        application, vpn,
-        eligible = { rules, network ->
-            val plan = if (rules.configured) rules else rules.copy(primary = vpn.uiState.value.selectedGuid)
-            plan.ranked(loadProfileServers(plan), network, System.currentTimeMillis()).map(ProfileServer::guid)
-        },
-        protectionConfirmed = { requestProfileDaemon(app, AppConfig.MSG_PROFILE_PROTECTION) },
-        restart = { guid -> requestProfileDaemon(app, AppConfig.MSG_PROFILE_RESTART, guid) },
-    )
-
     init {
         refreshSettings()
         viewModelScope.launch {
@@ -129,59 +117,14 @@ internal class ConnectionProfilesViewModel(
                 evaluate(settings, condition.link, condition.vpn, condition.foreground)
             }
         }
-        if (!editorOnly) observeRecovery()
-    }
-
-    private data class RecoveryInputs(
-        val mode: ProfileMode?,
-        val rules: ProfileRules?,
-        val link: ProfileLink,
-        val cancelSignal: Int,
-        val resumeSignal: Int,
-    )
-
-    private fun observeRecovery() {
-        viewModelScope.launch {
-            val profileSettings = state.map { it.settings to it.link }.distinctUntilChanged()
-            val stops = vpn.uiState.map { it.profileManualStop }.distinctUntilChanged()
-            var localCancel = 0
-            var localResume = 0
-            combine(profileSettings, stops, SmartConnectStatus.cancellations, vpn.vpnResumes) { (settings, link), _, signal, resume ->
-                val mode = settings?.effectiveProfile(link.network, link.ssid)
-                    ?.takeUnless { settings.trustedAction(link.network, link.ssid) == TrustedWifiAction.Keep }
-                RecoveryInputs(mode, mode?.let { settings.rules(it) }, link, signal, resume)
-            }.collectLatest { input ->
-                if (input.cancelSignal != localCancel) {
-                    localCancel = input.cancelSignal
-                    pauseAutomation()
-                }
-                if (withContext(Dispatchers.IO) { VpnPause.current() != null }) {
-                    recovery.stop()
-                    return@collectLatest
-                }
-                if (input.resumeSignal != localResume) {
-                    localResume = input.resumeSignal
-                    recovery.explicitStart()
-                    pausedOn = null
-                }
-                if (input.mode != null && input.rules != null &&
-                    withContext(Dispatchers.IO) { SettingsManager.isVpnMode() && !SettingsManager.isRootMode() }
-                ) {
-                    recovery.run(input.mode, input.rules, input.link)
-                } else if (input.link.network == ProfileNetwork.Offline && recovery.tracksRunningVpn() &&
-                    vpn.uiState.value.isRunning
-                ) {
-                    recovery.offline()
-                } else {
-                    SmartConnectStatus.set(null)
-                }
-            }
-        }
     }
 
     fun setForeground(value: Boolean) {
         foreground.value = value
-        if (value) refreshNetworks()
+        if (value) {
+            refreshNetworks()
+            MessageHelper.sendMsg2Service(app, AppConfig.MSG_PROFILE_SETTINGS_CHANGED, "")
+        }
     }
 
     fun refreshSettings() {
@@ -208,7 +151,6 @@ internal class ConnectionProfilesViewModel(
         viewModelScope.launch {
             if (save { it.copy(mode = mode) }) {
                 pausedOn = null
-                lastRejected = null
                 attempted.clear()
                 requests.update { it + 1 }
             }
@@ -216,22 +158,24 @@ internal class ConnectionProfilesViewModel(
     }
 
     suspend fun save(update: (ConnectionProfiles) -> ConnectionProfiles): Boolean = storageLock.withLock {
-        val previous = state.value.settings ?: return@withLock false
-        val updated = update(previous)
-        if (updated == previous) return@withLock true
+        if (state.value.settings == null) return@withLock false
         val saved = withContext(Dispatchers.IO) {
-            MmkvManager.encodeSettings(AppConfig.PREF_CONNECTION_PROFILES, ConnectionProfilesStorage.encode(updated))
+            MmkvManager.updateConnectionProfiles { raw ->
+                ConnectionProfilesStorage.encode(update(ConnectionProfilesStorage.decode(raw)))
+            }
         }
-        if (saved) model.update { it.copy(settings = updated) }
+        if (saved != null) {
+            model.update { it.copy(settings = ConnectionProfilesStorage.decode(saved)) }
+            MessageHelper.sendMsg2Service(app, AppConfig.MSG_PROFILE_SETTINGS_CHANGED, "")
+        }
         else {
             LogUtil.w(AppConfig.TAG, "Failed to save network profiles")
             toastError(R.string.glass_home_save_error)
         }
-        saved
+        saved != null
     }
 
-    fun pauseAutomation(stopRecovery: Boolean = true) {
-        if (stopRecovery) recovery.stop()
+    fun pauseAutomation() {
         pausedOn = state.value.link.handle
         wanted = false
         pending = null
@@ -257,7 +201,6 @@ internal class ConnectionProfilesViewModel(
             toastError(R.string.profile_no_server)
             return ProfileStart.Blocked
         }
-        recovery.explicitStart()
         pausedOn = null
         wanted = true
         attempted.clear()
@@ -286,7 +229,8 @@ internal class ConnectionProfilesViewModel(
         val profile = settings.effectiveProfile(link.network, link.ssid)
         val lockdown = if (snapshot.running && snapshot.transition == null) requestProfileDaemon(app, AppConfig.MSG_PROFILE_PROTECTION) else null
         model.update { it.copy(lockdown = lockdown) }
-        if (editorOnly) {
+        if (editorOnly || snapshot.running) {
+            if (snapshot.running) pending = null
             val rules = profile?.let(settings::rules)
             val matches = rules != null && snapshot.guid != null &&
                 (snapshot.guid == rules.primary || snapshot.guid in rules.reserves)
@@ -304,16 +248,10 @@ internal class ConnectionProfilesViewModel(
             return
         }
         val key = EvaluationKey(profile, link.handle, rules.copy(lastCountry = null))
-        val previousKey = evaluationKey
-        if (previousKey != null && previousKey.networkHandle == link.handle && previousKey != key) {
-            evaluationKey = key
-            return
-        }
         val newChoice = evaluationKey != key
         if (newChoice) {
             evaluationKey = key
             attempted.clear()
-            lastRejected = null
             model.update { it.copy(notice = ProfileNotice.None) }
         }
         val candidates = rules.ranked(loadProfileServers(rules), link.network, System.currentTimeMillis())
@@ -324,28 +262,8 @@ internal class ConnectionProfilesViewModel(
             attempted.add(completed.server.guid)
             pending = null
         }
-        val active = if (snapshot.running) candidates.firstOrNull { it.guid == snapshot.guid } else null
-        if (active != null && ((model.value.applied == profile && !newChoice) || active == candidates.firstOrNull() ||
-                completed?.let { it.profile == profile && it.server == active } == true)
-        ) {
-            wanted = true
-            pausedOn = null
-            pending = null
-            attempted.clear()
-            model.update { it.copy(applied = profile, notice = ProfileNotice.None) }
-            if (rules.keepCountry && active.country != null && active.country != rules.lastCountry) {
-                save { current ->
-                    current.edit(profile, current.rules(profile).copy(lastCountry = active.country))
-                }
-            }
-            return
-        }
-        if (!snapshot.running) model.update { it.copy(applied = null) }
+        model.update { it.copy(applied = null) }
         if (pausedOn != null || pending != null) return
-        if (rules.smart.enabled && (SmartConnectStatus.phase.value in setOf(
-                SmartPhase.Recovering, SmartPhase.Reserve,
-            ) || (!snapshot.running && recovery.manages(profile)))
-        ) return
         val target = candidates.firstOrNull { it.guid !in attempted }
         if (target == null) {
             model.update {
@@ -360,25 +278,6 @@ internal class ConnectionProfilesViewModel(
             wantsConnection = wanted || settings.canAutoConnect(profile, link.network, link.ssid),
             trusted = settings.isTrusted(link.network, link.ssid),
         )
-        if (action == ProfileNetworkAction.RequireProtection) {
-            wanted = true
-            model.update { it.copy(notice = ProfileNotice.ProtectionRequired) }
-            return
-        }
-        if (action == ProfileNetworkAction.ProtectedSwitch) {
-            wanted = true
-            if (lastRejected == target.guid) return
-            lastRejected = target.guid
-            model.update { it.copy(notice = ProfileNotice.Switching) }
-            startAttempt(profile, target)
-            // The ordered daemon command checks lockdown again before it changes the live connection.
-            val sent = requestProfileDaemon(app, AppConfig.MSG_PROFILE_RESTART, target.guid)
-            if (!sent) {
-                pending = null
-                model.update { it.copy(notice = ProfileNotice.ProtectionRequired) }
-            }
-            return
-        }
         if (action != ProfileNetworkAction.Connect) return
         if (VpnService.prepare(app) != null) {
             model.update { it.copy(notice = ProfileNotice.PermissionRequired) }
@@ -414,7 +313,6 @@ internal class ConnectionProfilesViewModel(
     private data class Pending(val profile: ProfileMode, val server: ProfileServer, val deadline: Long)
 
     override fun onCleared() {
-        if (!editorOnly) recovery.stop()
         super.onCleared()
     }
 
@@ -495,7 +393,7 @@ internal fun observeLink(context: Context) = callbackFlow<ProfileLink> {
     }
 }
 
-private fun readWifiName(context: Context, capabilities: NetworkCapabilities?): String? {
+internal fun readWifiName(context: Context, capabilities: NetworkCapabilities?): String? {
     val info = try {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) capabilities?.transportInfo as? WifiInfo
         else legacyWifiInfo(context)

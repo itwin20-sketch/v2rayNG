@@ -115,6 +115,13 @@ class MainViewModel(
             val safeIntent = intent ?: return
             val requestId = safeIntent.getStringExtra(MessageHelper.EXTRA_REQUEST_ID).orEmpty()
             val event = when (safeIntent.getIntExtra("key", 0)) {
+                AppConfig.MSG_SMART_CONNECT_STATE -> {
+                    val phase = safeIntent.getStringExtra("content")
+                    SmartConnectStatus.set(com.v2ray.ang.ui.mobile.main.SmartPhase.entries.firstOrNull { it.name == phase })
+                    SmartJournal.refresh()
+                    null
+                }
+
                 AppConfig.MSG_VPN_PAUSE_CHANGED -> {
                     if (safeIntent.getBooleanExtra("content", false)) _vpnResumes.update { it + 1 }
                     null

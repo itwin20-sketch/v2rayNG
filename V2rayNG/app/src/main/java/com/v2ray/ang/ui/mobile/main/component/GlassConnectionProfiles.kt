@@ -595,7 +595,7 @@ private fun SmartProfileOverview(
     val revision by SmartJournal.revision.collectAsStateWithLifecycle()
     val last by produceState<SmartJournalEntry?>(null, revision) {
         val entries = SmartJournal.read()
-        value = entries.firstOrNull { it.reason != null } ?: entries.firstOrNull()
+        value = entries.firstOrNull()
     }
     Column(Modifier.fillMaxWidth().glassSurface(palette, GlassCardShape).padding(horizontal = 10.dp, vertical = 6.dp)) {
         Text(stringResource(R.string.profile_current_network, stringResource(state.link.network.title())),
@@ -606,6 +606,7 @@ private fun SmartProfileOverview(
             com.v2ray.ang.ui.mobile.main.SmartPhase.Unstable -> R.string.smart_event_outage
             com.v2ray.ang.ui.mobile.main.SmartPhase.Recovering, com.v2ray.ang.ui.mobile.main.SmartPhase.Reserve -> R.string.dock_reconnecting
             com.v2ray.ang.ui.mobile.main.SmartPhase.NoInternet -> R.string.smart_no_internet
+            com.v2ray.ang.ui.mobile.main.SmartPhase.ProtectionRequired -> R.string.profile_protection_required
             com.v2ray.ang.ui.mobile.main.SmartPhase.Error -> R.string.profile_failed
             null -> R.string.relay_sc_waiting
         }), color = palette.secondary, style = MaterialTheme.typography.labelSmall)
@@ -624,7 +625,12 @@ private fun SmartProfileOverview(
             }
             Text(stringResource(entry.event.label()) + " · " + DateFormat.getDateTimeInstance().format(Date(entry.time)),
                 color = palette.secondary, style = MaterialTheme.typography.labelSmall)
-            if (entry.reason != null) {
+            val route = listOfNotNull(
+                entry.network?.let { stringResource(it.title()) },
+                entry.profile?.let { stringResource(it.title()) },
+            ).joinToString(" · ")
+            if (route.isNotEmpty()) Text(route, color = palette.secondary, style = MaterialTheme.typography.labelSmall)
+            if (entry.from != null || entry.to != null) {
                 val previous = entry.from?.let(names::get)?.title ?: stringResource(R.string.profile_missing_server)
                 val next = entry.to?.let(names::get)?.title ?: stringResource(R.string.profile_missing_server)
                 Text(stringResource(reason) + " · $previous → $next", color = palette.secondary, style = MaterialTheme.typography.labelSmall, maxLines = 2)

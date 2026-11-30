@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
@@ -42,6 +43,17 @@ import com.v2ray.ang.helper.MessageHelper
 import com.v2ray.ang.service.DialerNativeService
 import com.v2ray.ang.service.DialerWebviewService
 import com.v2ray.ang.service.NetworkMonitor
+import com.v2ray.ang.service.SmartConnectEngine
+import com.v2ray.ang.service.SmartSwitchResult
+import com.v2ray.ang.service.smartSwitchAllowed
+import com.v2ray.ang.ui.mobile.main.ProfileNetwork
+import com.v2ray.ang.ui.mobile.main.SmartProbe
+import com.v2ray.ang.vm.ProfileLink
+import com.v2ray.ang.vm.readWifiName
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.update
 import com.v2ray.ang.service.VpnPause
 import com.v2ray.ang.util.LogUtil
 import com.v2ray.ang.util.Utils
@@ -80,6 +92,16 @@ object CoreServiceManager {
     private var browserDialer: IDialerService? = null
     @Volatile
     private var networkMonitor: NetworkMonitor? = null
+    private data class SmartSession(
+        val engine: SmartConnectEngine,
+        val link: MutableStateFlow<ProfileLink> = MutableStateFlow(ProfileLink()),
+        val settings: MutableStateFlow<Int> = MutableStateFlow(0),
+    )
+    @Volatile
+    private var smartSession: SmartSession? = null
+    private var smartEngineJob: Job? = null
+    @Volatile private var preserveManualSelection = false
+    private val smartEngineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val coreTransition = CoreTransition()
     private val shutdownScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     @Volatile
@@ -130,7 +152,8 @@ object CoreServiceManager {
      */
     fun isRunning() = coreController.isRunning
 
-    fun isRunningOrReloading() = isReloading || isRunning()
+    fun isRunningOrReloading() = isReloading || isRunning() ||
+        (smartSession != null && currentVpnInterface != null && pendingCoreStop() == null)
 
     private fun hasVpnLockdown(service: Service): Boolean =
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && service is VpnService && service.isLockdownEnabled
@@ -189,19 +212,19 @@ object CoreServiceManager {
     }
 
     @Throws(Exception::class)
-    private fun launchCore(service: Service, vpnInterface: ParcelFileDescriptor?, isReload: Boolean = false) {
-        val guid = MmkvManager.getSelectServer() ?: error("No server selected")
+    private fun launchCore(service: Service, vpnInterface: ParcelFileDescriptor?, isReload: Boolean = false,
+        target: String? = null,
+    ) {
+        val guid = target ?: MmkvManager.getSelectServer() ?: error("No server selected")
         val config = MmkvManager.decodeServerConfig(guid) ?: error("Failed to decode server config")
 
-        LogUtil.i(AppConfig.TAG, "StartCore-Manager: Starting core loop for ${config.remarks}")
+        LogUtil.i(AppConfig.TAG, "StartCore-Manager: Starting core loop for profile $guid")
         val result = CoreConfigManager.getV2rayConfig(service, guid)
-        LogUtil.d(AppConfig.TAG, result.content)
         if (!result.status) {
             error(result.errorMessage.ifBlank { "Failed to get V2Ray config" })
         }
 
         currentConfig = config
-        currentProfileGuid = guid
         var tunFd = vpnInterface?.fd ?: 0
         val dialerMode = BrowserDialerMode.from(config.browserDialerMode)
         val dialerAddr = if (dialerMode != null) {
@@ -227,6 +250,7 @@ object CoreServiceManager {
             error("Core failed to start")
         }
 
+        currentProfileGuid = guid
         if (browserDialer != null) {
             browserDialer!!.stop()
             browserDialer = null
@@ -267,6 +291,9 @@ object CoreServiceManager {
         NotificationManager.stopSpeedNotification()
         smartHealthScope.coroutineContext.cancelChildren()
         connectionTestScope.coroutineContext.cancelChildren()
+        smartSession = null
+        smartEngineJob?.cancel()
+        smartEngineJob = null
         networkMonitor?.unregister()
         networkMonitor = null
 
@@ -308,6 +335,7 @@ object CoreServiceManager {
             NotificationManager.cancelNotification()
             afterStop()
             if (error == null) {
+                MessageHelper.sendMsg2UI(service, AppConfig.MSG_SMART_CONNECT_STATE, "")
                 MessageHelper.sendMsg2UI(service, AppConfig.MSG_STATE_STOP_SUCCESS, "")
             } else {
                 LogUtil.e(AppConfig.TAG, "${service.javaClass.simpleName}: core shutdown failed, profile=$profile", error)
@@ -330,13 +358,107 @@ object CoreServiceManager {
 
         val connectivity = service.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
         lateinit var monitor: NetworkMonitor
+        val session = if (service is VpnService) SmartSession(
+            SmartConnectEngine(
+                context = service,
+                preserveInitialServer = preserveManualSelection,
+                currentServer = { currentProfileGuid },
+                running = ::isRunning,
+                hasLockdown = { hasVpnLockdown(service) },
+                plainHandover = { current -> reloadCore(monitor, current) },
+                switch = { guid, current -> switchProfile(service, monitor, guid, current) },
+                health = {
+                    sampleHealth(fresh = true)?.let { sample ->
+                        when {
+                            sample.latency != null -> SmartProbe.Healthy
+                            sample.failure == ProbeFailure.Dns -> SmartProbe.Dns
+                            sample.failure == ProbeFailure.Unreachable -> SmartProbe.Server
+                            else -> SmartProbe.Request
+                        }
+                    }
+                },
+            ),
+        ) else null
+        smartSession = session
+        if (session != null) preserveManualSelection = false
         monitor = NetworkMonitor(
             connectivity = connectivity,
-            onUnderlyingNetworksChanged = { networks -> serviceControl?.get()?.setUnderlyingNetworks(networks) },
+            onUnderlyingNetworksChanged = { networks ->
+                if (networkMonitor === monitor) serviceControl?.get()?.setUnderlyingNetworks(networks)
+            },
             onHandover = { reloadCore(monitor) },
+            physicalLink = session?.let { owner ->
+                { network, capabilities ->
+                    if (smartSession === owner) {
+                        val type = when {
+                            capabilities == null || network == null -> ProfileNetwork.Offline
+                            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> ProfileNetwork.Wifi
+                            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> ProfileNetwork.Mobile
+                            else -> ProfileNetwork.Other
+                        }
+                        owner.link.value = ProfileLink(type, network?.networkHandle ?: -1L,
+                            if (type == ProfileNetwork.Wifi) capabilities?.let { readWifiName(service, it) } else null,
+                            capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true, network)
+                    }
+                }
+            },
         )
         networkMonitor = monitor
+        if (session != null) {
+            smartEngineJob = smartEngineScope.launch {
+                combine(session.link, session.settings) { link, revision -> link to revision }
+                    .collectLatest { (link, revision) ->
+                        delay(1_000L)
+                        session.engine.evaluate(link) {
+                            smartSession === session && networkMonitor === monitor && pendingCoreStop() == null &&
+                                session.link.value == link && session.settings.value == revision
+                        }
+                    }
+            }
+        }
         monitor.register()
+    }
+
+    private suspend fun switchProfile(
+        service: VpnService, monitor: NetworkMonitor, guid: String, current: () -> Boolean,
+    ): SmartSwitchResult {
+        val token = LauncherManager.manualStopToken()
+        fun authorized(stillCurrent: Boolean) = smartSwitchAllowed(
+            LauncherManager.automationHeld() || LauncherManager.manualStopToken() != token,
+            VpnPause.current() != null, hasVpnLockdown(service),
+            stillCurrent && networkMonitor === monitor && pendingCoreStop() == null &&
+                currentVpnInterface != null && restartJob?.isActive != true,
+        )
+        var result = SmartSwitchResult.Abandoned
+        healthLock.withLock {
+            coreTransition.reload({ authorized(current()) }) {
+                val tun = currentVpnInterface ?: return@reload false
+                try {
+                    isReloading = true
+                    smartHealthScope.coroutineContext.cancelChildren()
+                    connectionTestScope.coroutineContext.cancelChildren()
+                    doctorTransport = null
+                    doctorProfileGuid = null
+                    if (isRunning()) coreController.stopLoop()
+                    // Finish the native transaction under the same lock. A newer network input is
+                    // processed afterwards; a manual stop, pause or revoked protection still wins.
+                    if (!authorized(true)) return@reload false
+                    launchCore(service, tun, isReload = true, target = guid)
+                    if (authorized(true)) {
+                        MmkvManager.setSelectServer(guid)
+                        MessageHelper.sendMsg2UI(service, AppConfig.MSG_STATE_START_SUCCESS, "")
+                    }
+                    result = SmartSwitchResult.Started
+                } catch (error: Exception) {
+                    LogUtil.w(AppConfig.TAG, "VPN Smart Connect switch failed for profile $guid: ${error.javaClass.simpleName}")
+                    result = SmartSwitchResult.Failed
+                } finally {
+                    isReloading = false
+                }
+                result == SmartSwitchResult.Started
+            }
+        }
+        return result
     }
 
     /**
@@ -348,8 +470,8 @@ object CoreServiceManager {
      *
      * @return True if the core is running again.
      */
-    private suspend fun reloadCore(monitor: NetworkMonitor): Boolean = coreTransition.reload(
-        isCurrent = { networkMonitor === monitor && pendingCoreStop() == null && isRunning() },
+    private suspend fun reloadCore(monitor: NetworkMonitor, current: () -> Boolean = { true }): Boolean = coreTransition.reload(
+        isCurrent = { current() && networkMonitor === monitor && pendingCoreStop() == null && isRunning() },
     ) {
         val service = getService() ?: return@reload false
 
@@ -741,7 +863,8 @@ object CoreServiceManager {
             val serviceControl = serviceControl?.get() ?: return
             when (intent?.getIntExtra("key", 0)) {
                 AppConfig.MSG_REGISTER_CLIENT -> {
-                    if (isRunning()) {
+                    smartSession?.engine?.publish()
+                    if (isRunning() || (smartSession != null && currentVpnInterface != null && pendingCoreStop() == null)) {
                         MessageHelper.sendMsg2UI(serviceControl.getService(), AppConfig.MSG_STATE_RUNNING, "")
                     } else {
                         MessageHelper.sendMsg2UI(serviceControl.getService(), AppConfig.MSG_STATE_NOT_RUNNING, "")
@@ -769,7 +892,7 @@ object CoreServiceManager {
                 AppConfig.MSG_VPN_PAUSE -> {
                     val service = serviceControl.getService() as? VpnService ?: return
                     val guid = currentProfileGuid ?: return
-                    if (!isRunningOrReloading() || pendingCoreStop() != null) return
+                    if (currentVpnInterface == null || pendingCoreStop() != null) return
                     if (VpnPause.begin(service, guid, intent.getIntExtra("content", -1))) {
                         LauncherManager.recordManualStop()
                         restartJob?.cancel()
@@ -793,6 +916,10 @@ object CoreServiceManager {
                             LogUtil.w(AppConfig.TAG, "VPN battery status read failed", error)
                         }
                     }
+                }
+
+                AppConfig.MSG_PROFILE_SETTINGS_CHANGED -> {
+                    smartSession?.settings?.update { it + 1 }
                 }
 
                 AppConfig.MSG_PROFILE_PROTECTION -> {
@@ -844,6 +971,7 @@ object CoreServiceManager {
                                     (!profileSwitch || !LauncherManager.automationHeld()) &&
                                     (target == null || hasVpnLockdown(service))
                                 ) {
+                                    preserveManualSelection = !profileSwitch && service is VpnService
                                     LauncherManager.startService(service, target, stopToken)
                                 }
                             }
