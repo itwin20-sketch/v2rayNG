@@ -1,5 +1,15 @@
 # Открытые технические вопросы
 
+## RELAY 1.7.0 — проверка каталога Smart Apps
+
+Идентификаторы стандартных пресетов сверены с открытыми карточками Google Play. Прямая сборка Telegram сверена с исходниками разработчика. Spotify Lite отсутствовал в проверенной выдаче и в стандартный состав не включён. [Исходники прямой сборки Telegram](https://github.com/DrKLO/Telegram/blob/master/TMessagesProj_AppStandalone/build.gradle)
+
+Сетевые ограничения в РФ зависят от сети и времени. OONI фиксировала ограничения, в частности, для Telegram, Bluesky, X, YouTube, Facebook, Instagram, WhatsApp и Signal. [Замеры OONI по Telegram](https://explorer.ooni.org/findings/2026-russia-blocked-telegram) · [Замеры OONI по Bluesky](https://explorer.ooni.org/findings/2026-russia-blocked-bluesky) · [Отчёт Access Now](https://www.accessnow.org/wp-content/uploads/2026/03/KeepItOn-Internet-Shutdowns-2025-Annual-Report.pdf)
+
+ChatGPT, Claude и Gemini публикуют собственные списки поддерживаемых регионов. Spotify и Netflix приостановили работу в России по решениям компаний. Совпадение пакета с пресетом подтверждает только, что приложение установлено. [OpenAI](https://help.openai.com/en/articles/7947663-chatgpt-plus) · [Anthropic](https://www.anthropic.com/legal/supported-regions) · [Google](https://support.google.com/gemini/answer/14579026) · [Reuters о Spotify и Netflix](https://www.investing.com/news/stock-market-news/spotify-says-it-will-suspend-service-in-russia-2792156)
+
+Пресеты хранятся в MMKV под ключом `relay_smart_app_presets_v1`. Стабильные идентификаторы и отдельная JSON-запись позволяют добавить экспорт в будущей версии.
+
 ## RELAY 1.6.0 — Smart Notification
 
 На паузе VPN полностью останавливается, Smart Connect приостанавливается,
