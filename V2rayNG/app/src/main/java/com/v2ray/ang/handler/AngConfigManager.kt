@@ -2,6 +2,8 @@ package com.v2ray.ang.handler
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.net.Network
+import com.v2ray.ang.AngApplication
 import android.text.TextUtils
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.core.CoreConfigManager
@@ -32,6 +34,7 @@ import com.v2ray.ang.util.QRCodeDecoder
 import com.v2ray.ang.util.Utils
 import okhttp3.Headers
 import java.net.URI
+import java.io.File
 
 object AngConfigManager {
 
@@ -285,7 +288,7 @@ object AngConfigManager {
         } catch (e: ProfileStorageException) {
             throw e
         } catch (e: Exception) {
-            LogUtil.e(AppConfig.TAG, "Failed to parse batch config", e)
+            LogUtil.e(AppConfig.TAG, "Failed to parse batch config (${e.javaClass.simpleName})")
         }
         return 0
     }
@@ -362,7 +365,7 @@ object AngConfigManager {
             } catch (e: ProfileStorageException) {
                 throw e
             } catch (e: Exception) {
-                LogUtil.e(AppConfig.TAG, "Failed to parse WireGuard config file", e)
+                LogUtil.e(AppConfig.TAG, "Failed to parse WireGuard config file (${e.javaClass.simpleName})")
             }
             return 0
         } else {
@@ -409,7 +412,7 @@ object AngConfigManager {
 
             return config
         } catch (e: Exception) {
-            LogUtil.e(AppConfig.TAG, "Failed to parse config", e)
+            LogUtil.e(AppConfig.TAG, "Failed to parse config (${e.javaClass.simpleName})")
             return null
         }
     }
@@ -437,7 +440,21 @@ object AngConfigManager {
      * @param it The subscription item.
      * @return Subscription update result.
      */
-    fun updateConfigViaSub(it: SubscriptionCache): SubscriptionUpdateResult {
+    fun updateConfigViaSub(it: SubscriptionCache, network: Network? = null): SubscriptionUpdateResult {
+        if (it.guid.isBlank()) return SubscriptionUpdateResult(skipCount = 1)
+        val locks = File(AngApplication.application.filesDir, "subscription-refresh")
+        return try {
+            SubscriptionRefreshLock.tryRun(locks, it.guid) {
+                val current = MmkvManager.decodeSubscription(it.guid) ?: return@tryRun SubscriptionUpdateResult(skipCount = 1)
+                refreshSubscription(SubscriptionCache(it.guid, current), network)
+            } ?: SubscriptionUpdateResult(skipCount = 1)
+        } catch (e: Exception) {
+            LogUtil.w(AppConfig.TAG, "Subscription ${it.guid}: refresh lock failed (${e.javaClass.simpleName})")
+            SubscriptionUpdateResult(failureCount = 1)
+        }
+    }
+
+    private fun refreshSubscription(it: SubscriptionCache, network: Network?): SubscriptionUpdateResult {
         try {
             // Check if disabled
             if (!it.subscription.enabled) {
@@ -477,7 +494,7 @@ object AngConfigManager {
             }
 
             var configText = try {
-                val httpPort = SettingsManager.getHttpPort()
+                val httpPort = if (network == null) SettingsManager.getHttpPort() else 0
                 HttpUtil.getUrlContentWithUserAgent(
                     UrlContentRequest(
                         url = url,
@@ -486,7 +503,8 @@ object AngConfigManager {
                         timeout = 15000,
                         httpPort = httpPort,
                         proxyUsername = proxyUsername,
-                        proxyPassword = proxyPassword
+                        proxyPassword = proxyPassword,
+                        network = network,
                     ),
                     captureUsageInfo
                 )
@@ -498,7 +516,7 @@ object AngConfigManager {
                 LogUtil.e(AppConfig.TAG, "Subscription ${it.guid}: proxy request failed (${e.javaClass.simpleName})")
                 ""
             }
-            if (configText.isEmpty()) {
+            if (configText.isEmpty() && network == null) {
                 configText = try {
                     HttpUtil.getUrlContentWithUserAgent(
                         UrlContentRequest(
@@ -524,12 +542,17 @@ object AngConfigManager {
             if (subscriptionPayloads(configText, Utils::decode).any(::isUnsupportedSubscriptionClient)) {
                 return SubscriptionUpdateResult(failureCount = 1, unsupportedClientCount = 1)
             }
+            val latest = MmkvManager.decodeSubscription(it.guid)
+            if (latest == null || !latest.enabled || latest.url != it.subscription.url) {
+                return SubscriptionUpdateResult(skipCount = 1)
+            }
             val count = parseConfigViaSub(configText, it.guid, false)
             if (count > 0) {
-                it.subscription.lastUpdated = System.currentTimeMillis()
-                // Replaced on every successful update so the box disappears if the panel stops sending the headers.
-                it.subscription.usageInfo = usageInfo
-                MmkvManager.encodeSubscription(it.guid, it.subscription)
+                val updated = MmkvManager.recordSubscriptionRefresh(it.guid, it.subscription.url, usageInfo)
+                if (updated != null) {
+                    runCatching { SubscriptionUpdater.syncExpiry(it.guid, updated) }
+                        .onFailure { error -> LogUtil.w(AppConfig.TAG, "Subscription ${it.guid}: expiry work failed (${error.javaClass.simpleName})") }
+                }
                 LogUtil.i(AppConfig.TAG, "Subscription ${it.guid} updated: $count configs")
                 return SubscriptionUpdateResult(
                     configCount = count,

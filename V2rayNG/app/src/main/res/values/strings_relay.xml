@@ -51,4 +51,18 @@
     <string name="relay_ping_timeout_description">1–30. Default is 1 for TCP and 24 for real latency. The core may finish an in-flight probe later.</string>
     <string name="relay_ping_unavailable_last">Unavailable servers last</string>
     <string name="relay_ping_stale">Stale</string>
+    <string name="relay_sub_progress">%1$d/%2$d</string>
+    <string name="relay_sub_disabled">Off</string>
+    <string name="relay_sub_weekly">Weekly</string>
+    <string name="relay_sub_hours">Every %1$d h</string>
+    <string name="relay_sub_minutes">Every %1$d min</string>
+    <string name="relay_sub_wifi_only">Automatic updates on Wi-Fi only</string>
+    <string name="relay_sub_expiry_title">Subscription expiry reminders</string>
+    <string name="relay_share_import_title">Import into RELAY?</string>
+    <string name="relay_share_import_body">Add the shared VPN profile or subscription?</string>
+    <string name="relay_share_import">Import</string>
+    <plurals name="relay_sub_expiry_days">
+        <item quantity="one">A subscription expires within %d day</item>
+        <item quantity="other">A subscription expires within %d days</item>
+    </plurals>
 </resources>

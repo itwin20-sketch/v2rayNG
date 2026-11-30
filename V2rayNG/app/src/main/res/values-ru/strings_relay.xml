@@ -49,4 +49,20 @@
     <string name="relay_ping_timeout_description">1–30. По умолчанию 1 для TCP и 24 для реальной задержки. Ядро может завершить запущенную проверку позже.</string>
     <string name="relay_ping_unavailable_last">Недоступные серверы вниз</string>
     <string name="relay_ping_stale">Устарело</string>
+    <string name="relay_sub_progress">%1$d/%2$d</string>
+    <string name="relay_sub_disabled">Выключено</string>
+    <string name="relay_sub_weekly">Раз в неделю</string>
+    <string name="relay_sub_hours">Каждые %1$d ч</string>
+    <string name="relay_sub_minutes">Каждые %1$d мин</string>
+    <string name="relay_sub_wifi_only">Автообновление только по Wi-Fi</string>
+    <string name="relay_sub_expiry_title">Напоминания об окончании подписки</string>
+    <string name="relay_share_import_title">Импортировать в RELAY?</string>
+    <string name="relay_share_import_body">Добавить переданный VPN-профиль или подписку?</string>
+    <string name="relay_share_import">Импортировать</string>
+    <plurals name="relay_sub_expiry_days">
+        <item quantity="one">Подписка истекает в течение %d дня</item>
+        <item quantity="few">Подписка истекает в течение %d дней</item>
+        <item quantity="many">Подписка истекает в течение %d дней</item>
+        <item quantity="other">Подписка истекает в течение %d дня</item>
+    </plurals>
 </resources>

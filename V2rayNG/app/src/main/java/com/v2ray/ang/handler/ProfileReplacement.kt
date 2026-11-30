@@ -1,9 +1,17 @@
 package com.v2ray.ang.handler
 
+import com.google.gson.JsonParser
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.extension.isGroupType
 
 internal object ProfileReplacement {
+    fun sameRawPayload(previous: String?, incoming: String?): Boolean {
+        if (previous == incoming) return true
+        if (previous == null || incoming == null) return false
+        if (!previous.trimStart().startsWith('{') || !incoming.trimStart().startsWith('{')) return false
+        return runCatching { JsonParser.parseString(previous) == JsonParser.parseString(incoming) }.getOrDefault(false)
+    }
+
 
     /** Match unchanged payloads one to one so their GUIDs and measurements can survive a refresh. */
     fun unchangedProfileIds(

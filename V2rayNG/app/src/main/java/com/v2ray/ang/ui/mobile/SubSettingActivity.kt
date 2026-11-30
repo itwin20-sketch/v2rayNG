@@ -30,6 +30,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -154,6 +156,10 @@ fun SubSettingScreen(
         allSubscriptions.filter { it.guid != AppConfig.DEFAULT_SUBSCRIPTION_ID }
     }
     val serverCounts by viewModel.serverCounts.collectAsStateWithLifecycle()
+    val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
+    val backgroundRefresh by viewModel.backgroundRefresh.collectAsStateWithLifecycle()
+    val batchProgress by viewModel.batchProgress.collectAsStateWithLifecycle()
+    val updating = refreshing.isNotEmpty() || batchProgress != null
     var removeTarget by remember { mutableStateOf<SubscriptionDeleteTarget?>(null) }
     val confirmRemove = MmkvManager.decodeSettingsBool(AppConfig.PREF_CONFIRM_REMOVE, false)
 
@@ -208,10 +214,16 @@ fun SubSettingScreen(
                             SubscriptionActionLabel(R.drawable.ic_scan_24dp, R.string.soft_qr)
                         }
                         OutlinedButton(onClick = onSubUpdate,
-                            enabled = subscriptions.any { it.subscription.enabled && it.subscription.url.isNotBlank() } && !isLoading,
+                            enabled = subscriptions.any { it.subscription.enabled && it.subscription.url.isNotBlank() } && !isLoading && !updating,
                             modifier = Modifier.fillMaxWidth().weight(1f), shape = GlassCardShape,
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
-                            SubscriptionActionLabel(R.drawable.ic_refresh_24dp, R.string.soft_update_all)
+                            val progress = batchProgress
+                            if (progress == null) SubscriptionActionLabel(R.drawable.ic_refresh_24dp, R.string.soft_update_all)
+                            else {
+                                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                                Spacer(Modifier.width(4.dp))
+                                Text(stringResource(R.string.relay_sub_progress, progress.first, progress.second))
+                            }
                         }
                     }
                 }
@@ -271,6 +283,19 @@ fun SubSettingScreen(
                                     }
                                 }
                             }
+                            if (subscription.url.isNotBlank()) {
+                                IconButton(
+                                    onClick = { onSingleSubUpdate(cache.guid) },
+                                    enabled = subscription.enabled && !isLoading && !updating && cache.guid !in backgroundRefresh,
+                                    modifier = Modifier.size(48.dp),
+                                ) {
+                                    if (cache.guid in refreshing || cache.guid in backgroundRefresh) {
+                                        CircularProgressIndicator(Modifier.size(19.dp), color = palette.accent,
+                                            trackColor = Color.Transparent, strokeWidth = 2.dp)
+                                    } else Icon(painterResource(R.drawable.ic_refresh_24dp),
+                                        stringResource(R.string.title_sub_update), Modifier.size(19.dp))
+                                }
+                            }
                             Icon(painterResource(R.drawable.ic_menu_24dp), stringResource(R.string.browser_reorder),
                                 handle.padding(9.dp), tint = palette.secondary)
                         }
@@ -284,11 +309,6 @@ fun SubSettingScreen(
                             DropdownMenuItem(text = { Text(stringResource(R.string.acc_edit)) },
                                 onClick = { showCardActions = false; onEditSub(cache.guid) })
                             if (subscription.url.isNotBlank()) {
-                                DropdownMenuItem(text = { Text(stringResource(R.string.title_sub_update)) },
-                                    enabled = subscription.enabled && !isLoading, onClick = {
-                                        showCardActions = false
-                                        onSingleSubUpdate(cache.guid)
-                                    })
                                 DropdownMenuItem(text = { Text(stringResource(R.string.acc_share_subscription)) },
                                     onClick = { showCardActions = false; shareTarget = cache.guid to subscription.url })
                             }
@@ -344,7 +364,6 @@ fun SubSettingScreen(
 
 @Composable
 internal fun RelaySubscriptionUpdateOptions(onDismiss: () -> Unit) {
-    var updateSubscription by rememberMmkvBool(AppConfig.PREF_UPDATE_SUBSCRIPTION, false)
     var autoTest by rememberMmkvBool(AppConfig.PREF_AUTO_TEST_AFTER_UPDATE_SUBSCRIPTION, false)
     var autoSort by rememberMmkvBool(AppConfig.PREF_AUTO_SORT_AFTER_TEST, false)
     AlertDialog(
@@ -352,11 +371,6 @@ internal fun RelaySubscriptionUpdateOptions(onDismiss: () -> Unit) {
         title = { Text(stringResource(R.string.relay_subscription_settings)) },
         text = {
             Column {
-                SettingsSwitchItem(
-                    title = stringResource(R.string.title_sub_update),
-                    checked = updateSubscription,
-                    onCheckedChange = { updateSubscription = it },
-                )
                 SettingsSwitchItem(
                     title = stringResource(R.string.title_pref_auto_test_after_update_subscription),
                     summary = stringResource(R.string.summary_pref_auto_test_after_update_subscription),

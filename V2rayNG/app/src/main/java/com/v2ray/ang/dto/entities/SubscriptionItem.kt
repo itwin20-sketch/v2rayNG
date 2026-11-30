@@ -15,5 +15,7 @@ data class SubscriptionItem(
     var userAgent: String? = null,
     var requestHeaders: String? = null,
     var usageInfo: SubscriptionUsageInfo? = null,
+    var autoUpdateWifiOnly: Boolean = false,
+    var expiryReminders: Boolean? = null,
 )
 

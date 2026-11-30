@@ -5,7 +5,6 @@ import android.graphics.Bitmap
 import androidx.lifecycle.viewModelScope
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
-import com.v2ray.ang.dto.SubscriptionUpdateMessage
 import com.v2ray.ang.dto.SubscriptionUpdateResult
 import com.v2ray.ang.dto.entities.SubscriptionCache
 import com.v2ray.ang.dto.entities.SubscriptionItem
@@ -14,16 +13,20 @@ import com.v2ray.ang.handler.AngConfigManager
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.SettingsChangeManager
 import com.v2ray.ang.handler.SettingsManager
-import com.v2ray.ang.helper.MessageHelper
+import com.v2ray.ang.handler.SubscriptionUpdater
 import com.v2ray.ang.util.LogUtil
 import com.v2ray.ang.util.QRCodeDecoder
 import com.v2ray.ang.util.Utils
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -138,32 +141,57 @@ class SubscriptionsViewModel(application: Application) : BaseViewModel(applicati
         }
     }
 
-    fun updateSubscriptions(subId: String? = null) {
-        val autoTestAfterUpdateSubscription = MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_TEST_AFTER_UPDATE_SUBSCRIPTION, false)
-
-        when {
-            // If auto test is enabled, trigger background service for long-running task
-            autoTestAfterUpdateSubscription -> updateSubscriptionsMore(subId)
-            // Perform local update with UI loading state
-            else -> updateSubscriptionsOnly(subId)
+    private val _refreshing = MutableStateFlow<Set<String>>(emptySet())
+    internal val refreshing = _refreshing.asStateFlow()
+    // WorkManager runs in a separate process. Query it only while the subscriptions screen is visible.
+    internal val backgroundRefresh = flow {
+        var previouslyRunning = emptySet<String>()
+        while (true) {
+            if (_subsFlow.value.any { it.subscription.enabled && it.subscription.autoUpdate }) {
+                val running = try {
+                    SubscriptionUpdater.runningUpdates(app)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    LogUtil.w(AppConfig.TAG, "Could not read subscription work status (${error.javaClass.simpleName})")
+                    emptySet()
+                }
+                if (previouslyRunning.any { it !in running }) reload()
+                previouslyRunning = running
+                emit(running)
+            } else if (previouslyRunning.isNotEmpty()) {
+                previouslyRunning = emptySet()
+                emit(previouslyRunning)
+            }
+            delay(2_000)
         }
-    }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(replayExpirationMillis = 0), emptySet())
+    private val _batchProgress = MutableStateFlow<Pair<Int, Int>?>(null)
+    internal val batchProgress = _batchProgress.asStateFlow()
+    private var updateJob: Job? = null
 
-    fun updateSubscriptionsOnly(subId: String? = null) {
-        if (isLoading.value) return
-        launchLoading {
+    fun updateSubscriptions(subId: String? = null) {
+        if (isLoading.value || updateJob?.isActive == true) return
+        updateJob = viewModelScope.launch {
             try {
-                val result = withContext(Dispatchers.IO) {
-                    if (subId != null) {
-                        val subCache = MmkvManager.decodeSubscription(subId)?.let { SubscriptionCache(subId, it) }
-                        if (subCache != null) {
-                            AngConfigManager.updateConfigViaSub(subCache)
-                        } else {
-                            SubscriptionUpdateResult()
-                        }
-                    } else {
-                        AngConfigManager.updateConfigViaSubAll()
+                val targets = withContext(Dispatchers.IO) {
+                    MmkvManager.decodeSubscriptions().filter {
+                        it.subscription.enabled && it.subscription.url.isNotBlank() &&
+                            (subId == null || it.guid == subId)
                     }
+                }
+                if (subId == null && targets.isNotEmpty()) _batchProgress.value = 0 to targets.size
+                var result = SubscriptionUpdateResult()
+                val refreshed = mutableListOf<String>()
+                for ((index, target) in targets.withIndex()) {
+                    _refreshing.value = setOf(target.guid)
+                    val current = withContext(Dispatchers.IO) { AngConfigManager.updateConfigViaSub(target) }
+                    result += current
+                    if (current.successCount > 0) refreshed.add(target.guid)
+                    if (subId == null) _batchProgress.value = index + 1 to targets.size
+                }
+                if (refreshed.isNotEmpty()) {
+                    withContext(Dispatchers.IO) { SubscriptionUpdater.scheduleTests(app, refreshed) }
                 }
 
                 when {
@@ -191,27 +219,13 @@ class SubscriptionsViewModel(application: Application) : BaseViewModel(applicati
                 reload()
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (e: Exception) {
-                LogUtil.e(AppConfig.TAG, "Subscription update failed", e)
+            } catch (error: Exception) {
+                LogUtil.w(AppConfig.TAG, "Subscription refresh failed (${error.javaClass.simpleName})")
                 toastError(R.string.toast_failure)
+            } finally {
+                _refreshing.value = emptySet()
+                _batchProgress.value = null
             }
         }
-    }
-
-    fun updateSubscriptionsMore(subId: String? = null) {
-        SettingsChangeManager.makeSetupGroupTab()
-        val subIds = if (subId != null) {
-            listOf(subId)
-        } else {
-            MmkvManager.decodeSubscriptions()
-                .filter { it.subscription.enabled && it.subscription.url.isNotEmpty() }
-                .map { it.guid }
-        }
-
-        if (subIds.isNotEmpty()) {
-            MessageHelper.sendMsg2SubscriptionService(app, SubscriptionUpdateMessage(AppConfig.MSG_SUB_UPDATE_START, true, subIds))
-        }
-
-        toast(R.string.subscription_updater_job_tips)
     }
 }

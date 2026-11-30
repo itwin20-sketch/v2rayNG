@@ -1,5 +1,7 @@
 package com.v2ray.ang.ui.mobile
 
+import com.v2ray.ang.handler.SubscriptionUpdater
+import com.v2ray.ang.ui.mobile.compose.SettingsListItem
 import android.os.Bundle
 import androidx.activity.viewModels
 import androidx.compose.foundation.clickable
@@ -30,7 +32,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -38,7 +39,6 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.dto.entities.SubscriptionItem
-import com.v2ray.ang.extension.toLongEx
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.ui.mobile.base.BaseComponentActivity
 import com.v2ray.ang.ui.mobile.compose.GlassCardShape
@@ -119,9 +119,9 @@ fun SubEditScreen(
     var requestHeaders by rememberSaveable { mutableStateOf(initial.requestHeaders.orEmpty()) }
     var filter by rememberSaveable { mutableStateOf(initial.filter ?: "") }
     var enabled by rememberSaveable { mutableStateOf(initial.enabled) }
-    var autoUpdate by rememberSaveable { mutableStateOf(initial.autoUpdate) }
-    var updateInterval by rememberSaveable { mutableStateOf(initial.updateInterval.toString()) }
-    var isUpdateIntervalError by rememberSaveable { mutableStateOf(false) }
+    var updateInterval by rememberSaveable { mutableStateOf(if (initial.autoUpdate) initial.updateInterval else 0L) }
+    var wifiOnly by rememberSaveable { mutableStateOf(initial.autoUpdateWifiOnly) }
+    var expiryReminders by rememberSaveable { mutableStateOf(initial.expiryReminders != false) }
     var allowInsecureUrl by rememberSaveable { mutableStateOf(initial.allowInsecureUrl) }
     var prevProfile by rememberSaveable { mutableStateOf(initial.prevProfile ?: "") }
     var nextProfile by rememberSaveable { mutableStateOf(initial.nextProfile ?: "") }
@@ -140,8 +140,10 @@ fun SubEditScreen(
         subItem.requestHeaders = requestHeaders
         subItem.filter = filter
         subItem.enabled = enabled
-        subItem.autoUpdate = autoUpdate
-        subItem.updateInterval = updateInterval.toLongEx()
+        subItem.autoUpdate = updateInterval > 0
+        if (subItem.autoUpdate) subItem.updateInterval = updateInterval
+        subItem.autoUpdateWifiOnly = wifiOnly
+        subItem.expiryReminders = expiryReminders
         subItem.prevProfile = prevProfile
         subItem.nextProfile = nextProfile
         subItem.allowInsecureUrl = allowInsecureUrl
@@ -171,13 +173,11 @@ fun SubEditScreen(
                             val urlErr = url.isNotEmpty() && (
                                     !Utils.isValidUrl(url) || (!Utils.isValidSubUrl(url) && !allowInsecureUrl)
                                     )
-                            val intervalErr = autoUpdate && updateInterval.toLongEx() < AppConfig.SUBSCRIPTION_MIN_INTERVAL_MINUTES
 
                             isRemarksError = remarksErr
                             isUrlError = urlErr
-                            isUpdateIntervalError = intervalErr
 
-                            val hasError = remarksErr || urlErr || intervalErr
+                            val hasError = remarksErr || urlErr
                             if (!hasError) {
                                 onSave(buildSubItem())
                             }
@@ -223,20 +223,26 @@ fun SubEditScreen(
                         onCheckedChange = { enabled = it }
                     )
 
-                    SettingsSwitchItem(
+                    val presets = SubscriptionUpdater.intervalChoices
+                    val intervals = if (updateInterval in presets) presets else presets + updateInterval
+                    SettingsListItem(
                         title = stringResource(R.string.sub_auto_update),
-                        checked = autoUpdate,
-                        onCheckedChange = { autoUpdate = it }
+                        entries = intervals.map { interval ->
+                            when (interval) {
+                                0L -> stringResource(R.string.relay_sub_disabled)
+                                10080L -> stringResource(R.string.relay_sub_weekly)
+                                360L, 720L, 1440L, 2880L -> stringResource(R.string.relay_sub_hours, interval / 60)
+                                else -> stringResource(R.string.relay_sub_minutes, interval)
+                            }
+                        },
+                        values = intervals.map(Long::toString),
+                        selectedValue = updateInterval.toString(),
+                        onSelected = { updateInterval = it.toLong() },
                     )
-
-                    FormTextField(
-                        label = stringResource(R.string.title_pref_auto_update_interval),
-                        value = updateInterval,
-                        onValueChange = { updateInterval = it },
-                        keyboardType = KeyboardType.Number,
-                        isError = isUpdateIntervalError,
-                        supportingText = if (isUpdateIntervalError) stringResource(R.string.toast_invalid_update_interval) else null
-                    )
+                    SettingsSwitchItem(title = stringResource(R.string.relay_sub_wifi_only),
+                        checked = wifiOnly, enabled = updateInterval > 0, onCheckedChange = { wifiOnly = it })
+                    SettingsSwitchItem(title = stringResource(R.string.relay_sub_expiry_title),
+                        checked = expiryReminders, onCheckedChange = { expiryReminders = it })
 
                     SettingsSwitchItem(
                         title = stringResource(R.string.sub_allow_insecure_url),

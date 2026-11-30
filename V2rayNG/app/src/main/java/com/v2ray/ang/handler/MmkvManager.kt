@@ -26,6 +26,7 @@ import com.v2ray.ang.dto.PingMethod
 import com.v2ray.ang.dto.entities.ServerAffiliationInfo
 import com.v2ray.ang.dto.entities.SubscriptionCache
 import com.v2ray.ang.dto.entities.SubscriptionItem
+import com.v2ray.ang.dto.entities.SubscriptionUsageInfo
 import com.v2ray.ang.dto.entities.WebDavConfig
 import com.v2ray.ang.extension.moveGuid
 import com.v2ray.ang.util.JsonUtil
@@ -326,17 +327,22 @@ object MmkvManager {
         if (profiles.isEmpty()) return
 
         withProfileIndexLock {
+            val isSubscription = subscriptionId.isNotBlank() && subscriptionId != DEFAULT_SUBSCRIPTION_ID
+            if (isSubscription && decodeSubscription(subscriptionId) == null) {
+                throw ProfileStorageException("Subscription was removed before profile storage")
+            }
             val previousOrder = decodeServerList(subscriptionId).toList()
             val replacedServers = if (append) emptyList() else previousOrder
             val previous = replacedServers.associateWith(::decodeServerConfig)
             val retained = ProfileReplacement.unchangedProfileIds(previous, profiles) { old, fresh ->
-                serverRawStorage.decodeString(old) == rawConfigs[fresh]
+                ProfileReplacement.sameRawPayload(serverRawStorage.decodeString(old), rawConfigs[fresh])
             }
             val replacementProfiles = profiles.entries.associate { (guid, profile) ->
                 (retained[guid] ?: guid) to profile
             }
             val previousSelection = getSelectServer()
-            val replacementSelection = previousSelection?.takeIf { it in retained.values }
+            // A background refresh must not change the daemon's selected profile.
+            val replacementSelection = previousSelection?.takeIf { it in retained.values || isSubscription }
                 ?: ProfileReplacement.findSelectedReplacement(
                     profiles = replacementProfiles,
                     currentSelection = previousSelection,
@@ -379,7 +385,7 @@ object MmkvManager {
                     "Failed to publish profile index",
                 )
                 indexPublished = true
-                replacementSelection?.let { guid ->
+                replacementSelection?.takeIf { it != previousSelection }?.let { guid ->
                     requireStorageWrite(
                         mainStorage.encode(KEY_SELECTED_SERVER, guid),
                         "Failed to update selected profile",
@@ -688,12 +694,39 @@ object MmkvManager {
      * @param subid The subscription ID.
      */
     fun removeSubscription(subid: String) {
-        subStorage.remove(subid)
-        val subsList = decodeSubsList()
-        subsList.remove(subid)
-        encodeSubsList(subsList)
-
+        withSubscriptionLock {
+            subStorage.remove(subid)
+            val subsList = decodeSubsList()
+            subsList.remove(subid)
+            encodeSubsList(subsList)
+        }
+        SubscriptionCatalogState.remove(subid)
         removeServerViaSubid(subid)
+    }
+
+    private inline fun <T> withSubscriptionLock(block: () -> T): T = synchronized(subStorage) {
+        subStorage.lock()
+        try {
+            block()
+        } finally {
+            subStorage.unlock()
+        }
+    }
+
+    internal fun recordSubscriptionRefresh(id: String, url: String, usage: SubscriptionUsageInfo?): SubscriptionItem? =
+        withSubscriptionLock {
+            val current = decodeSubscription(id)?.takeIf { it.url == url } ?: return@withSubscriptionLock null
+            current.lastUpdated = System.currentTimeMillis()
+            current.usageInfo = usage
+            if (subStorage.encode(id, JsonUtil.toJson(current))) current else {
+                LogUtil.w(TAG, "Failed to persist subscription refresh metadata for $id")
+                null
+            }
+        }
+
+    internal fun saveSubscriptionSettings(id: String, settings: SubscriptionItem) = withSubscriptionLock {
+        val previous = decodeSubscription(id)?.takeIf { it.url == settings.url }
+        storeSubscription(id, settings.copy(lastUpdated = previous?.lastUpdated ?: 0L, usageInfo = previous?.usageInfo))
     }
 
     /**
@@ -702,8 +735,11 @@ object MmkvManager {
      * @param guid The subscription GUID.
      * @param subItem The subscription item.
      */
-    fun encodeSubscription(guid: String, subItem: SubscriptionItem) {
-        val key = guid.ifBlank { Utils.getUuid() }
+    fun encodeSubscription(guid: String, subItem: SubscriptionItem) = withSubscriptionLock {
+        storeSubscription(guid.ifBlank(Utils::getUuid), subItem)
+    }
+
+    private fun storeSubscription(key: String, subItem: SubscriptionItem) {
         subStorage.encode(key, JsonUtil.toJson(subItem))
 
         val subsList = decodeSubsList()

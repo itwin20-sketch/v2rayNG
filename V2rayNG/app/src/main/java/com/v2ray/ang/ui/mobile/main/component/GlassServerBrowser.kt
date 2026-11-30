@@ -13,6 +13,9 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import com.v2ray.ang.handler.SubscriptionCatalogState
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.ui.mobile.main.relayCatalogNetwork
 import androidx.compose.foundation.background
@@ -183,10 +186,19 @@ internal fun GlassServerBrowser(
         }
     }
     val catalogGroup = groupId
+    var storedCatalog by remember(catalogGroup) { mutableStateOf<SubscriptionCatalogState?>(null) }
+    var catalogRestored by remember(catalogGroup) { mutableStateOf(false) }
+    var rememberedServer by remember(catalogGroup) { mutableStateOf<String?>(null) }
     val groupFlow = remember(catalogGroup) { viewModel.serverGroupState(catalogGroup) }
     val available by key(catalogGroup) { groupFlow.collectAsStateWithLifecycle() }
     LaunchedEffect(viewModel, catalogGroup) {
         catalogReady = false
+        val state = withContext(Dispatchers.IO) { SubscriptionCatalogState.read(catalogGroup) }
+        favoritesOnly = state.favorites
+        profileFilter = ProfileMode.entries.firstOrNull { it.name == state.mode } ?: ProfileMode.Auto
+        region = ServerRegion.entries.firstOrNull { it.id == state.region }
+        rememberedServer = state.server
+        storedCatalog = state
         viewModel.loadBrowserCatalog(catalogGroup)
         catalogReady = true
     }
@@ -225,7 +237,40 @@ internal fun GlassServerBrowser(
     }
     val currentResults = filtered?.takeIf { it.key == filterKey }
     val shown = currentResults?.shown.orEmpty()
-    val listState = rememberLazyListState()
+    val listState = key(catalogGroup) { rememberLazyListState() }
+    val visibleCandidates by rememberUpdatedState(shown)
+    LaunchedEffect(catalogGroup, catalogReady, storedCatalog, currentResults) {
+        val saved = storedCatalog
+        if (!catalogReady || saved == null || currentResults == null || catalogRestored) return@LaunchedEffect
+        if (shown.isNotEmpty()) {
+            listState.scrollToItem(saved.position(shown.map(ServerCandidate::guid)), saved.offset.coerceAtLeast(0))
+        }
+        catalogRestored = true
+    }
+    LaunchedEffect(catalogGroup, catalogRestored) {
+        if (!catalogRestored) return@LaunchedEffect
+        snapshotFlow {
+            val index = listState.firstVisibleItemIndex
+            val snapshot = SubscriptionCatalogState(
+                server = rememberedServer, mode = profileFilter.name, region = region?.id,
+                favorites = favoritesOnly, firstServer = visibleCandidates.getOrNull(index)?.guid,
+                index = index, offset = listState.firstVisibleItemScrollOffset,
+            )
+            val previous = storedCatalog
+            when {
+                query.isNotBlank() && previous != null -> snapshot.copy(
+                    firstServer = previous.firstServer, index = previous.index, offset = previous.offset,
+                )
+                listState.isScrollInProgress -> null
+                else -> snapshot
+            }
+        }.collect { state ->
+            if (state != null && state != storedCatalog) {
+                withContext(Dispatchers.IO) { SubscriptionCatalogState.save(catalogGroup, state) }
+                storedCatalog = state
+            }
+        }
+    }
     val canReorder = policy != null && query.isBlank() && region == null && profileFilter == ProfileMode.Auto &&
         !currentPolicy.hideUnavailable && !currentPolicy.sortByDelay && !unavailableLast && (favoritesOnly || catalogGroup.isNotEmpty())
     fun move(from: Any?, to: Any?) {
@@ -292,12 +337,16 @@ internal fun GlassServerBrowser(
                 row = row,
                 policy = currentPolicy,
                 favorite = row.guid in favorites,
-                selected = uiState.selectedGuid == row.guid,
+                selected = uiState.selectedGuid == row.guid ||
+                    (uiState.selectedGuid?.let(index.rows::containsKey) != true && row.guid == rememberedServer),
                 dragging = dragging,
                 dragHandle = handle,
                 palette = palette,
                 canTest = !busy,
-                onSelect = { onAction(MainAction.SelectServer(row.guid)) },
+                onSelect = {
+                    rememberedServer = row.guid
+                    onAction(MainAction.SelectServer(row.guid))
+                },
                 onFavorite = { viewModel.toggleFavoriteServer(row.guid) },
                 onPin = { viewModel.updateServerBrowserPolicy { it.togglePin(row.guid) } },
                 onTest = { viewModel.testServerDelays(catalogGroup, listOf(row.guid), onlyTcp = pingMethod == PingMethod.Tcp, rejectIfRunning = true) },
