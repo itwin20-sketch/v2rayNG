@@ -124,6 +124,8 @@ jobs:
             else
               python3 .github/scripts/check-relay15-navigation.py
             fi
+          elif [[ "$GITHUB_REF_NAME" == feature/relay-v1.6-smart-ping ]]; then
+            python3 .github/scripts/check-relay16-notification.py
           elif [[ "$GITHUB_REF_NAME" == feature/relay-v1.4 ]]; then
             python3 .github/scripts/check-relay-navigation.py
           else

@@ -7,6 +7,7 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.net.VpnService
 import android.os.Build
 import android.os.SystemClock
 import android.text.format.Formatter
@@ -24,8 +25,10 @@ import com.v2ray.ang.extension.delay
 import com.v2ray.ang.extension.toSpeedString
 import com.v2ray.ang.helper.MessageHelper
 import com.v2ray.ang.helper.NotificationHelper
+import com.v2ray.ang.ui.VpnPauseActivity
 import com.v2ray.ang.ui.mobile.main.MainActivity
 import com.v2ray.ang.ui.mobile.main.countryFromProfileFlag
+import com.v2ray.ang.ui.mobile.main.serverCountryFlag
 import com.v2ray.ang.util.LogUtil
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -39,6 +42,8 @@ object NotificationManager {
     private const val NOTIFICATION_PENDING_INTENT_CONTENT = 0
     private const val NOTIFICATION_PENDING_INTENT_STOP_V2RAY = 1
     private const val NOTIFICATION_PENDING_INTENT_OPEN = 2
+    private const val NOTIFICATION_PENDING_INTENT_PAUSE = 3
+    private const val NOTIFICATION_PENDING_INTENT_PING = 4
     private const val QUERY_INTERVAL_MS = 3000L
 
     private var lastQueryTime = 0L
@@ -53,6 +58,7 @@ object NotificationManager {
     private var lastSample: ProxyTrafficSample? = null
     private var showRate = true
     private var connected = false
+    private var pingStatus: Int? = null
 
     /**
      * Starts the speed notification.
@@ -89,6 +95,7 @@ object NotificationManager {
         lastSample = null
         showRate = true
         connected = false
+        pingStatus = null
         trafficMeter = ProxyTrafficMeter(SystemClock.elapsedRealtimeNanos())
         speedNotificationJob?.cancel()
         speedNotificationJob = null
@@ -98,12 +105,8 @@ object NotificationManager {
         val startMainIntent = Intent(service, MainActivity::class.java)
         val contentPendingIntent = PendingIntent.getActivity(service, NOTIFICATION_PENDING_INTENT_CONTENT, startMainIntent, flags)
 
-        val stopV2RayIntent = Intent(AppConfig.BROADCAST_ACTION_SERVICE)
-        stopV2RayIntent.`package` = AppConfig.ANG_PACKAGE
-        stopV2RayIntent.putExtra("key", AppConfig.MSG_STATE_STOP)
+        val stopV2RayIntent = MessageHelper.serviceCommand(AppConfig.MSG_STATE_STOP)
         val stopV2RayPendingIntent = PendingIntent.getBroadcast(service, NOTIFICATION_PENDING_INTENT_STOP_V2RAY, stopV2RayIntent, flags)
-
-        val openPendingIntent = PendingIntent.getActivity(service, NOTIFICATION_PENDING_INTENT_OPEN, startMainIntent, flags)
 
         val channelId =
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -116,7 +119,6 @@ object NotificationManager {
 
         mBuilder = NotificationCompat.Builder(service, channelId)
             .setSmallIcon(R.drawable.ic_relay_status)
-            .setContentTitle(service.getString(R.string.app_name))
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setOngoing(true)
             .setShowWhen(false)
@@ -127,11 +129,19 @@ object NotificationManager {
                 service.getString(R.string.notification_action_stop_v2ray),
                 stopV2RayPendingIntent
             )
-            .addAction(
-                R.drawable.ic_nav_servers_24dp,
-                service.getString(R.string.relay_notification_open),
-                openPendingIntent
-            )
+            .apply {
+                if (service is VpnService) {
+                    val pause = PendingIntent.getActivity(service, NOTIFICATION_PENDING_INTENT_PAUSE,
+                        Intent(service, VpnPauseActivity::class.java), flags)
+                    val ping = PendingIntent.getBroadcast(service, NOTIFICATION_PENDING_INTENT_PING,
+                        MessageHelper.serviceCommand(AppConfig.MSG_VPN_NOTIFICATION_PING), flags)
+                    addAction(R.drawable.ic_relay_pause, service.getString(R.string.relay_vpn_pause), pause)
+                    addAction(R.drawable.ic_relay_ping, service.getString(R.string.relay_notification_ping), ping)
+                } else {
+                    val open = PendingIntent.getActivity(service, NOTIFICATION_PENDING_INTENT_OPEN, startMainIntent, flags)
+                    addAction(R.drawable.ic_nav_servers_24dp, service.getString(R.string.relay_notification_open), open)
+                }
+            }
 
         service.startForeground(NOTIFICATION_ID, buildNotification(service))
     }
@@ -144,7 +154,7 @@ object NotificationManager {
     @Synchronized
     fun ensureForeground() {
         val service = getService() ?: return
-        val notification = mBuilder?.build()
+        val notification = buildNotification(service)
         if (notification == null) showNotification(null) else service.startForeground(NOTIFICATION_ID, notification)
     }
 
@@ -210,24 +220,33 @@ object NotificationManager {
     }
 
     @Synchronized
+    fun onPingStarted() {
+        pingStatus = R.string.relay_notification_ping_running
+        render()
+    }
+
+    @Synchronized
+    fun onPingFinished(delay: Long) {
+        if (!connected || pingStatus != R.string.relay_notification_ping_running) return
+        if (delay >= 0) lastLatency = delay
+        pingStatus = if (delay < 0) R.string.relay_notification_ping_failed else null
+        render()
+    }
+
+    @Synchronized
     private fun hideRate() {
         showRate = false
         render()
     }
 
     private fun buildNotification(service: Service): Notification? {
-        val country = serverCountry?.let {
-            val locale = service.resources.configuration.locales[0]
-            Locale.Builder().setRegion(it).build().getDisplayCountry(locale)
-        }.orEmpty()
         val status = service.getString(if (connected) R.string.connection_connected_tv else R.string.dock_connecting)
-        val server = listOf(status, serverName, country.takeIf { !serverName.contains(it, ignoreCase = true) }.orEmpty())
-            .filter(String::isNotBlank).joinToString(" · ")
+        val flag = serverCountry?.takeIf { countryFromProfileFlag(serverName) == null }?.let(::serverCountryFlag)
+        val server = listOfNotNull(flag, serverName.takeIf(String::isNotBlank)).joinToString(" ").ifBlank { null }
         val sample = lastSample
         val rate = if (sample != null && showRate) {
             "↓ ${sample.downloadBytesPerSecond.toSpeedString()}   ↑ ${sample.uploadBytesPerSecond.toSpeedString()}"
         } else null
-        val compact = listOfNotNull(server, rate).joinToString(" · ")
         val totals = sample?.let {
             service.getString(R.string.relay_notification_traffic,
                 Formatter.formatShortFileSize(service, it.downloadedBytes),
@@ -236,8 +255,12 @@ object NotificationManager {
         val latency = lastLatency?.let {
             service.getString(R.string.server_test_delay_value, it)
         }
-        val expanded = listOfNotNull(server, rate, totals, latency).joinToString("\n")
-        return mBuilder?.setContentText(compact)?.setStyle(NotificationCompat.BigTextStyle().bigText(expanded))?.build()
+        val probeStatus = pingStatus?.let(service::getString)
+        val compact = listOfNotNull(server, probeStatus ?: latency, rate).joinToString(" · ")
+        val expanded = listOfNotNull(server, rate, totals, listOfNotNull(probeStatus, latency).joinToString(" · ")
+            .takeIf(String::isNotBlank)).joinToString("\n")
+        return mBuilder?.setContentTitle(status)?.setContentText(compact)
+            ?.setStyle(NotificationCompat.BigTextStyle().bigText(expanded))?.build()
     }
 
     private fun render() {

@@ -29,16 +29,24 @@ class QSTileService : TileService() {
      * Sets the state of the tile.
      * @param state The state to set.
      */
-    fun setState(state: Int) {
+    private fun updateState() {
         val tile = qsTile ?: return
-        val active = state == Tile.STATE_ACTIVE
+        val starting = (CoreServiceManager.serviceControl?.get() as? CoreVpnService)?.isStartingConnection() == true
+        val running = CoreServiceManager.isRunningOrReloading()
+        val paused = VpnPause.current() != null
+        val status = when {
+            starting -> R.string.dock_connecting
+            paused -> R.string.relay_vpn_paused
+            running -> R.string.connection_connected_tv
+            else -> R.string.connection_not_connected
+        }
         tile.icon = Icon.createWithResource(applicationContext, R.drawable.ic_relay_status)
-        tile.state = state
-        tile.label = getString(R.string.app_name)
+        tile.state = if (running && !paused && !starting) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
+        val label = getString(R.string.app_name)
+        val subtitle = getString(status)
+        tile.label = if (Build.VERSION.SDK_INT >= 29) label else "$label · $subtitle"
         if (Build.VERSION.SDK_INT >= 29) {
-            tile.subtitle = if (active) CoreServiceManager.getRunningServerName().ifBlank {
-                getString(R.string.connection_connected_tv)
-            } else getString(R.string.connection_not_connected)
+            tile.subtitle = subtitle
         }
         tile.updateTile()
     }
@@ -50,11 +58,7 @@ class QSTileService : TileService() {
     override fun onStartListening() {
         super.onStartListening()
 
-        if (CoreServiceManager.isRunning()) {
-            setState(Tile.STATE_ACTIVE)
-        } else {
-            setState(Tile.STATE_INACTIVE)
-        }
+        updateState()
         mMsgReceive = ReceiveMessageHandler(this)
         val mFilter = IntentFilter(AppConfig.BROADCAST_ACTION_ACTIVITY)
         ContextCompat.registerReceiver(applicationContext, mMsgReceive, mFilter, Utils.receiverFlags())
@@ -81,7 +85,9 @@ class QSTileService : TileService() {
      */
     override fun onClick() {
         super.onClick()
-        if (CoreServiceManager.isRunning()) {
+        if ((CoreServiceManager.serviceControl?.get() as? CoreVpnService)?.isStartingConnection() == true) return
+        if (LauncherManager.resumeVpn(this)) return
+        if (CoreServiceManager.isRunningOrReloading()) {
             LauncherManager.stopService(this)
         } else {
             LauncherManager.startServiceFromToggle(this)
@@ -95,25 +101,10 @@ class QSTileService : TileService() {
         override fun onReceive(ctx: Context?, intent: Intent?) {
             val context = mReference.get()
             when (intent?.getIntExtra("key", 0)) {
-                AppConfig.MSG_STATE_RUNNING -> {
-                    context?.setState(Tile.STATE_ACTIVE)
-                }
-
-                AppConfig.MSG_STATE_NOT_RUNNING -> {
-                    context?.setState(Tile.STATE_INACTIVE)
-                }
-
-                AppConfig.MSG_STATE_START_SUCCESS -> {
-                    context?.setState(Tile.STATE_ACTIVE)
-                }
-
-                AppConfig.MSG_STATE_START_FAILURE -> {
-                    context?.setState(Tile.STATE_INACTIVE)
-                }
-
-                AppConfig.MSG_STATE_STOP_SUCCESS -> {
-                    context?.setState(Tile.STATE_INACTIVE)
-                }
+                AppConfig.MSG_STATE_RUNNING, AppConfig.MSG_STATE_NOT_RUNNING,
+                AppConfig.MSG_STATE_START_SUCCESS, AppConfig.MSG_STATE_START_FAILURE,
+                AppConfig.MSG_STATE_STOP_SUCCESS, AppConfig.MSG_VPN_CONNECTING,
+                AppConfig.MSG_VPN_PAUSE_CHANGED -> context?.updateState()
             }
         }
     }

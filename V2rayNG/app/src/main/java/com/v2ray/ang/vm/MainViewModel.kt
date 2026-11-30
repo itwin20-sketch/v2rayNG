@@ -100,12 +100,18 @@ class MainViewModel(
     private var doctorReply: Pair<String, CompletableDeferred<DoctorProbe?>>? = null
     private var smartHealthReply: Pair<String, CompletableDeferred<Boolean?>>? = null
     private val mainServiceEventChannel = Channel<MainServiceEvent>(Channel.UNLIMITED)
+    private val _vpnResumes = MutableStateFlow(0)
+    internal val vpnResumes = _vpnResumes.asStateFlow()
 
     private val serviceReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             val safeIntent = intent ?: return
             val requestId = safeIntent.getStringExtra(MessageHelper.EXTRA_REQUEST_ID).orEmpty()
             val event = when (safeIntent.getIntExtra("key", 0)) {
+                AppConfig.MSG_VPN_PAUSE_CHANGED -> {
+                    if (safeIntent.getBooleanExtra("content", false)) _vpnResumes.update { it + 1 }
+                    null
+                }
                 AppConfig.MSG_STATE_RUNNING -> MainServiceEvent.StateRunning
                 AppConfig.MSG_STATE_NOT_RUNNING -> MainServiceEvent.StateNotRunning
                 AppConfig.MSG_STATE_START_SUCCESS -> MainServiceEvent.StateStartSuccess

@@ -218,6 +218,11 @@
             </intent-filter>
         </activity>
         <activity
+            android:name=".ui.VpnPauseActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:theme="@style/AppThemeDayNight.NoActionBar.Translucent" />
+        <activity
             android:name=".ui.mobile.CheckUpdateActivity"
             android:exported="false" />
         <activity
@@ -291,6 +296,11 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="test" />
         </service>
+
+        <receiver
+            android:name=".service.VpnPauseReceiver"
+            android:exported="false"
+            android:process=":daemon" />
 
         <receiver
             android:name=".receiver.WidgetProvider"

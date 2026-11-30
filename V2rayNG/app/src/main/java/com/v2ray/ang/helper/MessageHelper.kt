@@ -29,6 +29,8 @@ object MessageHelper {
         sendMsg(ctx, AppConfig.BROADCAST_ACTION_SERVICE, what, content)
     }
 
+    internal fun serviceCommand(what: Int): Intent = messageIntent(AppConfig.BROADCAST_ACTION_SERVICE, what, "")
+
     /**
      * Sends an ordered service message and reports whether a daemon receiver handled it.
      * With no running daemon, the initial canceled result reaches [onResult] unchanged.

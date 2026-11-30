@@ -65,4 +65,17 @@
         <item quantity="many">Подписка истекает в течение %d дней</item>
         <item quantity="other">Подписка истекает в течение %d дня</item>
     </plurals>
+    <string name="relay_vpn_pause">Пауза</string>
+    <string name="relay_vpn_paused">VPN на паузе</string>
+    <string name="relay_vpn_pause_one">1 минута</string>
+    <string name="relay_vpn_pause_five">5 минут</string>
+    <string name="relay_vpn_pause_fifteen">15 минут</string>
+    <string name="relay_vpn_pause_manual">До ручного возобновления</string>
+    <string name="relay_vpn_pause_warning">Во время паузы трафик может идти напрямую или интернет будет недоступен. Это зависит от настроек VPN в Android.</string>
+    <string name="relay_vpn_resume">Возобновить</string>
+    <string name="relay_vpn_resume_timer">До попытки возобновления</string>
+    <string name="relay_vpn_resume_ready">Нажмите «Возобновить», чтобы подключиться</string>
+    <string name="relay_notification_ping">Пинг</string>
+    <string name="relay_notification_ping_running">Измеряем задержку…</string>
+    <string name="relay_notification_ping_failed">Задержку измерить не удалось</string>
 </resources>

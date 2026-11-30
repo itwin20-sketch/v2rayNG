@@ -22,6 +22,7 @@ import com.v2ray.ang.handler.AppLocaleManager
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.NotificationManager
 import com.v2ray.ang.handler.SettingsManager
+import com.v2ray.ang.helper.MessageHelper
 import com.v2ray.ang.root.RootLanSharing
 import com.v2ray.ang.util.LogUtil
 import com.v2ray.ang.util.Utils
@@ -46,6 +47,8 @@ class CoreVpnService : VpnService(), ServiceControl {
     private var lastStartId = 0
     private var shuttingDown = false
 
+    internal fun isStartingConnection(): Boolean = isStartingLock.get() && !shuttingDown && !CoreServiceManager.isRunning()
+
     override fun onCreate() {
         super.onCreate()
         LogUtil.i(AppConfig.TAG, "StartCore-VPN: Service created")
@@ -56,6 +59,7 @@ class CoreVpnService : VpnService(), ServiceControl {
 
     override fun onRevoke() {
         LogUtil.w(AppConfig.TAG, "StartCore-VPN: Permission revoked")
+        VpnPause.cancel(this)
         stopAllService()
     }
 
@@ -73,6 +77,12 @@ class CoreVpnService : VpnService(), ServiceControl {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         NotificationManager.ensureForeground()
+        val resumeToken = intent?.getStringExtra(VpnPause.EXTRA_TOKEN)
+        val pause = VpnPause.current()
+        if (!VpnPauseState.permitsStart(pause, resumeToken)) {
+            if (mInterface == null && deferredStart?.isActive != true) stopSelfResult(startId)
+            return START_NOT_STICKY
+        }
         lastStartId = startId
         CoreServiceManager.pendingCoreStop()?.let { shutdown ->
             val startToken = LauncherManager.manualStopToken()
@@ -82,6 +92,7 @@ class CoreVpnService : VpnService(), ServiceControl {
                 if (!shutdown.isCancelled && LauncherManager.manualStopToken() == startToken) {
                     onStartCommand(intent, flags, startId)
                 } else {
+                    resumeToken?.let { VpnPause.startFailed(this@CoreVpnService, it) }
                     stopSelfResult(startId)
                 }
             }
@@ -107,14 +118,22 @@ class CoreVpnService : VpnService(), ServiceControl {
             LogUtil.w(AppConfig.TAG, "StartCore-VPN: Start already in progress")
             return START_NOT_STICKY
         }
+        if (pause != null) MmkvManager.setSelectServer(pause.server)
+        MessageHelper.sendMsg2UI(this, AppConfig.MSG_VPN_CONNECTING, "")
         LogUtil.i(AppConfig.TAG, "StartCore-VPN: Service command received, systemVpnStart=$isSystemVpnStart")
         if (!setupVpnService()) {
             unlockStart()
+            resumeToken?.let { VpnPause.startFailed(this, it) }
+            MessageHelper.sendMsg2UI(this, AppConfig.MSG_STATE_START_FAILURE, "")
             // Stop service if setup fails to avoid infinite restart loops (START_STICKY)
             if (!shuttingDown) stopSelf()
             return START_NOT_STICKY
         }
         startService()
+        if (resumeToken != null) {
+            if (!shuttingDown && CoreServiceManager.isRunning()) VpnPause.cancel(this, resumed = true)
+            else VpnPause.startFailed(this, resumeToken)
+        }
         return if (!shuttingDown && CoreServiceManager.isRunning()) START_STICKY else START_NOT_STICKY
     }
 

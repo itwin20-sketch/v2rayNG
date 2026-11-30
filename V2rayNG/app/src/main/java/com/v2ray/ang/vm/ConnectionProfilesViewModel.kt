@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
+import com.v2ray.ang.service.VpnPause
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.net.VpnService
@@ -60,6 +61,7 @@ internal data class ProfileLink(
     val handle: Long = -1,
     val ssid: String? = null,
     val validated: Boolean = false,
+    val physicalNetwork: Network? = null,
 )
 
 internal data class ConnectionProfilesState(
@@ -132,6 +134,7 @@ internal class ConnectionProfilesViewModel(
         val rules: ProfileRules?,
         val link: ProfileLink,
         val cancelSignal: Int,
+        val resumeSignal: Int,
     )
 
     private fun observeRecovery() {
@@ -139,13 +142,23 @@ internal class ConnectionProfilesViewModel(
             val profileSettings = state.map { it.settings to it.link }.distinctUntilChanged()
             val stops = vpn.uiState.map { it.profileManualStop }.distinctUntilChanged()
             var localCancel = 0
-            combine(profileSettings, stops, SmartConnectStatus.cancellations) { (settings, link), _, signal ->
+            var localResume = 0
+            combine(profileSettings, stops, SmartConnectStatus.cancellations, vpn.vpnResumes) { (settings, link), _, signal, resume ->
                 val mode = settings?.profile(link.network)
-                RecoveryInputs(mode, mode?.let { settings.rules(it) }, link, signal)
+                RecoveryInputs(mode, mode?.let { settings.rules(it) }, link, signal, resume)
             }.collectLatest { input ->
                 if (input.cancelSignal != localCancel) {
                     localCancel = input.cancelSignal
                     pauseAutomation()
+                }
+                if (withContext(Dispatchers.IO) { VpnPause.current() != null }) {
+                    recovery.stop()
+                    return@collectLatest
+                }
+                if (input.resumeSignal != localResume) {
+                    localResume = input.resumeSignal
+                    recovery.explicitStart()
+                    pausedOn = null
                 }
                 if (input.mode != null && input.rules != null &&
                     withContext(Dispatchers.IO) { SettingsManager.isVpnMode() && !SettingsManager.isRootMode() }
@@ -254,7 +267,9 @@ internal class ConnectionProfilesViewModel(
         snapshot: VpnSnapshot,
         resumed: Boolean,
     ) {
-        if (!withContext(Dispatchers.IO) { SettingsManager.isVpnMode() && !SettingsManager.isRootMode() }) return
+        if (!withContext(Dispatchers.IO) {
+                SettingsManager.isVpnMode() && !SettingsManager.isRootMode() && VpnPause.current() == null
+            }) return
         if (snapshot.manualStop != observedStop) {
             observedStop = snapshot.manualStop
             pausedOn = link.handle
@@ -417,7 +432,7 @@ internal fun observeLink(context: Context) = callbackFlow<ProfileLink> {
         }
         val name = if (type == ProfileNetwork.Wifi) readWifiName(context, capabilities) else null
         val validated = capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
-        trySend(ProfileLink(type, network?.networkHandle ?: -1, name, validated))
+        trySend(ProfileLink(type, network?.networkHandle ?: -1, name, validated, network))
     }
     val initial = manager.activeNetwork
     val capabilities = initial?.let(manager::getNetworkCapabilities)

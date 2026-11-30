@@ -8,6 +8,7 @@ import com.v2ray.ang.AppConfig
 import com.v2ray.ang.core.LauncherManager
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.SubscriptionUpdater
+import com.v2ray.ang.service.VpnPause
 import com.v2ray.ang.util.LogUtil
 
 class BootReceiver : BroadcastReceiver() {
@@ -45,6 +46,13 @@ class BootReceiver : BroadcastReceiver() {
             }
         }
 
+        VpnPause.current()?.let { pause ->
+            VpnPause.requestRestore(context, pause.token)
+            if (MmkvManager.decodeStartOnBoot() && !MmkvManager.getSelectServer().isNullOrEmpty()) {
+                SubscriptionUpdater.sync(context)
+            }
+            return
+        }
         if (!MmkvManager.decodeStartOnBoot()) {
             LogUtil.i(AppConfig.TAG, "BootReceiver: Auto-start on boot is disabled")
             return

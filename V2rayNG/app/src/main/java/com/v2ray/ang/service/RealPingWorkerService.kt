@@ -1,7 +1,6 @@
 package com.v2ray.ang.service
 
 import android.content.Context
-import android.net.Network
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.core.CoreConfigManager
 import com.v2ray.ang.core.CoreNativeManager
@@ -174,7 +173,7 @@ class RealPingWorkerService(
         ) return null
         val host = config.server?.takeIf(String::isNotBlank) ?: return null
         val port = config.serverPort?.toIntOrNull()?.takeIf { it in 1..65535 } ?: return null
-        val physical = Network.fromNetworkHandle(link.handle)
+        val physical = link.physicalNetwork ?: return null
         physical.socketFactory.createSocket().use { socket ->
             val endpoint = InetSocketAddress(physical.getByName(host), port)
             val start = TimeSource.Monotonic.markNow()

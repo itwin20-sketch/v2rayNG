@@ -65,4 +65,17 @@
         <item quantity="one">A subscription expires within %d day</item>
         <item quantity="other">A subscription expires within %d days</item>
     </plurals>
+    <string name="relay_vpn_pause">Pause</string>
+    <string name="relay_vpn_paused">VPN paused</string>
+    <string name="relay_vpn_pause_one">1 minute</string>
+    <string name="relay_vpn_pause_five">5 minutes</string>
+    <string name="relay_vpn_pause_fifteen">15 minutes</string>
+    <string name="relay_vpn_pause_manual">Until resumed manually</string>
+    <string name="relay_vpn_pause_warning">During the pause, your traffic may go directly or the internet may be unavailable, depending on Android VPN settings.</string>
+    <string name="relay_vpn_resume">Resume</string>
+    <string name="relay_vpn_resume_timer">Time until next resume attempt</string>
+    <string name="relay_vpn_resume_ready">Tap Resume to reconnect</string>
+    <string name="relay_notification_ping">Ping</string>
+    <string name="relay_notification_ping_running">Measuring latency…</string>
+    <string name="relay_notification_ping_failed">Ping failed</string>
 </resources>

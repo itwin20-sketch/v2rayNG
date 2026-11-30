@@ -41,6 +41,7 @@ import com.v2ray.ang.helper.MessageHelper
 import com.v2ray.ang.service.DialerNativeService
 import com.v2ray.ang.service.DialerWebviewService
 import com.v2ray.ang.service.NetworkMonitor
+import com.v2ray.ang.service.VpnPause
 import com.v2ray.ang.util.LogUtil
 import com.v2ray.ang.util.Utils
 import kotlinx.coroutines.CoroutineScope
@@ -85,6 +86,7 @@ object CoreServiceManager {
 
     fun pendingCoreStop(): Job? = coreStopJob?.takeIf { it.isActive }
     private val connectionTestScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var connectionTestJob: Job? = null
     private val smartHealthScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     @Volatile
     private var smartRouteVerified = false
@@ -562,20 +564,23 @@ object CoreServiceManager {
      * Tests with primary URL first, then falls back to alternative URL if needed.
      * Also fetches remote IP information if the delay test was successful.
      */
-    private fun measureV2rayDelay(requestId: String) {
+    private fun measureV2rayDelay(requestId: String, fromNotification: Boolean = false) {
         val service = getService() ?: return
+        val config = currentConfig
         if (!isRunning() || isReloading || pendingCoreStop() != null) {
-            MessageHelper.sendMsg2UI(service, AppConfig.MSG_MEASURE_DELAY_CANCEL, "", requestId)
+            if (!fromNotification) MessageHelper.sendMsg2UI(service, AppConfig.MSG_MEASURE_DELAY_CANCEL, "", requestId)
             return
         }
+        if (fromNotification && connectionTestJob?.isActive == true) return
+        if (fromNotification) NotificationManager.onPingStarted()
 
         connectionTestScope.coroutineContext.cancelChildren()
-        connectionTestScope.launch {
+        connectionTestJob = connectionTestScope.launch {
             var time = -1L
             var errorStr = ""
 
             try {
-                time = coreController.measureDelay(SettingsManager.getDelayTestUrl())
+                time = healthLock.withLock { coreController.measureDelay(SettingsManager.getDelayTestUrl()) }
             } catch (e: Exception) {
                 LogUtil.e(AppConfig.TAG, "StartCore-Manager: Failed to measure delay", e)
                 errorStr = e.message?.substringAfter("\":").orEmpty()
@@ -583,7 +588,7 @@ object CoreServiceManager {
             if (time == -1L) {
                 ensureActive()
                 try {
-                    time = coreController.measureDelay(SettingsManager.getDelayTestUrl(true))
+                    time = healthLock.withLock { coreController.measureDelay(SettingsManager.getDelayTestUrl(true)) }
                 } catch (e: Exception) {
                     LogUtil.e(AppConfig.TAG, "StartCore-Manager: Failed to measure delay", e)
                     errorStr = e.message?.substringAfter("\":").orEmpty()
@@ -598,16 +603,17 @@ object CoreServiceManager {
                 ipAddress = null,
             )
             withContext(Dispatchers.Main.immediate) {
-                if (isRunning()) {
+                if (isRunning() && !isReloading && currentConfig === config) {
                     NotificationManager.recordConnectionTest(initialResult)
-                    MessageHelper.sendMsg2UI(service, AppConfig.MSG_MEASURE_DELAY_RESULT, initialResult, requestId)
+                    if (fromNotification) NotificationManager.onPingFinished(time)
+                    else MessageHelper.sendMsg2UI(service, AppConfig.MSG_MEASURE_DELAY_RESULT, initialResult, requestId)
                 } else {
-                    MessageHelper.sendMsg2UI(service, AppConfig.MSG_MEASURE_DELAY_CANCEL, "", requestId)
+                    if (!fromNotification) MessageHelper.sendMsg2UI(service, AppConfig.MSG_MEASURE_DELAY_CANCEL, "", requestId)
                     return@withContext
                 }
             }
 
-            if (time >= 0) {
+            if (time >= 0 && !fromNotification) {
                 val endpoint = SpeedtestManager.getRemoteIPInfo()
                 if (endpoint != null && (endpoint.country != null || endpoint.ipAddress != null)) {
                     ensureActive()
@@ -625,9 +631,13 @@ object CoreServiceManager {
                     }
                 }
             }
-        }.invokeOnCompletion { cause ->
-            if (cause is CancellationException) {
-                MessageHelper.sendMsg2UI(service, AppConfig.MSG_MEASURE_DELAY_CANCEL, "", requestId)
+        }.also { probe ->
+            probe.invokeOnCompletion { cause ->
+                if (fromNotification && cause != null && currentConfig === config) {
+                    NotificationManager.onPingFinished(-1L)
+                } else if (!fromNotification && cause is CancellationException) {
+                    MessageHelper.sendMsg2UI(service, AppConfig.MSG_MEASURE_DELAY_CANCEL, "", requestId)
+                }
             }
         }
     }
@@ -747,8 +757,25 @@ object CoreServiceManager {
                     LauncherManager.recordManualStop()
                     restartJob?.cancel()
                     val service = serviceControl.getService()
+                    if (service is VpnService) VpnPause.cancel(service)
                     if (service is VpnService) MessageHelper.sendMsg2UI(service, AppConfig.MSG_PROFILE_MANUAL_STOP, "")
                     serviceControl.stopService()
+                }
+
+                AppConfig.MSG_VPN_PAUSE -> {
+                    val service = serviceControl.getService() as? VpnService ?: return
+                    val guid = currentProfileGuid ?: return
+                    if (!isRunningOrReloading() || pendingCoreStop() != null) return
+                    if (VpnPause.begin(service, guid, intent.getIntExtra("content", -1))) {
+                        LauncherManager.recordManualStop()
+                        restartJob?.cancel()
+                        MessageHelper.sendMsg2UI(service, AppConfig.MSG_PROFILE_MANUAL_STOP, "")
+                        serviceControl.stopService()
+                    }
+                }
+
+                AppConfig.MSG_VPN_NOTIFICATION_PING -> {
+                    if (serviceControl.getService() is VpnService) measureV2rayDelay("", fromNotification = true)
                 }
 
                 AppConfig.MSG_PROFILE_PROTECTION -> {
@@ -761,6 +788,7 @@ object CoreServiceManager {
                     LogUtil.i(AppConfig.TAG, "StartCore-Manager: Restart service")
                     val profileSwitch = intent.getIntExtra("key", 0) == AppConfig.MSG_PROFILE_RESTART
                     val service = serviceControl.getService()
+                    if (service is VpnService && VpnPause.current() != null) return
                     val target = if (profileSwitch) intent.getStringExtra("content") else null
                     val stopToken = if (profileSwitch) intent.getStringExtra(MessageHelper.EXTRA_REQUEST_ID) else null
                     if (profileSwitch && (!isOrderedBroadcast || target.isNullOrBlank() || currentVpnInterface == null ||

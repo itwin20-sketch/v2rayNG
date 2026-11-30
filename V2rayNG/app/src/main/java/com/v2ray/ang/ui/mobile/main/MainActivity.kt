@@ -214,6 +214,7 @@ open class MainActivity : VpnConnectionActivity() {
     }
 
     private fun requestServiceStart() {
+        if (LauncherManager.resumeVpn(this)) return
         if (!profilesDelegate.isInitialized()) {
             prepareVpnConnection()
             return

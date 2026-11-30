@@ -2,6 +2,7 @@ package com.v2ray.ang.core
 
 import android.content.Context
 import android.content.Intent
+import android.net.VpnService
 import android.os.Build
 import androidx.core.content.ContextCompat
 import com.v2ray.ang.AppConfig
@@ -16,6 +17,8 @@ import com.v2ray.ang.root.RootManager
 import com.v2ray.ang.service.CoreProxyOnlyService
 import com.v2ray.ang.service.CoreRootService
 import com.v2ray.ang.service.CoreVpnService
+import com.v2ray.ang.service.VpnPause
+import com.v2ray.ang.service.VpnPauseState
 import com.v2ray.ang.util.LogUtil
 import com.v2ray.ang.util.Utils
 import java.util.UUID
@@ -33,6 +36,7 @@ object LauncherManager {
     }
 
     fun startServiceFromToggle(context: Context): Boolean {
+        if (resumeVpn(context)) return true
         if (MmkvManager.getSelectServer().isNullOrEmpty()) {
             context.toast(R.string.app_tile_first_use)
             return false
@@ -50,6 +54,7 @@ object LauncherManager {
     fun startService(context: Context, guid: String? = null) = startService(context, guid, null)
 
     internal fun startService(context: Context, guid: String?, stopToken: String?) {
+        if (VpnPause.current() != null && SettingsManager.isVpnMode() && !SettingsManager.isRootMode()) return
         if (stopToken != null && (manualStopToken() != stopToken ||
                 SettingsManager.isRootMode() || !SettingsManager.isVpnMode())
         ) return
@@ -69,7 +74,27 @@ object LauncherManager {
 
     fun stopService(context: Context) {
         recordManualStop()
+        VpnPause.cancel(context)
         MessageHelper.sendMsg2Service(context, AppConfig.MSG_STATE_STOP, "")
+    }
+
+    fun resumeVpn(context: Context): Boolean {
+        val state = VpnPause.current() ?: return false
+        VpnPause.requestResume(context, state.token)
+        return true
+    }
+
+    internal fun startPausedVpn(context: Context, state: VpnPauseState): Boolean {
+        if (VpnPause.current()?.token != state.token || !SettingsManager.isVpnMode() || SettingsManager.isRootMode() ||
+            VpnService.prepare(context) != null
+        ) return false
+        return try {
+            startContextService(context, pause = state)
+            true
+        } catch (error: Exception) {
+            LogUtil.w(AppConfig.TAG, "VPN pause resume could not start the service (${error.javaClass.simpleName})")
+            false
+        }
     }
 
     /** Restarts the active daemon without starting a stopped service. */
@@ -85,11 +110,11 @@ object LauncherManager {
     }
 
     @Throws(Exception::class)
-    private fun startContextService(context: Context, stopToken: String? = null) {
+    private fun startContextService(context: Context, stopToken: String? = null, pause: VpnPauseState? = null) {
         // Note: isRunning check is removed here to avoid loading Native libraries in the UI process.
         // The check is performed in CoreServiceManager when the service starts in the daemon process.
 
-        val guid = MmkvManager.getSelectServer()
+        val guid = pause?.server ?: MmkvManager.getSelectServer()
             ?: run {
                 LogUtil.e(AppConfig.TAG, "LauncherManager: No server selected")
                 error(context.getString(R.string.app_tile_first_use))
@@ -141,6 +166,7 @@ object LauncherManager {
         }
 
         if (stopToken != null) intent.putExtra(PROFILE_STOP_TOKEN_EXTRA, stopToken)
+        if (pause != null) intent.putExtra(VpnPause.EXTRA_TOKEN, pause.token)
 
         try {
             ContextCompat.startForegroundService(context, intent)
