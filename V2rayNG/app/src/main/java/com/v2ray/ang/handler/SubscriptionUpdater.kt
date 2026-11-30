@@ -3,7 +3,10 @@ package com.v2ray.ang.handler
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
+import android.net.ConnectivityManager
 import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.work.Constraints
@@ -23,9 +26,9 @@ import com.v2ray.ang.dto.SubscriptionUpdateMessage
 import com.v2ray.ang.dto.entities.SubscriptionCache
 import com.v2ray.ang.dto.entities.SubscriptionItem
 import com.v2ray.ang.helper.MessageHelper
-import com.v2ray.ang.ui.mobile.main.ProfileNetwork
-import com.v2ray.ang.vm.observeLink
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
@@ -125,16 +128,31 @@ object SubscriptionUpdater {
         )
     }
 
+    private suspend fun connectedWifi(context: Context): Network? {
+        val manager = context.getSystemService(ConnectivityManager::class.java) ?: return null
+        val request = NetworkRequest.Builder()
+            .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+            .build()
+        return withTimeoutOrNull(3000) {
+            callbackFlow {
+                val callback = object : ConnectivityManager.NetworkCallback() {
+                    override fun onAvailable(network: Network) { trySend(network) }
+                }
+                manager.registerNetworkCallback(request, callback)
+                awaitClose { manager.unregisterNetworkCallback(callback) }
+            }.first()
+        }
+    }
+
     class UpdateTask(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
         override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
             val id = inputData.getString(SUB_ID) ?: return@withContext Result.failure()
             val item = MmkvManager.decodeSubscription(id) ?: return@withContext Result.success()
             if (!item.enabled || !item.autoUpdate || item.url.isBlank()) return@withContext Result.success()
-            val network = if (item.autoUpdateWifiOnly) {
-                val link = withTimeoutOrNull(3000) { observeLink(applicationContext).first { it.handle >= 0 } }
-                if (link?.network != ProfileNetwork.Wifi) return@withContext Result.retry()
-                Network.fromNetworkHandle(link.handle)
-            } else null
+            val network = if (item.autoUpdateWifiOnly) connectedWifi(applicationContext)
+                ?: return@withContext Result.retry() else null
             setProgress(workDataOf(SUB_ID to id))
             val result = AngConfigManager.updateConfigViaSub(SubscriptionCache(id, item), network)
             if (result.successCount > 0) scheduleTests(applicationContext, listOf(id))
