@@ -176,4 +176,6 @@
     <string name="relay_tile_advanced">Advanced</string>
     <string name="relay_tile_backup">Backup</string>
     <string name="relay_tile_battery">Battery</string>
+    <string name="relay_ping_tcp_unsupported">TCP is not applicable. Choose Real delay for this profile.</string>
+    <string name="relay_ping_tcp_endpoint">TCP measures the connection to the entry address, without measuring the exit route.</string>
 </resources>

@@ -1,6 +1,23 @@
 package com.v2ray.ang.dto
 
+import com.v2ray.ang.dto.entities.ProfileItem
+import com.v2ray.ang.enums.EConfigType
+import com.v2ray.ang.extension.isComplexType
+
 enum class PingMethod { Real, Tcp }
+
+internal fun ProfileItem.supportsTcpPing(): Boolean {
+    if (configType.isComplexType()) return false
+    when (configType) {
+        EConfigType.HYSTERIA, EConfigType.HYSTERIA2, EConfigType.WIREGUARD, EConfigType.MASQUE -> return false
+        else -> Unit
+    }
+    return when (network?.lowercase()) {
+        "kcp", "quic", "hysteria", "masque", "xdrive" -> false
+        "xhttp" -> alpn.orEmpty().split(',').none { it.trim().startsWith("h3", ignoreCase = true) }
+        else -> true
+    }
+}
 
 data class PingMeasurement(
     val delayMillis: Long,

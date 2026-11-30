@@ -19,6 +19,7 @@ import java.util.Date
 import androidx.compose.ui.platform.LocalContext
 import com.v2ray.ang.dto.PingMeasurement
 import com.v2ray.ang.dto.PingMethod
+import com.v2ray.ang.dto.supportsTcpPing
 import com.v2ray.ang.vm.ProfileLink
 import com.v2ray.ang.vm.observeLink
 import androidx.annotation.StringRes
@@ -233,8 +234,9 @@ internal fun GlassServerBrowser(
                 }.orEmpty()
                 val network = relayCatalogNetwork(row.remarks, currentPolicy.networks[row.guid])
                 val sample = row.pingMeasurements[measurementKey]
-                val stale = sample?.isStale(asOf) ?: (row.pingMeasurements.isEmpty() && row.testDelayMillis != 0L)
-                val measuredDelay = sample?.takeUnless { stale }?.delayMillis ?: 0L
+                val stale = sample?.isStale(asOf) ?: (pingMethod == PingMethod.Real && row.pingMeasurements.isEmpty() && row.testDelayMillis != 0L)
+                val measuredDelay = sample?.takeUnless { stale || pingMethod == PingMethod.Tcp && !row.profile.supportsTcpPing() }
+                    ?.delayMillis ?: 0L
                 ServerCandidate(row.guid, row.remarks, row.typeDescription, measuredDelay, country, displayName, network, stale)
             }
             BrowserIndex(
@@ -640,11 +642,15 @@ private fun GlassBrowserServerRow(
             Triple(row.guid in state.waiting, row.guid in state.active, state.results[row.guid])
         }
     }.value
+    val tcp = measurementKey.substringAfter(':') == PingMethod.Tcp.name
+    val unsupported = tcp && !row.profile.supportsTcpPing()
     val previous = row.pingMeasurements[measurementKey]
-    val update = ping.third?.takeIf { it.measurementKey == measurementKey && it.measuredAt > (previous?.measuredAt ?: 0) }
-    val stale = update?.let { it.delayMillis == 0L } ?: candidate.stalePing
-    val value = update?.delayMillis?.takeUnless { it == 0L }
-        ?: previous?.lastValidDelay ?: previous?.delayMillis ?: row.testDelayMillis.takeIf { row.pingMeasurements.isEmpty() } ?: candidate.delay
+    val update = ping.third?.takeIf { it.measurementKey == measurementKey && it.measuredAt >= (previous?.measuredAt ?: 0) }
+    val stale = update?.let { it.delayMillis == 0L || candidate.stalePing && it.measuredAt == previous?.measuredAt }
+        ?: candidate.stalePing
+    val value = if (unsupported) 0L else update?.delayMillis?.takeUnless { it == 0L }
+        ?: previous?.lastValidDelay ?: previous?.delayMillis
+        ?: row.testDelayMillis.takeIf { !tcp && row.pingMeasurements.isEmpty() } ?: candidate.delay
     val measured = when {
         value > 0 -> stringResource(R.string.server_test_delay_value, value)
         value < 0 -> stringResource(R.string.browser_unavailable)
@@ -713,7 +719,7 @@ private fun GlassBrowserServerRow(
                                 Icon(painterResource(R.drawable.ic_relay_clock), stringResource(R.string.relay_ping_stale),
                                     Modifier.size(11.dp), tint = palette.secondary)
                             }
-                            val unmeasured = stringResource(R.string.browser_unmeasured)
+                            val unmeasured = stringResource(if (unsupported) R.string.relay_ping_tcp_unsupported else R.string.browser_unmeasured)
                             Text(measured, color = delayColor, style = MaterialTheme.typography.labelSmall,
                                 modifier = if (value == 0L) Modifier.semantics { contentDescription = unmeasured } else Modifier,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -764,7 +770,12 @@ private fun GlassBrowserServerRow(
                     Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                     style = MaterialTheme.typography.labelSmall)
             } else {
-                Text(stringResource(R.string.browser_unmeasured), Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                Text(stringResource(if (unsupported) R.string.relay_ping_tcp_unsupported else R.string.browser_unmeasured),
+                    Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                    style = MaterialTheme.typography.labelSmall)
+            }
+            if (tcp && !unsupported && value != 0L) {
+                Text(stringResource(R.string.relay_ping_tcp_endpoint), Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
                     style = MaterialTheme.typography.labelSmall)
             }
             val options = listOf(

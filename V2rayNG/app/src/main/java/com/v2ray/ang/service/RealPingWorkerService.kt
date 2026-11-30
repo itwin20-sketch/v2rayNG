@@ -1,14 +1,16 @@
 package com.v2ray.ang.service
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.core.CoreConfigManager
 import com.v2ray.ang.core.CoreNativeManager
 import com.v2ray.ang.dto.PingMethod
 import com.v2ray.ang.dto.RealPingEvent
+import com.v2ray.ang.dto.supportsTcpPing
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.enums.EConfigType
-import com.v2ray.ang.extension.isComplexType
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.SettingsManager
 import com.v2ray.ang.util.LogUtil
@@ -111,6 +113,11 @@ class RealPingWorkerService(
                         monitor.cancel()
                     }
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                LogUtil.w(AppConfig.TAG, "Ping batch failed: ${error.javaClass.simpleName}")
+                if (isActive) onEvent(RealPingEvent.Finish("error"))
             } finally {
                 job.complete()
             }
@@ -126,7 +133,7 @@ class RealPingWorkerService(
         network: MutableStateFlow<ProbeLink>, total: Int,
     ) = coroutineScope {
         val before = network.value
-        if (before.link.handle < 0) {
+        if (before.link.handle < 0 || (method == PingMethod.Tcp && !profile.supportsTcpPing())) {
             publish(guid, null, before, network, total)
             return@coroutineScope
         }
@@ -134,7 +141,7 @@ class RealPingWorkerService(
         val probe = async(dispatcher) {
             try {
                 if (method == PingMethod.Tcp) startTcping(profile, timeout, before.link)
-                else startRealPing(guid, url)
+                else startRealPing(guid, url, before.link)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -163,16 +170,19 @@ class RealPingWorkerService(
         }
     }
 
-    private fun startRealPing(guid: String, url: String): Long? {
+    private fun startRealPing(guid: String, url: String, link: ProfileLink): Long? {
+        val manager = context.getSystemService(ConnectivityManager::class.java) ?: return null
+        val active = manager.activeNetwork ?: return null
+        // Native sockets use the process default network. Refuse to nest the probe inside a VPN.
+        if (active != link.physicalNetwork ||
+            manager.getNetworkCapabilities(active)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN) != true
+        ) return null
         val config = CoreConfigManager.getV2rayConfig4Speedtest(context, guid)
         if (!config.status) return null
         return CoreNativeManager.measureOutboundDelay(config.content, url)
     }
 
     private fun startTcping(config: ProfileItem, timeout: Int, link: ProfileLink): Long? {
-        if (config.configType.isComplexType() || config.configType == EConfigType.HYSTERIA2 ||
-            config.configType == EConfigType.WIREGUARD || config.alpn?.startsWith("h3") == true
-        ) return null
         val host = config.server?.takeIf(String::isNotBlank) ?: return null
         val port = config.serverPort?.toIntOrNull()?.takeIf { it in 1..65535 } ?: return null
         val physical = link.physicalNetwork ?: return null

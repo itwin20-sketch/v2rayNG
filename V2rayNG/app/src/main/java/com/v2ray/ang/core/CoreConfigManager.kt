@@ -69,7 +69,9 @@ object CoreConfigManager {
                     errorMessage = "Failed to build config context"
                 )
             if (configContext.isCustom) {
-                return buildV2rayCustomConfig(configContext)
+                val probe = customPingConfig(MmkvManager.decodeServerRaw(guid))
+                    ?: return ConfigResult(false, guid, errorMessage = "CUSTOM has no supported default proxy outbound")
+                return ConfigResult(true, guid, probe)
             }
             val v2rayConfig = buildUnifiedConfig(configContext)
             postProcessForSpeedtest(v2rayConfig)
@@ -83,6 +85,16 @@ object CoreConfigManager {
                 errorMessage = "Failed to get V2ray config: ${e.message ?: e.javaClass.simpleName}"
             )
         }
+    }
+
+    internal fun customPingConfig(raw: String?): String? {
+        val json = JsonUtil.parseString(raw) ?: return null
+        val outbounds = json.get("outbounds")?.takeIf { it.isJsonArray }?.asJsonArray ?: return null
+        val outbound = outbounds.firstOrNull()?.takeIf { it.isJsonObject }?.asJsonObject ?: return null
+        val protocol = outbound.get("protocol")?.takeIf { it.isJsonPrimitive }?.asString
+        // The native probe removes routing and dispatches through the first outbound.
+        if (protocol !in setOf("vmess", "vless", "trojan", "shadowsocks", "socks", "http", "wireguard", "hysteria", "masque")) return null
+        return JsonObject().apply { add("outbounds", outbounds) }.toString()
     }
 
     /**

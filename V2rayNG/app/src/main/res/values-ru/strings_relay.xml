@@ -176,4 +176,6 @@
     <string name="relay_tile_advanced">Расширенные</string>
     <string name="relay_tile_backup">Резервные копии</string>
     <string name="relay_tile_battery">Аккумулятор</string>
+    <string name="relay_ping_tcp_unsupported">TCP неприменим. Выберите реальную задержку для этого профиля.</string>
+    <string name="relay_ping_tcp_endpoint">TCP измеряет подключение к входному адресу. Задержка до выхода в этот замер не входит.</string>
 </resources>
