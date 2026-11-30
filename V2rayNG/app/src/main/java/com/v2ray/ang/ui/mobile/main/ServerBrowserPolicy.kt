@@ -108,6 +108,7 @@ internal data class ServerCandidate(
     val country: String?,
     val countryName: String = "",
     val network: CatalogNetwork? = null,
+    val stalePing: Boolean = false,
 ) {
     val region: ServerRegion? get() = ServerRegion.forCountry(country)
 }
@@ -146,6 +147,7 @@ internal data class ServerBrowserPolicy(
         favoritesOnly: Boolean,
         region: ServerRegion?,
         query: String,
+        unavailableLast: Boolean = false,
     ): List<ServerCandidate> {
         val favoriteOrder = if (favoritesOnly) favorites.withIndex().associate { it.value to it.index } else emptyMap()
         val terms = query.lowercase(Locale.ROOT).trim().split(' ').filter(String::isNotBlank)
@@ -160,20 +162,26 @@ internal data class ServerBrowserPolicy(
                         it.countryName.contains(term, ignoreCase = true)
                 })
         }
-        val byDelay = compareBy<ServerCandidate> {
+        val byAvailability = compareBy<ServerCandidate> {
             when {
                 it.delay > 0 -> 0
                 it.delay == 0L -> 1
                 else -> 2
             }
-        }.thenBy { if (it.delay > 0) it.delay else 0 }
+        }
+        val byDelay = byAvailability.thenBy { if (it.delay > 0) it.delay else 0 }
         return when {
             favoritesOnly -> {
                 val byPin = compareBy<ServerCandidate> { it.guid !in pinned }
-                val byPinAndDelay = if (sortByDelay) byPin.then(byDelay) else byPin
+                val byPinAndDelay = when {
+                    unavailableLast -> byAvailability.then(byPin).let { if (sortByDelay) it.then(byDelay) else it }
+                    sortByDelay -> byPin.then(byDelay)
+                    else -> byPin
+                }
                 matched.sortedWith(byPinAndDelay.thenBy { favoriteOrder.getValue(it.guid) })
             }
             sortByDelay -> matched.sortedWith(byDelay)
+            unavailableLast -> matched.sortedWith(byAvailability)
             else -> matched
         }
     }

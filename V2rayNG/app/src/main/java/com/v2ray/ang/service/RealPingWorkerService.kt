@@ -1,33 +1,47 @@
 package com.v2ray.ang.service
 
 import android.content.Context
+import android.net.Network
+import com.v2ray.ang.AppConfig
 import com.v2ray.ang.core.CoreConfigManager
 import com.v2ray.ang.core.CoreNativeManager
+import com.v2ray.ang.dto.PingMethod
 import com.v2ray.ang.dto.RealPingEvent
+import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.enums.EConfigType
 import com.v2ray.ang.extension.isComplexType
-import com.v2ray.ang.extension.isNotNullEmpty
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.SettingsManager
-import com.v2ray.ang.handler.SpeedtestManager
+import com.v2ray.ang.util.LogUtil
+import com.v2ray.ang.vm.ProfileLink
+import com.v2ray.ang.vm.observeLink
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
-import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import java.net.InetSocketAddress
 import java.util.concurrent.Executors
-import com.v2ray.ang.AppConfig
-import com.v2ray.ang.util.LogUtil
+import kotlin.time.TimeSource
 
 internal object RealPingExecutionLimiter {
     private val customConfigMutex = Mutex()
+    val batch = Mutex()
 
-    suspend fun <T> run(configType: EConfigType, block: () -> T): T {
+    suspend fun <T> run(configType: EConfigType, block: suspend () -> T): T {
         // Custom profiles bypass speed-test trimming and start complete Xray configs.
         // Parallel teardown can abort the native probe process, so serialize their
         // JNI measurements globally across batches.
@@ -51,7 +65,7 @@ class RealPingWorkerService(
 ) {
     private val job = SupervisorJob()
     private val concurrency = SettingsManager.getRealPingConcurrency()
-    private val dispatcher = Executors.newFixedThreadPool(if (onlyTcp) concurrency * 2 else concurrency).asCoroutineDispatcher()
+    private val dispatcher = Executors.newFixedThreadPool(concurrency).asCoroutineDispatcher()
     private val scope = CoroutineScope(job + dispatcher + CoroutineName("RealPingBatchWorker"))
 
     private val progressLock = Any()
@@ -62,35 +76,42 @@ class RealPingWorkerService(
     }
 
     fun start() {
-        val targets = guids.distinct()
-        val jobs = targets.map { guid ->
-            scope.launch {
-                val result = try {
-                    if (onlyTcp) startTcping(guid) else startRealPing(guid)
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (error: Exception) {
-                    LogUtil.w(AppConfig.TAG, "Ping failed for profile $guid: ${error.javaClass.simpleName}")
-                    -1L
-                }
-                synchronized(progressLock) {
-                    if (scope.isActive) {
-                        onEvent(RealPingEvent.Result(guid, result))
-                        completed++
-                        onEvent(RealPingEvent.Progress("$completed/${targets.size}"))
-                    }
-                }
-            }
-        }
-
         scope.launch {
             try {
-                joinAll(*jobs.toTypedArray())
-                if (isActive) {
-                    onEvent(RealPingEvent.Finish("0"))
+                RealPingExecutionLimiter.batch.withLock {
+                    val network = MutableStateFlow(ProbeLink())
+                    val monitor = launch(Dispatchers.Default) {
+                        observeLink(context).collect { current ->
+                            network.value = network.value.update(current)
+                        }
+                    }
+                    try {
+                        withTimeoutOrNull(2_000) { network.first { it.link.handle >= 0 } }
+                        val targets = guids.distinct()
+                        val method = if (onlyTcp) PingMethod.Tcp else PingMethod.Real
+                        val timeout = SettingsManager.getPingTimeoutMillis(method)
+                        val url = SettingsManager.getDelayTestUrl()
+                        val slots = Semaphore(concurrency)
+                        coroutineScope {
+                            for (guid in targets) launch(Dispatchers.Default) {
+                                slots.withPermit {
+                                    val profile = withContext(dispatcher) { MmkvManager.decodeServerConfig(guid) }
+                                    if (profile == null) {
+                                        publish(guid, null, network.value, network, targets.size)
+                                    } else {
+                                        val measure: suspend () -> Unit = {
+                                            checkServer(guid, profile, method, timeout, url, network, targets.size)
+                                        }
+                                        if (onlyTcp) measure() else RealPingExecutionLimiter.run(profile.configType, measure)
+                                    }
+                                }
+                            }
+                        }
+                        if (isActive) onEvent(RealPingEvent.Finish("0"))
+                    } finally {
+                        monitor.cancel()
+                    }
                 }
-            } catch (_: CancellationException) {
-                // If cancelled, don't send finish event to avoid confusion
             } finally {
                 job.complete()
             }
@@ -101,52 +122,73 @@ class RealPingWorkerService(
         job.cancel()
     }
 
-    private suspend fun startRealPing(guid: String): Long {
-        val retFailure = -1L
-
-        val config = MmkvManager.decodeServerConfig(guid) ?: return retFailure
-        if (!config.configType.isComplexType()
-            && config.configType != EConfigType.HYSTERIA2
-            && config.configType != EConfigType.WIREGUARD
-            && config.alpn?.startsWith("h3") != true
-            && config.server.isNotNullEmpty()
-            && config.serverPort?.toIntOrNull() != null
-        ) {
-            val url = config.server.orEmpty()
-            val port = config.serverPort.orEmpty().toInt()
-            val tcpTime = SpeedtestManager.socketConnectTime(url, port, 1000)
-            if (tcpTime <= -1L) {
-                return retFailure
+    private suspend fun checkServer(
+        guid: String, profile: ProfileItem, method: PingMethod, timeout: Int, url: String,
+        network: MutableStateFlow<ProbeLink>, total: Int,
+    ) = coroutineScope {
+        val before = network.value
+        if (before.link.handle < 0) {
+            publish(guid, null, before, network, total)
+            return@coroutineScope
+        }
+        val probe = async(dispatcher) {
+            try {
+                if (method == PingMethod.Tcp) startTcping(profile, timeout, before.link)
+                else startRealPing(guid, url)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                LogUtil.w(AppConfig.TAG, "Ping ${method.name} failed for profile $guid: ${error.javaClass.simpleName}")
+                -1L
             }
         }
+        val result = withTimeoutOrNull(timeout.toLong()) { ProbeOutcome(probe.await()) }
+        if (result == null) LogUtil.w(AppConfig.TAG, "Ping ${method.name} timed out for profile $guid after ${timeout}ms")
+        publish(guid, if (result == null) -1L else result.delay, before, network, total)
+        // Keep the native slot occupied until JNI returns, even when the UI has its timeout result.
+        probe.join()
+    }
 
-        val configResult = CoreConfigManager.getV2rayConfig4Speedtest(context, guid)
-        if (!configResult.status) {
-            return retFailure
-        }
-        return RealPingExecutionLimiter.run(config.configType) {
-            CoreNativeManager.measureOutboundDelay(configResult.content, SettingsManager.getDelayTestUrl())
+    private fun publish(
+        guid: String, delay: Long?, before: ProbeLink, network: MutableStateFlow<ProbeLink>, total: Int,
+    ) {
+        synchronized(progressLock) {
+            if (!scope.isActive) return
+            if (delay != null && before == network.value) {
+                onEvent(RealPingEvent.Result(guid, delay, before.link.network.name, System.currentTimeMillis()))
+            }
+            completed++
+            onEvent(RealPingEvent.Progress("$completed/$total"))
         }
     }
 
-    private fun startTcping(guid: String): Long {
-        val retFailure = -1L
-
-        val config = MmkvManager.decodeServerConfig(guid) ?: return retFailure
-        if (!config.configType.isComplexType()
-            && config.configType != EConfigType.HYSTERIA2
-            && config.configType != EConfigType.WIREGUARD
-            && config.alpn?.split(',')?.all { it.trim().startsWith("h3") } != true
-            && config.server.isNotNullEmpty()
-            && config.serverPort?.toIntOrNull() != null
-        ) {
-            val url = config.server.orEmpty()
-            val port = config.serverPort.orEmpty().toInt()
-            val tcpTime = SpeedtestManager.socketConnectTime(url, port, 1000)
-
-            return tcpTime
-        }
-
-        return retFailure
+    private fun startRealPing(guid: String, url: String): Long? {
+        val config = CoreConfigManager.getV2rayConfig4Speedtest(context, guid)
+        if (!config.status) return null
+        return CoreNativeManager.measureOutboundDelay(config.content, url)
     }
+
+    private fun startTcping(config: ProfileItem, timeout: Int, link: ProfileLink): Long? {
+        if (config.configType.isComplexType() || config.configType == EConfigType.HYSTERIA2 ||
+            config.configType == EConfigType.WIREGUARD || config.alpn?.startsWith("h3") == true
+        ) return null
+        val host = config.server?.takeIf(String::isNotBlank) ?: return null
+        val port = config.serverPort?.toIntOrNull()?.takeIf { it in 1..65535 } ?: return null
+        val physical = Network.fromNetworkHandle(link.handle)
+        physical.socketFactory.createSocket().use { socket ->
+            val endpoint = InetSocketAddress(physical.getByName(host), port)
+            val start = TimeSource.Monotonic.markNow()
+            socket.connect(endpoint, timeout)
+            return start.elapsedNow().inWholeMilliseconds
+        }
+    }
+
+    private data class ProbeOutcome(val delay: Long?)
+
+}
+
+internal data class ProbeLink(val link: ProfileLink = ProfileLink(), val revision: Long = 0) {
+    fun update(current: ProfileLink): ProbeLink =
+        if (link.handle == current.handle && link.network == current.network) this
+        else ProbeLink(current, revision + 1)
 }

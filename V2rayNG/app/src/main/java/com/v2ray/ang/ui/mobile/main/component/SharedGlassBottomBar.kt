@@ -2,6 +2,12 @@ package com.v2ray.ang.ui.mobile.main.component
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
@@ -73,6 +79,7 @@ internal fun RelayCatalogDock(
     onSubscriptions: () -> Unit,
     onToggle: () -> Unit,
     onPing: () -> Unit,
+    onPingMethod: () -> Unit,
     onNavigate: (MainSection) -> Unit,
 ) {
     val palette = glassPalette(dark)
@@ -111,15 +118,31 @@ internal fun RelayCatalogDock(
                 Text(stringResource(if (state.connectionTransition != null) status else action),
                     textAlign = TextAlign.Center)
             }
-            RelayDockIcon(
-                icon = if (state.bulkPingProgress != null) R.drawable.ic_stop_24dp else R.drawable.ic_relay_ping,
-                label = stringResource(if (state.bulkPingProgress != null) R.string.relay_stop_ping else R.string.title_real_ping_all_server),
-                caption = state.bulkPingProgress ?: stringResource(R.string.relay_ping),
-                enabled = canPing || state.bulkPingProgress != null,
-                onClick = onPing,
-                modifier = Modifier.weight(1f).fillMaxHeight(),
-                palette = palette,
-            )
+            val progress = state.bulkPingProgress
+            val canTapPing = canPing || progress != null
+            val pingLabel = stringResource(if (progress == null) R.string.title_real_ping_all_server else R.string.relay_stop_ping)
+            val methodLabel = stringResource(R.string.relay_ping_method)
+            val tint = if (canTapPing) palette.accent else LocalContentColor.current
+            Box(
+                Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp)
+                    .clip(GlassNavigationShape).border(1.dp, palette.edgeShadow, GlassNavigationShape)
+                    .combinedClickable(
+                        enabled = canTapPing, role = Role.Button,
+                        onClickLabel = pingLabel, onClick = onPing,
+                        onLongClickLabel = methodLabel, onLongClick = onPingMethod.takeIf { progress == null },
+                    ).padding(horizontal = 5.dp, vertical = 3.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    if (progress == null) {
+                        Icon(painterResource(R.drawable.ic_relay_ping), null, Modifier.size(17.dp), tint = tint)
+                    } else {
+                        CircularProgressIndicator(Modifier.size(17.dp), color = tint, strokeWidth = 2.dp, trackColor = Color.Transparent)
+                    }
+                    Text(progress ?: stringResource(R.string.relay_ping), color = tint,
+                        style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
         }
         RelayNavigation(MainSection.Servers, dark, onNavigate)
     }

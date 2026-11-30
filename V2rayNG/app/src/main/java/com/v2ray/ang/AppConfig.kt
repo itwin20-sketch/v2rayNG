@@ -101,6 +101,9 @@ object AppConfig {
     const val PREF_AUTO_TEST_AFTER_UPDATE_SUBSCRIPTION = "pref_auto_test_after_update_subscription"
     const val PREF_AUTO_REMOVE_INVALID_AFTER_TEST = "pref_auto_remove_invalid_after_test"
     const val PREF_AUTO_SORT_AFTER_TEST = "pref_auto_sort_after_test"
+    const val PREF_PING_METHOD = "pref_ping_method"
+    const val PREF_PING_TIMEOUT = "pref_ping_timeout"
+    const val PREF_PING_UNAVAILABLE_LAST = "pref_ping_unavailable_last"
     const val PREF_REAL_PING_CONCURRENCY = "pref_real_ping_concurrency"
 
     /** Cache keys. */

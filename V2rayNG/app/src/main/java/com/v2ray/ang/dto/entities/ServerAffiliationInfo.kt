@@ -1,3 +1,8 @@
 package com.v2ray.ang.dto.entities
 
-data class ServerAffiliationInfo(var testDelayMillis: Long = 0L)
+import com.v2ray.ang.dto.PingMeasurement
+
+data class ServerAffiliationInfo(
+    var testDelayMillis: Long = 0L,
+    var pingMeasurements: Map<String, PingMeasurement>? = null,
+)

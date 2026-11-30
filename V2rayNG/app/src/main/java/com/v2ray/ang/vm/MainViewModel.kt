@@ -62,7 +62,6 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -85,30 +84,6 @@ internal fun locateProfileGroupId(subscriptionId: String, groups: List<GroupMapI
     // A blank ID in an imported profile means Default; a blank UI group ID means All.
     val groupId = subscriptionId.ifEmpty { AppConfig.DEFAULT_SUBSCRIPTION_ID }
     return groupId.takeIf { id -> groups.any { it.id == id } }
-}
-
-private fun applyTestDelayResults(
-    servers: List<ServersCache>,
-    updates: Map<String, Long>,
-): List<ServersCache> = servers.map { server ->
-    val delayMillis = updates[server.guid]
-    if (delayMillis == null || delayMillis == server.testDelayMillis) {
-        server
-    } else {
-        server.copy(testDelayMillis = delayMillis)
-    }
-}
-
-private fun applyTestDelayResultsToRows(
-    rows: List<ServerRowUiModel>,
-    updates: Map<String, Long>,
-): List<ServerRowUiModel> = rows.map { row ->
-    val delayMillis = updates[row.guid]
-    if (delayMillis == null || delayMillis == row.testDelayMillis) {
-        row
-    } else {
-        row.copy(testDelayMillis = delayMillis)
-    }
 }
 
 class MainViewModel(
@@ -243,8 +218,6 @@ class MainViewModel(
     private var preloadJob: Job? = null
     private var selectedGroupLoadJob: Job? = null
     private var reloadJob: Job? = null
-    private var testResultFlushJob: Job? = null
-    private val pendingTestResults = linkedMapOf<String, Long>()
 
     private val testRequests = MainTestRequests()
     private var bulkTestJob: Job? = null
@@ -330,10 +303,7 @@ class MainViewModel(
                 }
             }
 
-            is MainServiceEvent.MeasureConfigSuccess -> {
-                val request = testRequests.bulk?.takeIf { it.id == event.requestId } ?: return
-                queueTestResult(event.result, request)
-            }
+            is MainServiceEvent.MeasureConfigSuccess -> Unit
 
             is MainServiceEvent.MeasureConfigNotify -> {
                 if (event.requestId == testRequests.bulk?.id) {
@@ -341,16 +311,7 @@ class MainViewModel(
                 }
             }
 
-            is MainServiceEvent.MeasureConfigFinish -> {
-                val request = testRequests.bulk?.takeIf { it.id == event.requestId } ?: return
-                val scheduledFlush = testResultFlushJob
-                testResultFlushJob = viewModelScope.launch {
-                    scheduledFlush?.cancelAndJoin()
-                    if (testRequests.bulk?.id != request.id) return@launch
-                    flushPendingTestResults(request)
-                    onTestsFinished(request.id)
-                }
-            }
+            is MainServiceEvent.MeasureConfigFinish -> onTestsFinished(event.requestId)
 
             is MainServiceEvent.MeasureDelayCancelled -> {
                 if (testRequests.completeCurrent(event.requestId)) resetTestStatus()
@@ -358,44 +319,9 @@ class MainViewModel(
 
             is MainServiceEvent.MeasureConfigCancelled -> {
                 if (testRequests.completeBulk(event.requestId) != null) {
-                    cancelPendingTestResults()
                     resetTestStatus()
                 }
             }
-        }
-    }
-
-    private fun queueTestResult(result: RealPingResult, request: MainTestRequests.Bulk) {
-        pendingTestResults[result.guid] = result.delayMillis
-        if (testResultFlushJob?.isActive == true) return
-
-        testResultFlushJob = viewModelScope.launch {
-            while (pendingTestResults.isNotEmpty()) {
-                delay(TEST_RESULT_FLUSH_INTERVAL_MS)
-                flushPendingTestResults(request)
-            }
-        }
-    }
-
-    private suspend fun flushPendingTestResults(request: MainTestRequests.Bulk) {
-        if (pendingTestResults.isEmpty()) return
-        if (testRequests.bulk?.id != request.id) return
-
-        val updates = cacheMutex.withLock {
-            val drained = pendingTestResults.toMap()
-            pendingTestResults.clear()
-            groupDataCache[request.groupId]?.let { cached ->
-                groupDataCache[request.groupId] = applyTestDelayResults(cached, drained)
-            }
-            drained
-        }
-        if (updates.isEmpty()) return
-        if (testRequests.bulk?.id != request.id) return
-        mutableServerGroupState(request.groupId).update { current ->
-            current.copy(
-                servers = applyTestDelayResults(current.servers, updates),
-                rows = applyTestDelayResultsToRows(current.rows, updates),
-            )
         }
     }
 
@@ -589,7 +515,28 @@ class MainViewModel(
         }
     }
 
+    private val _pingMethod = MutableStateFlow(com.v2ray.ang.dto.PingMethod.Real)
+    internal val pingMethod = _pingMethod.asStateFlow()
+    private val _unavailableLast = MutableStateFlow(true)
+    internal val unavailableLast = _unavailableLast.asStateFlow()
+
+    internal fun setPingMethod(method: com.v2ray.ang.dto.PingMethod) {
+        viewModelScope.launch(ioDispatcher) {
+            if (MmkvManager.encodeSettings(AppConfig.PREF_PING_METHOD, method.name)) _pingMethod.value = method
+        }
+    }
+
     fun refreshUiSettings() {
+        viewModelScope.launch(ioDispatcher) {
+            _pingMethod.value = SettingsManager.getPingMethod()
+            _unavailableLast.value = MmkvManager.decodeSettingsBool(AppConfig.PREF_PING_UNAVAILABLE_LAST, true)
+            homePreferenceMutex.withLock {
+                val encoded = MmkvManager.decodeSettingsString(AppConfig.PREF_SERVER_BROWSER)
+                if (encoded != null) _serverBrowserPolicy.value = ServerBrowserPolicy.decode(
+                    encoded, MmkvManager.decodeSettingsStringSet(AppConfig.PREF_FAVORITE_SERVERS).orEmpty(),
+                )
+            }
+        }
         val speedEnabled = MmkvManager.decodeSettingsBool(AppConfig.PREF_SPEED_ENABLED)
         if (!speedEnabled) _homeTraffic.value = null
         _uiState.update {
@@ -610,7 +557,8 @@ class MainViewModel(
             ServersCache(
                 guid = guid,
                 profile = profile.copy(),
-                testDelayMillis = affiliation?.testDelayMillis ?: 0L
+                testDelayMillis = affiliation?.testDelayMillis ?: 0L,
+                pingMeasurements = affiliation?.pingMeasurements.orEmpty()
             )
         }
 
@@ -1127,7 +1075,6 @@ class MainViewModel(
         val hadBulk = testRequests.bulk != null
         testRequests.cancelBulk()
         testRequests.invalidateCurrent()
-        cancelPendingTestResults()
         resetTestStatus()
         cancelAllPingService()
         if (hadBulk) reloadMeasuredGroups()
@@ -1180,12 +1127,6 @@ class MainViewModel(
         bulkTestJob = viewModelScope.launch {
             sendMsg2TestService(message, request.id)
         }
-    }
-
-    private fun cancelPendingTestResults() {
-        testResultFlushJob?.cancel()
-        testResultFlushJob = null
-        pendingTestResults.clear()
     }
 
     fun testCurrentServerRealPing() {
@@ -1469,6 +1410,5 @@ class MainViewModel(
 
     private companion object {
         const val SEARCH_QUERY_KEY = "main_search_query"
-        const val TEST_RESULT_FLUSH_INTERVAL_MS = 500L
     }
 }

@@ -80,6 +80,7 @@ internal data class ServerRowUiModel(
     val testDelayMillis: Long,
     val subscriptionBadge: String,
     val countryFromLabel: String? = null,
+    val pingMeasurements: Map<String, com.v2ray.ang.dto.PingMeasurement> = emptyMap(),
 )
 
 internal data class ServerGroupUiState(
@@ -115,6 +116,7 @@ internal fun buildServerRowUiModel(
             ?: AngConfigManager.generateDescription(profile),
         typeDescription = serverProtocolDescription(profile),
         testDelayMillis = server.testDelayMillis,
+        pingMeasurements = server.pingMeasurements,
         subscriptionBadge = subscriptionRemarks.firstOrNull()?.toString().orEmpty(),
         countryFromLabel = countryFromProfileFlag(profile.remarks),
     )

@@ -11,6 +11,7 @@ import com.v2ray.ang.AppConfig.GEOIP_PRIVATE
 import com.v2ray.ang.AppConfig.GEOSITE_PRIVATE
 import com.v2ray.ang.AppConfig.TAG_DIRECT
 import com.v2ray.ang.AppConfig.VPN
+import com.v2ray.ang.dto.PingMethod
 import com.v2ray.ang.dto.V2rayConfig
 import com.v2ray.ang.dto.entities.ProfileEntry
 import com.v2ray.ang.dto.entities.RulesetItem
@@ -397,10 +398,15 @@ object SettingsManager {
         }
     }
 
-    /**
-     * Get real ping concurrency.
-     * @return The number of concurrent real-ping tests (clamped to 1..64).
-     */
+    fun getPingMethod(): PingMethod =
+        if (MmkvManager.decodeSettingsString(AppConfig.PREF_PING_METHOD) == PingMethod.Tcp.name) PingMethod.Tcp else PingMethod.Real
+
+    fun getPingTimeoutMillis(method: PingMethod): Int =
+        getPingTimeoutMillis(MmkvManager.decodeSettingsString(AppConfig.PREF_PING_TIMEOUT), method)
+
+    internal fun getPingTimeoutMillis(seconds: String?, method: PingMethod): Int =
+        (seconds?.toIntOrNull()?.coerceIn(1, 30) ?: if (method == PingMethod.Tcp) 1 else 24) * 1000
+
     fun getRealPingConcurrency(): Int {
         val value = MmkvManager.decodeSettingsString(AppConfig.PREF_REAL_PING_CONCURRENCY)?.toIntOrNull() ?: 16
         return value.coerceIn(1, 128)

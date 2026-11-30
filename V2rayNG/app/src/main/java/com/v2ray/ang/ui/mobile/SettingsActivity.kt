@@ -91,6 +91,7 @@ internal enum class RelaySettingsCategory(val label: Int, val icon: Int, val lig
     Vpn(R.string.relay_vpn, R.drawable.ic_privacy_24dp, 0xFF116B65, 0xFF82C9BD),
     Routing(R.string.relay_routing, R.drawable.ic_routing_24dp, 0xFF5D4D8C, 0xFFBEB1E0),
     Apps(R.string.relay_apps, R.drawable.ic_per_apps_24dp, 0xFF356747, 0xFFA1C8AA),
+    Ping(R.string.relay_ping_settings, R.drawable.ic_relay_ping, 0xFF286378, 0xFF93C5D6),
     Smart(R.string.relay_smart_connect, R.drawable.ic_catalog_auto, 0xFF885919, 0xFFD9B981),
     Core(R.string.relay_xray, R.drawable.ic_source_code_24dp, 0xFF3D5596, 0xFFA5B8E9),
     Advanced(R.string.title_advanced, R.drawable.ic_outline_filter_alt_24, 0xFF465F71, 0xFFA3BAC8),
@@ -408,6 +409,48 @@ internal fun SettingsScreen(
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(9.dp),
         ) {
+            if (category == RelaySettingsCategory.Ping) {
+                var method by rememberMmkvString(AppConfig.PREF_PING_METHOD, "Real")
+                var timeout by rememberMmkvString(AppConfig.PREF_PING_TIMEOUT, "")
+                var unavailableLast by rememberMmkvBool(AppConfig.PREF_PING_UNAVAILABLE_LAST, true)
+                var storedPolicy by rememberMmkvString(AppConfig.PREF_SERVER_BROWSER, "")
+                val browser = com.v2ray.ang.ui.mobile.main.ServerBrowserPolicy.decode(
+                    storedPolicy, MmkvManager.decodeSettingsStringSet(AppConfig.PREF_FAVORITE_SERVERS).orEmpty(),
+                )
+                GlassPreferenceGroup(title = stringResource(R.string.relay_ping_settings)) {
+                    SettingsListItem(
+                        title = stringResource(R.string.relay_ping_method),
+                        entries = listOf(stringResource(R.string.relay_ping_real), stringResource(R.string.relay_ping_tcp)),
+                        values = listOf("Real", "Tcp"),
+                        selectedValue = method,
+                        onSelected = { method = it },
+                    )
+                    SettingsEditItem(
+                        title = stringResource(R.string.relay_ping_timeout),
+                        value = timeout,
+                        keyboardNumber = true,
+                        onValueChanged = { timeout = it },
+                    )
+                    Text(stringResource(R.string.relay_ping_timeout_description), style = MaterialTheme.typography.bodySmall)
+                    SettingsEditItem(
+                        title = stringResource(R.string.title_pref_delay_test_url),
+                        value = delayTestUrl,
+                        onValueChanged = { delayTestUrl = it }
+                    )
+                    SettingsEditItem(
+                        title = stringResource(R.string.title_pref_real_ping_concurrency),
+                        value = realPingConcurrency,
+                        keyboardNumber = true,
+                        onValueChanged = { realPingConcurrency = it }
+                    )
+                    SettingsSwitchItem(title = stringResource(R.string.relay_ping_unavailable_last),
+                        checked = unavailableLast, onCheckedChange = { unavailableLast = it })
+                    SettingsSwitchItem(title = stringResource(R.string.browser_sort_ping),
+                        checked = browser.sortByDelay, onCheckedChange = { storedPolicy = browser.copy(sortByDelay = it).encode() })
+                    SettingsSwitchItem(title = stringResource(R.string.browser_hide_unavailable),
+                        checked = browser.hideUnavailable, onCheckedChange = { storedPolicy = browser.copy(hideUnavailable = it).encode() })
+                }
+            }
             if (category == RelaySettingsCategory.Interface) GlassPreferenceGroup(
                 title = stringResource(R.string.title_ui_settings)
             ) {
@@ -807,17 +850,6 @@ internal fun SettingsScreen(
                         onClick = onSystemVpnSettingsClicked
                     )
                 }
-                SettingsEditItem(
-                    title = stringResource(R.string.title_pref_delay_test_url),
-                    value = delayTestUrl,
-                    onValueChanged = { delayTestUrl = it }
-                )
-                SettingsEditItem(
-                    title = stringResource(R.string.title_pref_real_ping_concurrency),
-                    value = realPingConcurrency,
-                    keyboardNumber = true,
-                    onValueChanged = { realPingConcurrency = it }
-                )
                 SettingsEditItem(
                     title = stringResource(R.string.title_pref_ip_api_url),
                     value = ipApiUrl,

@@ -41,4 +41,12 @@
     <string name="relay_diagnostics">Диагностика</string>
     <string name="relay_notification_settings">Уведомления</string>
     <string name="relay_setting_info">Пояснение к настройке</string>
+    <string name="relay_ping_settings">Проверка серверов</string>
+    <string name="relay_ping_method">Метод проверки</string>
+    <string name="relay_ping_real">Реальная задержка</string>
+    <string name="relay_ping_tcp">TCP-подключение</string>
+    <string name="relay_ping_timeout">Тайм-аут (секунды)</string>
+    <string name="relay_ping_timeout_description">1–30. По умолчанию 1 для TCP и 24 для реальной задержки. Ядро может завершить запущенную проверку позже.</string>
+    <string name="relay_ping_unavailable_last">Недоступные серверы вниз</string>
+    <string name="relay_ping_stale">Устарело</string>
 </resources>

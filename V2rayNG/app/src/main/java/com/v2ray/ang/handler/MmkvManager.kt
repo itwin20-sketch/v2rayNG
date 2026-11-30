@@ -21,6 +21,8 @@ import com.v2ray.ang.dto.entities.AssetUrlCache
 import com.v2ray.ang.dto.entities.AssetUrlItem
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.dto.entities.RulesetItem
+import com.v2ray.ang.dto.PingMeasurement
+import com.v2ray.ang.dto.PingMethod
 import com.v2ray.ang.dto.entities.ServerAffiliationInfo
 import com.v2ray.ang.dto.entities.SubscriptionCache
 import com.v2ray.ang.dto.entities.SubscriptionItem
@@ -494,19 +496,19 @@ object MmkvManager {
         return JsonUtil.fromJsonSafe(json, ServerAffiliationInfo::class.java)
     }
 
-    /**
-     * Encodes the server test delay in milliseconds.
-     *
-     * @param guid The server GUID.
-     * @param testResult The test delay in milliseconds.
-     */
-    fun encodeServerTestDelayMillis(guid: String, testResult: Long) {
-        if (guid.isBlank()) {
-            return
-        }
+    @Synchronized
+    fun recordServerPing(guid: String, network: String, method: PingMethod, delay: Long, now: Long): Long {
         val aff = decodeServerAffiliationInfo(guid) ?: ServerAffiliationInfo()
-        aff.testDelayMillis = testResult
-        serverAffStorage.encode(guid, JsonUtil.toJson(aff))
+        val key = PingMeasurement.key(network, method)
+        val measurements = aff.pingMeasurements.orEmpty()
+        val result = PingMeasurement.record(measurements[key], delay, now)
+        aff.pingMeasurements = measurements + (key to result)
+        // Keep TCP out of the existing real-delay ranking and deletion criteria.
+        if (method == PingMethod.Real && !result.failedOnce) aff.testDelayMillis = result.delayMillis
+        if (!serverAffStorage.encode(guid, JsonUtil.toJson(aff))) {
+            LogUtil.w(TAG, "Failed to store server ping for profile $guid")
+        }
+        return if (result.isStale(now)) 0 else result.delayMillis
     }
 
     /**
@@ -518,6 +520,7 @@ object MmkvManager {
         keys?.forEach { key ->
             decodeServerAffiliationInfo(key)?.let { aff ->
                 aff.testDelayMillis = 0
+                aff.pingMeasurements = null
                 serverAffStorage.encode(key, JsonUtil.toJson(aff))
             }
         }

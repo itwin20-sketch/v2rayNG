@@ -43,4 +43,12 @@
     <string name="relay_diagnostics">Diagnostics</string>
     <string name="relay_notification_settings">Notifications</string>
     <string name="relay_setting_info">Setting information</string>
+    <string name="relay_ping_settings">Server checks</string>
+    <string name="relay_ping_method">Check method</string>
+    <string name="relay_ping_real">Real latency</string>
+    <string name="relay_ping_tcp">TCP connect</string>
+    <string name="relay_ping_timeout">Time limit (seconds)</string>
+    <string name="relay_ping_timeout_description">1–30. Default is 1 for TCP and 24 for real latency. The core may finish an in-flight probe later.</string>
+    <string name="relay_ping_unavailable_last">Unavailable servers last</string>
+    <string name="relay_ping_stale">Stale</string>
 </resources>

@@ -21,6 +21,12 @@ object SettingsChangeManager {
         AppConfig.PREF_UI_MODE_NIGHT,
         AppConfig.PREF_DYNAMIC_COLOR,
         AppConfig.PREF_IS_BOOTED,
+        AppConfig.PREF_PING_METHOD,
+        AppConfig.PREF_PING_TIMEOUT,
+        AppConfig.PREF_PING_UNAVAILABLE_LAST,
+        AppConfig.PREF_DELAY_TEST_URL,
+        AppConfig.PREF_REAL_PING_CONCURRENCY,
+        AppConfig.PREF_SERVER_BROWSER,
     )
 
     /**

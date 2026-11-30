@@ -1,5 +1,10 @@
 package com.v2ray.ang.ui.mobile.main.component
 
+import androidx.compose.ui.platform.LocalContext
+import com.v2ray.ang.dto.PingMeasurement
+import com.v2ray.ang.dto.PingMethod
+import com.v2ray.ang.vm.ProfileLink
+import com.v2ray.ang.vm.observeLink
 import androidx.annotation.StringRes
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.imePadding
@@ -156,6 +161,18 @@ internal fun GlassServerBrowser(
     var catalogReady by remember { mutableStateOf(false) }
     val configuration = LocalConfiguration.current
     val locale = ConfigurationCompat.getLocales(configuration)[0] ?: Locale.ENGLISH
+    LaunchedEffect(viewModel) { viewModel.refreshUiSettings() }
+    val pingMethod by viewModel.pingMethod.collectAsStateWithLifecycle()
+    val unavailableLast by viewModel.unavailableLast.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val physicalLink by remember(context) { observeLink(context) }.collectAsStateWithLifecycle(ProfileLink())
+    val now by produceState(System.currentTimeMillis()) {
+        while (true) {
+            delay(60_000)
+            value = System.currentTimeMillis()
+        }
+    }
+    val measurementKey = PingMeasurement.key(physicalLink.network.name, pingMethod)
     val currentPolicy = policy ?: ServerBrowserPolicy()
     val favorites = remember(currentPolicy.favorites) { currentPolicy.favorites.toHashSet() }
     val groups = uiState.groups.filter { it.id.isNotEmpty() }
@@ -173,19 +190,23 @@ internal fun GlassServerBrowser(
         viewModel.loadBrowserCatalog(catalogGroup)
         catalogReady = true
     }
-    val index by produceState(BrowserIndex(), available.rows, currentPolicy.countries, currentPolicy.networks, locale, catalogGroup, uiState.isTesting) {
+    val index by produceState(BrowserIndex(), available.rows, currentPolicy.countries, currentPolicy.networks, locale, catalogGroup, uiState.isTesting, measurementKey, now) {
         if (uiState.isTesting && value.group == catalogGroup && value.rows.isNotEmpty()) return@produceState
         val rows = available.rows
         val countries = currentPolicy.countries
         value = withContext(Dispatchers.Default) {
             val displayNames = mutableMapOf<String, String>()
+            val asOf = maxOf(now, System.currentTimeMillis())
             val candidates = rows.map { row ->
                 val country = countries[row.guid] ?: row.countryFromLabel
                 val displayName = country?.let { code ->
                     displayNames.getOrPut(code) { Locale.Builder().setRegion(code).build().getDisplayCountry(locale) }
                 }.orEmpty()
                 val network = relayCatalogNetwork(row.remarks, currentPolicy.networks[row.guid])
-                ServerCandidate(row.guid, row.remarks, row.typeDescription, row.testDelayMillis, country, displayName, network)
+                val sample = row.pingMeasurements[measurementKey]
+                val stale = sample?.isStale(asOf) ?: (row.pingMeasurements.isEmpty() && row.testDelayMillis != 0L)
+                val measuredDelay = sample?.takeUnless { stale }?.delayMillis ?: 0L
+                ServerCandidate(row.guid, row.remarks, row.typeDescription, measuredDelay, country, displayName, network, stale)
             }
             BrowserIndex(
                 catalogGroup, rows.associateBy(ServerRowUiModel::guid), candidates,
@@ -193,20 +214,20 @@ internal fun GlassServerBrowser(
         }
     }
     val filterKey = BrowserFilterKey(catalogGroup, query, region, favoritesOnly, profileFilter)
-    val filtered by produceState<BrowserResults?>(null, index, currentPolicy, filterKey) {
+    val filtered by produceState<BrowserResults?>(null, index, currentPolicy, filterKey, unavailableLast) {
         if (index.group != catalogGroup) return@produceState
         val requestedIndex = index
         if (query.isNotBlank()) delay(180)
         value = withContext(Dispatchers.Default) {
             val relevant = requestedIndex.candidates.filter { it.network?.matches(profileFilter) == true }
-            BrowserResults(filterKey, currentPolicy.filtered(relevant, favoritesOnly, region, query))
+            BrowserResults(filterKey, currentPolicy.filtered(relevant, favoritesOnly, region, query, unavailableLast))
         }
     }
     val currentResults = filtered?.takeIf { it.key == filterKey }
     val shown = currentResults?.shown.orEmpty()
     val listState = rememberLazyListState()
     val canReorder = policy != null && query.isBlank() && region == null && profileFilter == ProfileMode.Auto &&
-        !currentPolicy.hideUnavailable && !currentPolicy.sortByDelay && (favoritesOnly || catalogGroup.isNotEmpty())
+        !currentPolicy.hideUnavailable && !currentPolicy.sortByDelay && !unavailableLast && (favoritesOnly || catalogGroup.isNotEmpty())
     fun move(from: Any?, to: Any?) {
         if (!canReorder || from !is String || to !is String) return
         if (favoritesOnly) {
@@ -279,7 +300,7 @@ internal fun GlassServerBrowser(
                 onSelect = { onAction(MainAction.SelectServer(row.guid)) },
                 onFavorite = { viewModel.toggleFavoriteServer(row.guid) },
                 onPin = { viewModel.updateServerBrowserPolicy { it.togglePin(row.guid) } },
-                onTest = { viewModel.testServerDelays(catalogGroup, listOf(row.guid), rejectIfRunning = true) },
+                onTest = { viewModel.testServerDelays(catalogGroup, listOf(row.guid), onlyTcp = pingMethod == PingMethod.Tcp, rejectIfRunning = true) },
                 onCountry = { countryTarget = row.guid },
                 onNetwork = { networkTarget = row.guid },
                 onEdit = { onAction(MainAction.EditServer(row.guid, row.profile)) },
@@ -349,8 +370,9 @@ internal fun GlassServerBrowser(
             onSubscriptions = { dialog = "subscriptions" }, onToggle = { onAction(MainAction.ToggleService) },
             onPing = {
                 if (uiState.bulkPingProgress != null) onAction(MainAction.CancelTesting)
-                else viewModel.testServerDelays(catalogGroup, shown.map(ServerCandidate::guid), rejectIfRunning = true)
+                else viewModel.testServerDelays(catalogGroup, shown.map(ServerCandidate::guid), onlyTcp = pingMethod == PingMethod.Tcp, rejectIfRunning = true)
             },
+            onPingMethod = { dialog = "ping-method" },
             onNavigate = { section ->
                 when (section) {
                     MainSection.Subscriptions -> onNavigate(MainDestination.Subscriptions)
@@ -379,6 +401,14 @@ internal fun GlassServerBrowser(
         "clean" -> BrowserDialog(R.string.relay_clean_profiles, palette, { dialog = null }) {
             listOf(MainMoreMenuAction.DeleteDuplicate, MainMoreMenuAction.DeleteInvalid, MainMoreMenuAction.DeleteAll).forEach { action ->
                 TextButton(onClick = { dialog = null; onClear(action) }) { Text(stringResource(action.labelRes)) }
+            }
+        }
+        "ping-method" -> BrowserDialog(R.string.relay_ping_method, palette, { dialog = null }) {
+            listOf(PingMethod.Real to R.string.relay_ping_real, PingMethod.Tcp to R.string.relay_ping_tcp).forEach { (method, title) ->
+                BrowserOption(title, method == pingMethod, true, palette) {
+                    viewModel.setPingMethod(method)
+                    dialog = null
+                }
             }
         }
         "filters" -> BrowserFilterDialog(currentPolicy, policy != null, palette, viewModel::updateServerBrowserPolicy,
@@ -503,6 +533,7 @@ private fun GlassBrowserServerRow(
         Brush.verticalGradient(listOf(palette.surfaceTop, lerp(palette.surfaceTop, palette.surfaceBottom, tint)))
     }
     val measured = when {
+        candidate.stalePing -> stringResource(R.string.relay_ping_stale)
         candidate.delay > 0 -> stringResource(R.string.server_test_delay_value, candidate.delay)
         candidate.delay < 0 -> stringResource(R.string.browser_unavailable)
         else -> stringResource(R.string.browser_unmeasured)
