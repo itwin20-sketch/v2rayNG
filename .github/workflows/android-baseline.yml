@@ -19,6 +19,7 @@ name: Android baseline APK
       - release/premium-minimal-v1.2
       - feature/relay-v1.4
       - feature/relay-v1.5
+      - fix/relay-v1.5.1
   pull_request:
     branches:
       - master
@@ -78,17 +79,17 @@ jobs:
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
 
       - name: Test and assemble both debug variants
-        if: ${{ !inputs.screenshots && !inputs.navigation && !startsWith(github.ref_name, 'release/') && !startsWith(github.ref_name, 'feature/relay-v1.') }}
+        if: ${{ !inputs.screenshots && !inputs.navigation && !startsWith(github.ref_name, 'release/') && !startsWith(github.ref_name, 'feature/relay-v1.') && github.ref_name != 'fix/relay-v1.5.1' }}
         working-directory: V2rayNG
         run: ./gradlew :app:testPlaystoreDebugUnitTest :app:testFdroidDebugUnitTest :app:assemblePlaystoreDebug :app:assembleFdroidDebug --stacktrace
 
       - name: Test and assemble the navigation APK
-        if: ${{ inputs.navigation || startsWith(github.ref_name, 'release/') || startsWith(github.ref_name, 'feature/relay-v1.') }}
+        if: ${{ inputs.navigation || startsWith(github.ref_name, 'release/') || startsWith(github.ref_name, 'feature/relay-v1.') || github.ref_name == 'fix/relay-v1.5.1' }}
         working-directory: V2rayNG
         run: ./gradlew :app:testPlaystoreDebugUnitTest :app:assemblePlaystoreDebug -PABI_FILTERS=x86_64 -PGLASS_RELEASE=true --stacktrace
 
       - name: Verify navigation on Android
-        if: ${{ inputs.navigation || startsWith(github.ref_name, 'release/') || startsWith(github.ref_name, 'feature/relay-v1.') }}
+        if: ${{ inputs.navigation || startsWith(github.ref_name, 'release/') || startsWith(github.ref_name, 'feature/relay-v1.') || github.ref_name == 'fix/relay-v1.5.1' }}
         timeout-minutes: 15
         run: |
           sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
@@ -113,7 +114,9 @@ jobs:
           adb shell settings put global transition_animation_scale 0
           adb shell settings put global animator_duration_scale 0
           adb install -g V2rayNG/app/build/outputs/apk/playstore/debug/*_x86_64.apk
-          if [[ "$GITHUB_REF_NAME" == feature/relay-v1.5 ]]; then
+          if [[ "$GITHUB_REF_NAME" == fix/relay-v1.5.1 ]]; then
+            python3 .github/scripts/check-relay151-core.py
+          elif [[ "$GITHUB_REF_NAME" == feature/relay-v1.5 ]]; then
             if [[ "${{ inputs.screenshots }}" == true ]]; then
               python3 .github/scripts/check-relay15-notification.py
             elif [[ "${{ inputs.navigation }}" == true ]]; then
@@ -300,7 +303,7 @@ jobs:
           if-no-files-found: error
 
       - name: Upload ARM64 debug APK
-        if: ${{ !inputs.screenshots && !inputs.navigation && !startsWith(github.ref_name, 'release/') && !startsWith(github.ref_name, 'feature/relay-v1.') }}
+        if: ${{ !inputs.screenshots && !inputs.navigation && !startsWith(github.ref_name, 'release/') && !startsWith(github.ref_name, 'feature/relay-v1.') && github.ref_name != 'fix/relay-v1.5.1' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: playstore-debug-arm64-v8a
@@ -308,7 +311,7 @@ jobs:
           if-no-files-found: error
 
       - name: Upload Play Store debug APK
-        if: ${{ !inputs.screenshots && !inputs.navigation && !startsWith(github.ref_name, 'release/') && !startsWith(github.ref_name, 'feature/relay-v1.') }}
+        if: ${{ !inputs.screenshots && !inputs.navigation && !startsWith(github.ref_name, 'release/') && !startsWith(github.ref_name, 'feature/relay-v1.') && github.ref_name != 'fix/relay-v1.5.1' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: playstore-debug-universal
@@ -316,7 +319,7 @@ jobs:
           if-no-files-found: error
 
       - name: Upload F-Droid debug APK
-        if: ${{ !inputs.screenshots && !inputs.navigation && !startsWith(github.ref_name, 'release/') && !startsWith(github.ref_name, 'feature/relay-v1.') }}
+        if: ${{ !inputs.screenshots && !inputs.navigation && !startsWith(github.ref_name, 'release/') && !startsWith(github.ref_name, 'feature/relay-v1.') && github.ref_name != 'fix/relay-v1.5.1' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: fdroid-debug-universal

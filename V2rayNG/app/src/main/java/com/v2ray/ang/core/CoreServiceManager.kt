@@ -31,7 +31,6 @@ import com.v2ray.ang.handler.ServiceIssue
 import com.v2ray.ang.handler.ServiceLayoutStorage
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.enums.BrowserDialerMode
-import com.v2ray.ang.extension.delay
 import com.v2ray.ang.extension.isNotNullEmpty
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.NotificationManager
@@ -44,11 +43,13 @@ import com.v2ray.ang.service.NetworkMonitor
 import com.v2ray.ang.util.LogUtil
 import com.v2ray.ang.util.Utils
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -74,7 +75,14 @@ object CoreServiceManager {
     private var currentConfig: ProfileItem? = null
     private var processFinder: XrayProcessFinder? = null
     private var browserDialer: IDialerService? = null
+    @Volatile
     private var networkMonitor: NetworkMonitor? = null
+    private val coreTransition = CoreTransition()
+    private val shutdownScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    @Volatile
+    private var coreStopJob: Job? = null
+
+    fun pendingCoreStop(): Job? = coreStopJob?.takeIf { it.isActive }
     private val connectionTestScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val smartHealthScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     @Volatile
@@ -118,6 +126,8 @@ object CoreServiceManager {
      */
     fun isRunning() = coreController.isRunning
 
+    fun isRunningOrReloading() = isReloading || isRunning()
+
     private fun hasVpnLockdown(service: Service): Boolean =
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && service is VpnService && service.isLockdownEnabled
 
@@ -133,8 +143,8 @@ object CoreServiceManager {
      * Starts the V2Ray core service.
      */
     fun startCoreLoop(vpnInterface: ParcelFileDescriptor?): Boolean {
-        if (isRunning()) {
-            LogUtil.w(AppConfig.TAG, "StartCore-Manager: Core already running")
+        if (isRunning() || pendingCoreStop() != null) {
+            LogUtil.w(AppConfig.TAG, "StartCore-Manager: Core is running or still shutting down")
             return false
         }
 
@@ -239,50 +249,64 @@ object CoreServiceManager {
     }
 
     /**
-     * Stops the V2Ray core service.
-     * Unregisters broadcast receivers, stops notifications, and shuts down plugins.
-     * @return True if the core was stopped successfully, false otherwise.
+     * Stops the daemon core. Completion and the disconnected event both follow native shutdown.
+     * Invoked on Main so service callbacks and the announcement cannot race another start.
      */
-    fun stopCoreLoop(): Boolean {
-        smartHealthScope.coroutineContext.cancelChildren()
-        smartRouteVerified = false
-        doctorTransport = null
-        doctorProfileGuid = null
-        connectionTestScope.coroutineContext.cancelChildren()
-        val service = getService() ?: return false
-        cancelSmartHealth(service)
-
+    fun stopCoreLoop(
+        beforeStop: () -> Unit = {},
+        afterStop: () -> Unit = {},
+    ): Job? {
+        pendingCoreStop()?.let { return it }
+        val service = getService() ?: return null
+        val profile = MmkvManager.getSelectServer()
         networkMonitor?.unregister()
         networkMonitor = null
-        currentVpnInterface = null
 
-        if (isRunning()) {
-            CoroutineScope(Dispatchers.IO).launch {
-                try {
-                    coreController.stopLoop()
-                } catch (e: Exception) {
-                    LogUtil.e(AppConfig.TAG, "StartCore-Manager: Failed to stop V2Ray loop", e)
+        // Run the entire transition off Main. Waiting for the mutex also drains any reload
+        // that already passed the monitor ownership check.
+        return shutdownScope.launch(start = CoroutineStart.LAZY) {
+            val nativeFailure = withContext(Dispatchers.IO) {
+                coreTransition.stop {
+                    try {
+                        beforeStop()
+                    } catch (e: Exception) {
+                        LogUtil.e(AppConfig.TAG, "${service.javaClass.simpleName}: failed to release tunnel resources, profile=$profile", e)
+                    }
+                    runCatching {
+                        coreController.stopLoop()
+                        CoreNativeManager.reconcileBrowserDialer("")
+                    }
                 }
             }
-        }
+            currentVpnInterface = null
+            smartRouteVerified = false
+            doctorTransport = null
+            doctorProfileGuid = null
+            smartHealthScope.coroutineContext.cancelChildren()
+            connectionTestScope.coroutineContext.cancelChildren()
+            cancelSmartHealth(service)
 
-        // Close existing browser dialer
-        CoreNativeManager.reconcileBrowserDialer("")
-        if (browserDialer != null) {
-            browserDialer!!.stop()
+            browserDialer?.stop()
             browserDialer = null
+
+            try {
+                service.unregisterReceiver(mMsgReceive)
+            } catch (e: IllegalArgumentException) {
+                LogUtil.w(AppConfig.TAG, "Core receiver already absent during shutdown", e)
+            }
+            NotificationManager.cancelNotification()
+            afterStop()
+            val error = nativeFailure.exceptionOrNull()
+            if (error == null) {
+                MessageHelper.sendMsg2UI(service, AppConfig.MSG_STATE_STOP_SUCCESS, "")
+            } else {
+                LogUtil.e(AppConfig.TAG, "${service.javaClass.simpleName}: core shutdown failed, profile=$profile", error)
+                throw CancellationException("Core shutdown failed", error)
+            }
+        }.also { job ->
+            coreStopJob = job
+            job.start()
         }
-
-        MessageHelper.sendMsg2UI(service, AppConfig.MSG_STATE_STOP_SUCCESS, "")
-        NotificationManager.cancelNotification()
-
-        try {
-            service.unregisterReceiver(mMsgReceive)
-        } catch (e: Exception) {
-            LogUtil.e(AppConfig.TAG, "StartCore-Manager: Failed to unregister receiver", e)
-        }
-
-        return true
     }
 
     /**
@@ -295,11 +319,14 @@ object CoreServiceManager {
         if (networkMonitor != null) return
 
         val connectivity = service.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
-        networkMonitor = NetworkMonitor(
+        lateinit var monitor: NetworkMonitor
+        monitor = NetworkMonitor(
             connectivity = connectivity,
             onUnderlyingNetworksChanged = { networks -> serviceControl?.get()?.setUnderlyingNetworks(networks) },
-            onHandover = { reloadCore() },
-        ).also { it.register() }
+            onHandover = { reloadCore(monitor) },
+        )
+        networkMonitor = monitor
+        monitor.register()
     }
 
     /**
@@ -311,12 +338,12 @@ object CoreServiceManager {
      *
      * @return True if the core is running again.
      */
-    private fun reloadCore(): Boolean {
-        if (isReloading) return false
-        val service = getService() ?: return false
-        if (!isRunning()) return false
+    private suspend fun reloadCore(monitor: NetworkMonitor): Boolean = coreTransition.reload(
+        isCurrent = { networkMonitor === monitor && pendingCoreStop() == null && isRunning() },
+    ) {
+        val service = getService() ?: return@reload false
 
-        return try {
+        try {
             val tunFd = currentVpnInterface
 
             isReloading = true
@@ -735,6 +762,7 @@ object CoreServiceManager {
                     if (!profileSwitch && isOrderedBroadcast) resultCode = Activity.RESULT_OK
                     if (restartJob?.isActive == true) return
 
+                    val restartToken = LauncherManager.manualStopToken()
                     val pendingResult = goAsync()
                     restartJob = restartScope.launch {
                         try {
@@ -746,10 +774,24 @@ object CoreServiceManager {
                             }
                             ensureActive()
                             if (stopToken != null && LauncherManager.manualStopToken() != stopToken) return@launch
-                            serviceControl.stopService()
-                            delay(500L)
-                            if (target == null || hasVpnLockdown(service)) {
-                                LauncherManager.startService(service, target, stopToken)
+                            val shutdown = withContext(Dispatchers.Main.immediate) {
+                                serviceControl.stopService()
+                                pendingCoreStop()
+                            }
+                            if (shutdown != null) {
+                                shutdown.join()
+                                if (shutdown.isCancelled) return@launch
+                            } else if (service !is VpnService) {
+                                // Proxy and root stop the core from onDestroy.
+                                delay(500L)
+                                pendingCoreStop()?.join()
+                            }
+                            withContext(Dispatchers.Main.immediate) {
+                                if (LauncherManager.manualStopToken() == restartToken &&
+                                    (target == null || hasVpnLockdown(service))
+                                ) {
+                                    LauncherManager.startService(service, target, stopToken)
+                                }
                             }
                         } catch (cancelled: CancellationException) {
                             throw cancelled
