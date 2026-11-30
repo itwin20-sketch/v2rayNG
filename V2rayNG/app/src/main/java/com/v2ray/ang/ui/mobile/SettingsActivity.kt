@@ -192,6 +192,9 @@ class SettingsActivity : DockedSectionActivity() {
                         onSystemVpnSettingsClicked = { viewModel.openSystemVpnSettings(this) },
                         extraSettings = {
                             if (selected == RelaySettingsCategory.Interface) {
+                                var haptics by rememberMmkvBool(AppConfig.PREF_RELAY_HAPTICS, true)
+                                SettingsSwitchItem(title = stringResource(R.string.relay_haptics),
+                                    checked = haptics, onCheckedChange = { haptics = it })
                                 SettingsMenuItem(title = stringResource(R.string.relay_notification_settings), onClick = {
                                     val intent = if (Build.VERSION.SDK_INT >= 26) {
                                         Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
@@ -250,7 +253,7 @@ private fun RelaySettingsGrid(onBack: () -> Unit, onSelect: (RelaySettingsCatego
     Column(Modifier.fillMaxSize()) {
         GlassSectionHeader(stringResource(R.string.title_settings), onBack)
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val columns = if (maxWidth < 360.dp || LocalDensity.current.fontScale > 1.3f) 1 else 2
+            val columns = if (maxWidth / LocalDensity.current.fontScale < 360.dp) 1 else 2
             Column(
                 Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -267,10 +270,8 @@ private fun RelaySettingsGrid(onBack: () -> Unit, onSelect: (RelaySettingsCatego
                             ) {
                                 Icon(painterResource(category.icon), null, Modifier.size(21.dp),
                                     tint = Color(if (dark) category.darkTint else category.lightTint))
-                                Text(stringResource(category.label), color = palette.foreground,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    softWrap = category != RelaySettingsCategory.Routing,
-                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                Text(stringResource(category.label), Modifier.weight(1f), color = palette.foreground,
+                                    style = MaterialTheme.typography.bodyMedium)
                             }
                         }
                     }

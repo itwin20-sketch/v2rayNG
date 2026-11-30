@@ -44,6 +44,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.v2ray.ang.ui.mobile.compose.relayNoticeClearance
 import com.v2ray.ang.R
 import com.v2ray.ang.ui.mobile.compose.GlassNavigationShape
 import com.v2ray.ang.ui.mobile.compose.GlassPalette
@@ -88,7 +89,7 @@ internal fun RelayCatalogDock(
     val status = vpnStatusLabel(state, smart)
     val statusText = stringResource(status)
     val action = if (stopping) R.string.glass_disconnect else R.string.glass_connect
-    Column(Modifier.fillMaxWidth().background(palette.navigationSurface), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxWidth().then(relayNoticeClearance()).background(palette.navigationSurface), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(
             Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)
                 .height(IntrinsicSize.Min),

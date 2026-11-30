@@ -52,6 +52,7 @@ object AppConfig {
     const val PREF_OBSERVATORY_LEAST_LOAD_TIMEOUT = "pref_observatory_least_load_timeout"
     const val SUBSCRIPTION_UPDATE_TASK_NAME = "subscription_updater"
     const val SUBSCRIPTION_MIN_INTERVAL_MINUTES = 15L
+    const val PREF_RELAY_HAPTICS = "relay_haptics"
     const val PREF_SPEED_ENABLED = "pref_speed_enabled"
     const val PREF_HOME_LAYOUT = "pref_home_layout"
     const val PREF_VPN_AUTOMATION_HELD = "relay_vpn_automation_held"

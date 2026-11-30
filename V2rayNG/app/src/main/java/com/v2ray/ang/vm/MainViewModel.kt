@@ -39,6 +39,8 @@ import com.v2ray.ang.extension.serializable
 import com.v2ray.ang.handler.AngConfigManager
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.subscriptionDisplayName
+import com.v2ray.ang.handler.AppNotificationManager
+import com.v2ray.ang.handler.AppNotificationType
 import com.v2ray.ang.handler.SettingsManager
 import com.v2ray.ang.handler.SubscriptionUpdater
 import com.v2ray.ang.helper.MessageHelper
@@ -100,6 +102,8 @@ class MainViewModel(
     // Probe results are finite and must remain lossless until the ViewModel coalesces them.
     private var doctorReply: Pair<String, CompletableDeferred<DoctorProbe?>>? = null
     private var smartHealthReply: Pair<String, CompletableDeferred<SmartProbe?>>? = null
+    private var bulkHadMeasurement = false
+    private var lastConnectionCheckFeedback: String? = null
     private val _pingRows = MutableStateFlow(PingRows())
     internal val pingRows = _pingRows.asStateFlow()
     private val mainServiceEventChannel = Channel<MainServiceEvent>(Channel.UNLIMITED)
@@ -270,17 +274,20 @@ class MainViewModel(
             MainServiceEvent.StateRunning -> updateRunningState(true, clearTestingText = false)
             MainServiceEvent.StateNotRunning -> updateRunningState(false, clearTestingText = false)
             MainServiceEvent.StateStartSuccess -> {
-                toastSuccess(R.string.toast_services_success)
+                if (!dockOnly) {
+                    val text = if (SettingsManager.isVpnMode() && !SettingsManager.isRootMode())
+                        R.string.relay_vpn_connected_notice else R.string.toast_services_success
+                    toastSuccess(text)
+                }
                 readRunningProfile()
                 updateRunningState(true, startedAt = SystemClock.elapsedRealtime())
             }
 
             is MainServiceEvent.StateStartFailure -> {
-                if (!event.message.isNullOrBlank()) {
-                    toastError(event.message)
-                } else {
-                    toastError(R.string.toast_services_failure)
-                }
+                if (!dockOnly) AppNotificationManager.show(
+                    event.message?.takeUnless(String::isBlank) ?: getString(R.string.toast_services_failure),
+                    AppNotificationType.ERROR, haptic = true,
+                )
                 readRunningProfile()
                 updateRunningState(false, failed = true)
             }
@@ -308,6 +315,10 @@ class MainViewModel(
 
             is MainServiceEvent.MeasureDelayResult -> {
                 if (!uiState.value.isRunning || !testRequests.acceptCurrentResult(event.requestId)) return
+                if (event.result.delayMillis >= 0 && lastConnectionCheckFeedback != event.requestId) {
+                    lastConnectionCheckFeedback = event.requestId
+                    showCheckCompleted()
+                }
                 _uiState.update {
                     it.copy(
                         isTesting = testRequests.isTesting,
@@ -321,6 +332,7 @@ class MainViewModel(
                 _pingRows.update { it.move(event.row.guid, event.row.active) }
             }
             is MainServiceEvent.MeasureConfigSuccess -> if (event.requestId == testRequests.bulk?.id) {
+                if (event.result.delayMillis > 0) bulkHadMeasurement = true
                 _pingRows.update { it.copy(results = it.results + (event.result.guid to event.result)) }
             }
 
@@ -1131,6 +1143,7 @@ class MainViewModel(
         if (serverGuids.isEmpty() || (rejectIfRunning && testRequests.isTesting)) return
         if (testRequests.isTesting) cancelAllPing()
         val request = testRequests.beginBulk(groupId)
+        bulkHadMeasurement = false
         _pingRows.update { it.copy(waiting = serverGuids.toSet(), active = emptySet()) }
         val message = TestServiceMessage(
             key = AppConfig.MSG_MEASURE_CONFIG_START,
@@ -1159,8 +1172,13 @@ class MainViewModel(
 
     private fun onTestsFinished(requestId: String) {
         if (testRequests.completeBulk(requestId) == null) return
+        if (bulkHadMeasurement) showCheckCompleted()
         resetTestStatus()
         reloadMeasuredGroups()
+    }
+
+    private fun showCheckCompleted() {
+        AppNotificationManager.show(getString(R.string.relay_check_completed), AppNotificationType.SUCCESS, haptic = true)
     }
 
     private fun reloadMeasuredGroups() {

@@ -13,6 +13,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.v2ray.ang.core.LauncherManager
+import com.v2ray.ang.ui.mobile.compose.relayNoticeClearance
 import com.v2ray.ang.ui.mobile.compose.LocalDarkTheme
 import com.v2ray.ang.ui.mobile.compose.glassBackdrop
 import com.v2ray.ang.ui.mobile.compose.glassPalette
@@ -42,8 +43,10 @@ abstract class DockedSectionActivity : VpnConnectionActivity() {
         Column(Modifier.fillMaxSize().glassBackdrop(glassPalette(dark), rememberReducedGlassEffects())) {
             Box(Modifier.weight(1f).consumeWindowInsets(WindowInsets.navigationBars)) { SectionContent() }
             if (mainSection == MainSection.Subscriptions || mainSection == MainSection.Settings) {
-                RelayNavigation(mainSection, dark) {
-                    if (it != mainSection || allowParentSectionNavigation) openMainSection(it)
+                Box(relayNoticeClearance()) {
+                    RelayNavigation(mainSection, dark) {
+                        if (it != mainSection || allowParentSectionNavigation) openMainSection(it)
+                    }
                 }
             }
         }

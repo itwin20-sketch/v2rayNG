@@ -168,4 +168,7 @@
     <string name="relay_sc_wifi_keep">Сохранить текущее подключение</string>
     <string name="relay_sc_wifi_profile">Использовать профиль Wi-Fi</string>
     <string name="relay_sc_wifi_no_auto">Не подключаться автоматически</string>
+    <string name="relay_haptics">Тактильный отклик</string>
+    <string name="relay_vpn_connected_notice">VPN подключён</string>
+    <string name="relay_check_completed">Проверка завершена</string>
 </resources>

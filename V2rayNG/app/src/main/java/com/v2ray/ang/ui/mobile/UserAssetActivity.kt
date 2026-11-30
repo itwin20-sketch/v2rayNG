@@ -8,6 +8,7 @@ import android.text.format.DateFormat
 import android.text.format.Formatter
 import androidx.activity.viewModels
 import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -29,6 +30,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -57,7 +59,10 @@ import com.v2ray.ang.ui.mobile.base.HelperBaseComponentActivity
 import com.v2ray.ang.ui.mobile.compose.AppDropdownMenuItems
 import com.v2ray.ang.ui.mobile.compose.AppTopBar
 import com.v2ray.ang.ui.mobile.compose.DeleteConfirmDialog
-import com.v2ray.ang.ui.mobile.compose.ItemDivider
+import com.v2ray.ang.ui.mobile.compose.GlassCardShape
+import com.v2ray.ang.ui.mobile.compose.LocalDarkTheme
+import com.v2ray.ang.ui.mobile.compose.glassPalette
+import com.v2ray.ang.ui.mobile.compose.glassSurface
 import com.v2ray.ang.ui.mobile.compose.NavigationBarsBottomPadding
 import com.v2ray.ang.ui.mobile.compose.SettingsListItem
 import com.v2ray.ang.ui.mobile.compose.verticalScrollbar
@@ -213,6 +218,7 @@ internal fun UserAssetScreen(
     var showAddMenu by remember { mutableStateOf(false) }
     var deleteTarget by remember { mutableStateOf<AssetDeleteTarget?>(null) }
     val listState = rememberLazyListState()
+    val palette = glassPalette(LocalDarkTheme.current)
 
     Scaffold(
         contentWindowInsets = WindowInsets(0),
@@ -254,25 +260,21 @@ internal fun UserAssetScreen(
             state = listState,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
+                .padding(innerPadding).padding(horizontal = 12.dp)
                 .verticalScrollbar(listState),
-            contentPadding = NavigationBarsBottomPadding()
+            contentPadding = NavigationBarsBottomPadding(),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             item(key = "geo_source") {
-                SettingsListItem(
+                Surface(shape = GlassCardShape, color = palette.surfaceTop) {
+                    SettingsListItem(
                     title = stringResource(R.string.asset_geo_files_sources),
                     entries = geoFilesSourcesList,
                     values = geoFilesSourcesList,
                     selectedValue = geoFilesSource,
                     onSelected = { onGeoSourceSelected(it) }
-                )
-            }
-            item {
-                Text(
-                    text = stringResource(R.string.title_user_asset_setting),
-                    style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier.padding(16.dp)
-                )
+                    )
+                }
             }
             itemsIndexed(items = uiState.assets, key = { _, item -> item.guid }) { _, item ->
                 UserAssetItem(
@@ -284,7 +286,6 @@ internal fun UserAssetScreen(
                         deleteTarget = AssetDeleteTarget(item.guid, item.assetUrl.remarks)
                     }
                 )
-                ItemDivider()
             }
         }
     }
@@ -312,6 +313,7 @@ private fun UserAssetItem(
     onDeleteClick: () -> Unit
 ) {
     val context = LocalContext.current
+    val palette = glassPalette(LocalDarkTheme.current)
     val locale = LocalConfiguration.current.locales[0]
     val propertiesText = if (fileMetadata != null) {
         val fileSize = Formatter.formatFileSize(context, fileMetadata.length)
@@ -326,8 +328,8 @@ private fun UserAssetItem(
 
     Row(
         modifier = Modifier
-            .fillMaxWidth()
-            .padding(8.dp),
+            .fillMaxWidth().glassSurface(palette, GlassCardShape)
+            .padding(start = 8.dp, end = 2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(
@@ -337,7 +339,8 @@ private fun UserAssetItem(
         ) {
             Text(
                 text = item.assetUrl.remarks,
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.bodyMedium,
+                color = palette.foreground,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
@@ -345,8 +348,7 @@ private fun UserAssetItem(
             Text(
                 text = propertiesText,
                 style = MaterialTheme.typography.bodySmall,
-                maxLines = 1,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = palette.secondary
             )
             if (isDownloading) {
                 Spacer(modifier = Modifier.height(4.dp))

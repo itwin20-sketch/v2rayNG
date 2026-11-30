@@ -279,7 +279,9 @@ fun ReorderableCollectionItemScope.reorderableDragHandle(): Modifier {
     return Modifier.longPressDraggableHandle(
         onDragStarted = {
             // Platform haptics honor the user's touch-feedback setting.
-            hapticFeedback.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+            if (com.v2ray.ang.handler.MmkvManager.decodeSettingsBool(com.v2ray.ang.AppConfig.PREF_RELAY_HAPTICS, true)) {
+                hapticFeedback.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+            }
         }
     )
 }

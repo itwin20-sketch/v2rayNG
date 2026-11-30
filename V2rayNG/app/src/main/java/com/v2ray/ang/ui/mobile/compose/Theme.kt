@@ -16,13 +16,15 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import com.v2ray.ang.AppConfig
-import com.v2ray.ang.handler.AppNotificationManager
 import com.v2ray.ang.handler.MmkvManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -133,16 +135,18 @@ fun AppTheme(
         }
     }
 
+    var noticeClearance by remember { mutableIntStateOf(0) }
+    val reserveNoticeSpace: (Int) -> Unit = remember { { noticeClearance = it } }
     CompositionLocalProvider(
         LocalDarkTheme provides darkTheme,
-        LocalAppNotification provides AppNotificationManager
+        LocalRelayNoticeClearance provides reserveNoticeSpace
     ) {
         MaterialTheme(
             colorScheme = colorScheme
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
-                AppNotificationBridge()
                 content()
+                AppNotificationBridge(noticeClearance)
             }
         }
     }

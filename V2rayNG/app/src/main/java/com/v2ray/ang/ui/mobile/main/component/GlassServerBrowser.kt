@@ -1,5 +1,7 @@
 package com.v2ray.ang.ui.mobile.main.component
 
+import androidx.compose.ui.platform.LocalView
+import com.v2ray.ang.ui.mobile.compose.relayHaptic
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.material3.CircularProgressIndicator
@@ -312,6 +314,7 @@ internal fun GlassServerBrowser(
         }
     }
     val pingRows = viewModel.pingRows.collectAsStateWithLifecycle()
+    val view = LocalView.current
     val busy = uiState.isTesting
     Column(
         modifier.fillMaxSize().imePadding(),
@@ -359,6 +362,7 @@ internal fun GlassServerBrowser(
                     derivedStateOf { listState.layoutInfo.visibleItemsInfo.any { it.key == row.guid } }
                 }.value,
                 onSelect = {
+                    if (uiState.selectedGuid != row.guid) relayHaptic(view)
                     rememberedServer = row.guid
                     onAction(MainAction.SelectServer(row.guid))
                 },
@@ -390,6 +394,7 @@ internal fun GlassServerBrowser(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 RelayFilter(R.drawable.ic_relay_star, R.string.browser_favorites, favoritesOnly, palette, Modifier.weight(1f)) {
+                    relayHaptic(view)
                     favoritesOnly = !favoritesOnly
                 }
                 ProfileMode.entries.forEach { mode ->
@@ -398,7 +403,7 @@ internal fun GlassServerBrowser(
                         ProfileMode.Wifi -> R.string.profile_wifi to R.drawable.ic_catalog_wifi
                         ProfileMode.Mobile -> R.string.soft_lte to R.drawable.ic_catalog_lte
                     }
-                    RelayFilter(icon, label, profileFilter == mode, palette, Modifier.weight(1f)) { profileFilter = mode }
+                    RelayFilter(icon, label, profileFilter == mode, palette, Modifier.weight(1f)) { if (profileFilter != mode) relayHaptic(view); profileFilter = mode }
                 }
                 RelayFilter(R.drawable.ic_relay_globe, R.string.glass_home_regions, region != null, palette, Modifier.weight(1f)) {
                     dialog = "region-picker"
@@ -431,7 +436,7 @@ internal fun GlassServerBrowser(
         RelayCatalogDock(
             dark = dark, state = uiState, canPing = shown.isNotEmpty() && !busy,
             subscriptionName = subscriptions.firstOrNull { it.id == catalogGroup }?.remarks?.takeIf(String::isNotBlank),
-            onSubscriptions = { dialog = "subscriptions" }, onToggle = { onAction(MainAction.ToggleService) },
+            onSubscriptions = { dialog = "subscriptions" }, onToggle = { relayHaptic(view); onAction(MainAction.ToggleService) },
             onPing = {
                 if (uiState.bulkPingProgress != null) onAction(MainAction.CancelTesting)
                 else viewModel.testServerDelays(catalogGroup, shown.map(ServerCandidate::guid), onlyTcp = pingMethod == PingMethod.Tcp, rejectIfRunning = true)
@@ -446,7 +451,11 @@ internal fun GlassServerBrowser(
             },
         )
     }
-    val selectGroup: (String) -> Unit = { id -> groupId = id; dialog = null }
+    val selectGroup: (String) -> Unit = { id ->
+        if (groupId != id) relayHaptic(view)
+        groupId = id
+        dialog = null
+    }
     when (dialog) {
         "subscriptions" -> RelaySubscriptionPicker(subscriptions, catalogGroup, palette, { dialog = null }, selectGroup)
         "groups" -> BrowserDialog(R.string.browser_groups, palette, { dialog = null }) {
@@ -457,7 +466,7 @@ internal fun GlassServerBrowser(
                 items(listOf(null) + ServerRegion.entries) { option ->
                     DropdownMenuItem(
                         text = { Text(stringResource(option?.label() ?: R.string.browser_all_regions), color = palette.foreground) },
-                        onClick = { region = option; dialog = null },
+                        onClick = { if (region != option) relayHaptic(view); region = option; dialog = null },
                     )
                 }
             }
