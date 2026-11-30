@@ -97,6 +97,7 @@ internal enum class RelaySettingsCategory(val label: Int, val icon: Int, val lig
     Advanced(R.string.title_advanced, R.drawable.ic_outline_filter_alt_24, 0xFF465F71, 0xFFA3BAC8),
     Backup(R.string.relay_backup, R.drawable.ic_backup_24dp, 0xFF825367, 0xFFD2A6BE),
     Update(R.string.relay_update, R.drawable.ic_check_update_24dp, 0xFF286378, 0xFF93C5D6),
+    Battery(R.string.relay_battery, R.drawable.ic_relay_battery, 0xFF356747, 0xFFA1C8AA),
     About(R.string.title_about, R.drawable.ic_about_24dp, 0xFF626239, 0xFFC3C69A),
 }
 
@@ -146,6 +147,7 @@ class SettingsActivity : DockedSectionActivity() {
                         RelaySettingsCategory.Routing -> RoutingSettingActivity::class.java
                         RelaySettingsCategory.Apps -> PerAppProxyActivity::class.java
                         RelaySettingsCategory.Backup -> BackupActivity::class.java
+                        RelaySettingsCategory.Battery -> BatterySettingsActivity::class.java
                         RelaySettingsCategory.Update -> CheckUpdateActivity::class.java
                         RelaySettingsCategory.About -> AboutActivity::class.java
                         else -> null

@@ -43,9 +43,27 @@ object MessageHelper {
         action: String = AppConfig.BROADCAST_ACTION_SERVICE,
         onResult: (handled: Boolean) -> Unit,
     ) {
+        sendOrderedServiceMessage(ctx, what, content, requestId, action) { result ->
+            onResult(result == Activity.RESULT_OK)
+        }
+    }
+
+    internal fun readBatteryVpnStatus(ctx: Context, onResult: (Int) -> Unit) {
+        sendOrderedServiceMessage(ctx, AppConfig.MSG_BATTERY_VPN_STATUS, "", null,
+            AppConfig.BROADCAST_ACTION_SERVICE, onResult)
+    }
+
+    private fun sendOrderedServiceMessage(
+        ctx: Context,
+        what: Int,
+        content: Serializable,
+        requestId: String?,
+        action: String,
+        onResult: (Int) -> Unit,
+    ) {
         val resultReceiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context?, intent: Intent?) {
-                onResult(resultCode == Activity.RESULT_OK)
+                onResult(resultCode)
             }
         }
         try {
@@ -62,7 +80,7 @@ object MessageHelper {
             )
         } catch (e: Exception) {
             LogUtil.e(AppConfig.TAG, "Failed to send ordered message to service", e)
-            onResult(false)
+            onResult(Activity.RESULT_CANCELED)
         }
     }
 

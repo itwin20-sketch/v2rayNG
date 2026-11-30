@@ -224,6 +224,7 @@ object AppConfig {
     const val MSG_VPN_NOTIFICATION_PING = 92
     const val MSG_VPN_CONNECTING = 93
     const val MSG_VPN_PAUSE_CHANGED = 94
+    const val MSG_BATTERY_VPN_STATUS = 95
     const val MSG_MEASURE_DELAY = 6
     const val MSG_MEASURE_DELAY_RESULT = 61
     const val MSG_MEASURE_DELAY_CANCEL = 62

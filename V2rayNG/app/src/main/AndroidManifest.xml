@@ -231,6 +231,9 @@
             android:exported="false"
             android:theme="@style/AppThemeDayNight.NoActionBar.Translucent" />
         <activity
+            android:name=".ui.mobile.BatterySettingsActivity"
+            android:exported="false" />
+        <activity
             android:name=".ui.mobile.CheckUpdateActivity"
             android:exported="false" />
         <activity

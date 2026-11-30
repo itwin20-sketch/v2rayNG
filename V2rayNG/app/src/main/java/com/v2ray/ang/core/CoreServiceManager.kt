@@ -33,6 +33,7 @@ import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.enums.BrowserDialerMode
 import com.v2ray.ang.extension.delay
 import com.v2ray.ang.extension.isNotNullEmpty
+import com.v2ray.ang.handler.BatteryVpnStatus
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.NotificationManager
 import com.v2ray.ang.handler.SettingsManager
@@ -776,6 +777,19 @@ object CoreServiceManager {
 
                 AppConfig.MSG_VPN_NOTIFICATION_PING -> {
                     if (serviceControl.getService() is VpnService) measureV2rayDelay("", fromNotification = true)
+                }
+
+                AppConfig.MSG_BATTERY_VPN_STATUS -> {
+                    val vpn = serviceControl.getService() as? VpnService ?: return
+                    if (isOrderedBroadcast && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+                        currentVpnInterface != null && pendingCoreStop() == null && isRunning()
+                    ) {
+                        try {
+                            resultCode = BatteryVpnStatus.encode(vpn.isAlwaysOn, vpn.isLockdownEnabled)
+                        } catch (error: RuntimeException) {
+                            LogUtil.w(AppConfig.TAG, "VPN battery status read failed", error)
+                        }
+                    }
                 }
 
                 AppConfig.MSG_PROFILE_PROTECTION -> {
