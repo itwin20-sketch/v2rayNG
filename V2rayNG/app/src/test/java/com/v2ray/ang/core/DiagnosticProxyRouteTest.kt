@@ -1,14 +1,15 @@
 package com.v2ray.ang.core
 
+import com.v2ray.ang.AppConfig
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class DiagnosticProxyRouteTest {
-    private val port = 10808
+    private val port = AppConfig.PORT_SOCKS.toInt()
     private val route = """
         {
-          "inbounds":[{"tag":"socks","protocol":"socks","listen":"127.0.0.1","port":10808}],
+          "inbounds":[{"tag":"socks","protocol":"socks","listen":"127.0.0.1","port":$port}],
           "outbounds":[
             {"tag":"proxy","protocol":"vless","settings":{"vnext":[{"address":"vpn.example.com","port":443}]}},
             {"tag":"direct","protocol":"freedom"}

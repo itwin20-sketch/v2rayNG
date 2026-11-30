@@ -34,11 +34,13 @@ import java.io.FileOutputStream
 import kotlin.random.Random
 
 object SettingsManager {
+    private const val LOCAL_PROXY_PORT_MIGRATED = "local_proxy_port_20808_migrated"
 
     @Volatile
     private var runtimeSocksPort: Int? = null
 
     fun initApp(context: Context) {
+        migrateLocalProxyPort()
         ensureDefaultSettings()
         //ensureDefaultSubscription()
         initRoutingRulesets(context)
@@ -46,6 +48,22 @@ object SettingsManager {
         migrateHysteria2PinSHA256()
         migrateProxyChainProfileList()
     }
+
+    private fun migrateLocalProxyPort() {
+        if (MmkvManager.decodeSettingsBool(LOCAL_PROXY_PORT_MIGRATED)) return
+        val previous = MmkvManager.decodeSettingsString(AppConfig.PREF_SOCKS_PORT)
+        val replacement = localProxyPortUpgrade(previous)
+        if (replacement != null && !MmkvManager.encodeSettings(AppConfig.PREF_SOCKS_PORT, replacement)) {
+            LogUtil.w(AppConfig.TAG, "Failed to migrate the saved local proxy port")
+            return
+        }
+        if (!MmkvManager.encodeSettings(LOCAL_PROXY_PORT_MIGRATED, true)) {
+            LogUtil.w(AppConfig.TAG, "Failed to mark the local proxy port migration")
+        }
+    }
+
+    internal fun localProxyPortUpgrade(saved: String?): String? =
+        AppConfig.PORT_SOCKS.takeIf { saved?.trim()?.toIntOrNull() == AppConfig.LEGACY_PORT_SOCKS.toInt() }
 
     /**
      * Initialize routing rulesets.

@@ -100,6 +100,8 @@ object CoreConfigManager {
 
         val json = JsonUtil.parseString(raw)?.takeIf { it.isJsonObject }?.asJsonObject ?: return result
 
+        migrateCustomLocalProxyInbounds(json, SettingsManager.getSocksPort())
+
         // Inject or remove traffic statistics configuration based on user preference
         if (MmkvManager.decodeSettingsBool(AppConfig.PREF_SPEED_ENABLED) == true) {
             if (!json.has("stats")) {
@@ -447,6 +449,28 @@ object CoreConfigManager {
             // without this default, an enabled empty field creates no observatory.
                 ?: firstMemberTag
         } else null
+    }
+
+    /**
+     * Move the legacy listener in the generated CUSTOM config, leaving the stored profile,
+     * inbound tags and upstream endpoints intact.
+     */
+    internal fun migrateCustomLocalProxyInbounds(config: JsonObject, localProxyPort: Int) {
+        val inbounds = config.get("inbounds")?.takeIf { it.isJsonArray }?.asJsonArray ?: return
+        for (element in inbounds) {
+            val inbound = element.takeIf { it.isJsonObject }?.asJsonObject ?: continue
+            val protocol = inbound.get("protocol")?.takeIf { it.isJsonPrimitive }?.asString
+            if (protocol != "socks" && protocol != "http" && protocol != "mixed") continue
+            val listen = inbound.get("listen")
+            if (listen != null && !listen.isJsonNull) {
+                val address = listen.takeIf { it.isJsonPrimitive }?.asString ?: continue
+                if (address !in setOf("", "127.0.0.1", "localhost", "::1", "0.0.0.0", "::")) continue
+            }
+            val port = inbound.get("port")?.takeIf { it.isJsonPrimitive }?.asJsonPrimitive ?: continue
+            if (port.asString.toIntOrNull() != AppConfig.LEGACY_PORT_SOCKS.toInt()) continue
+            if (port.isString) inbound.addProperty("port", localProxyPort.toString())
+            else inbound.addProperty("port", localProxyPort)
+        }
     }
 
     internal fun shouldUseStandardObservatory(strategyType: BalancerStrategyType, fallbackTag: String?): Boolean =
