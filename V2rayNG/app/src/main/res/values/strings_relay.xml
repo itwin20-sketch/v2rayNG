@@ -193,6 +193,9 @@
     <string name="relay_sc_switched_mobile">Switched to the LTE/5G profile</string>
     <string name="relay_tool_speedtest">Speedtest</string>
     <string name="relay_tool_connection">Connection check</string>
-    <string name="relay_tool_browser_route">Tools use the browser. If it is excluded from the VPN, the test may use a direct connection.</string>
+    <string name="relay_tool_browser_route">Results apply to the browser’s route. If the browser bypasses the VPN, it may connect directly. These tests cannot rule out leaks in other apps.</string>
     <string name="relay_tool_no_browser">No system browser is available.</string>
+    <string name="relay_tool_title">Quick tools</string>
+    <string name="relay_tool_my_ip">My IP</string>
+    <string name="relay_tool_dns">DNS check</string>
 </resources>

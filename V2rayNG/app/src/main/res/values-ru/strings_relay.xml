@@ -193,6 +193,9 @@
     <string name="relay_sc_switched_mobile">Переключился на профиль LTE/5G</string>
     <string name="relay_tool_speedtest">Speedtest</string>
     <string name="relay_tool_connection">Проверка подключения</string>
-    <string name="relay_tool_browser_route">Инструменты открываются в браузере. Если браузер исключён из VPN, проверка может пройти напрямую.</string>
+    <string name="relay_tool_browser_route">Результаты относятся к маршруту браузера. Если браузер исключён из VPN, он может подключиться напрямую. Эти проверки не исключают утечки в других приложениях.</string>
     <string name="relay_tool_no_browser">Системный браузер недоступен.</string>
+    <string name="relay_tool_title">Быстрые инструменты</string>
+    <string name="relay_tool_my_ip">Мой IP</string>
+    <string name="relay_tool_dns">Проверка DNS</string>
 </resources>

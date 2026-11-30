@@ -110,6 +110,8 @@ internal enum class RelaySettingsCategory(
     About(R.string.title_about, R.drawable.ic_about_24dp, 0xFF626239, 0xFFC3C69A),
     Speedtest(R.string.relay_tool_speedtest, R.drawable.ic_relay_ping, 0xFF286378, 0xFF93C5D6, "https://www.speedtest.net/"),
     ConnectionCheck(R.string.relay_tool_connection, R.drawable.ic_relay_globe, 0xFF116B65, 0xFF82C9BD, "https://www.google.com/"),
+    MyIp(R.string.relay_tool_my_ip, R.drawable.ic_privacy_24dp, 0xFF5D4D8C, 0xFFBEB1E0, "https://ipinfo.io/"),
+    DnsCheck(R.string.relay_tool_dns, R.drawable.ic_source_code_24dp, 0xFF3D5596, 0xFFA5B8E9, "https://www.dnsleaktest.com/"),
 }
 
 class SettingsActivity : DockedSectionActivity() {
@@ -281,37 +283,46 @@ private fun RelaySettingsGrid(onBack: () -> Unit, onSelect: (RelaySettingsCatego
                 Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                RelaySettingsCategory.entries.chunked(columns).forEach { row ->
-                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        row.forEach { category ->
-                            Row(
-                                Modifier.weight(1f).fillMaxHeight().softAccentSurface(cardPalette, GlassCardShape)
-                                    .clickable(role = Role.Button) {
-                                        if (category.browserUrl != null) relayHaptic(view)
-                                        onSelect(category)
+                RelaySettingsCategory.entries.groupBy { it.browserUrl != null }.forEach { (tools, items) ->
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (tools) Text(
+                            stringResource(R.string.relay_tool_title), Modifier.padding(horizontal = 6.dp),
+                            color = palette.foreground, style = MaterialTheme.typography.titleSmall,
+                        )
+                        items.chunked(columns).forEach { row ->
+                            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                row.forEach { category ->
+                                    Row(
+                                        Modifier.weight(1f).fillMaxHeight().softAccentSurface(cardPalette, GlassCardShape)
+                                            .clickable(role = Role.Button) {
+                                                if (category.browserUrl != null) relayHaptic(view)
+                                                onSelect(category)
+                                            }
+                                            .heightIn(min = if (tools) 60.dp else 52.dp)
+                                            .padding(horizontal = 10.dp, vertical = if (tools) 4.dp else 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Icon(painterResource(category.icon), null, Modifier.size(21.dp),
+                                            tint = Color(if (dark) category.darkTint else category.lightTint))
+                                        val label = when (category) {
+                                            RelaySettingsCategory.Apps -> R.string.relay_tile_apps
+                                            RelaySettingsCategory.Advanced -> R.string.relay_tile_advanced
+                                            RelaySettingsCategory.Backup -> R.string.relay_tile_backup
+                                            RelaySettingsCategory.Battery -> R.string.relay_tile_battery
+                                            else -> category.label
+                                        }
+                                        Text(stringResource(label), Modifier.weight(1f), color = palette.foreground,
+                                            style = MaterialTheme.typography.bodyMedium)
                                     }
-                                    .heightIn(min = 52.dp).padding(horizontal = 10.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                Icon(painterResource(category.icon), null, Modifier.size(21.dp),
-                                    tint = Color(if (dark) category.darkTint else category.lightTint))
-                                val label = when (category) {
-                                    RelaySettingsCategory.Apps -> R.string.relay_tile_apps
-                                    RelaySettingsCategory.Advanced -> R.string.relay_tile_advanced
-                                    RelaySettingsCategory.Backup -> R.string.relay_tile_backup
-                                    RelaySettingsCategory.Battery -> R.string.relay_tile_battery
-                                    else -> category.label
                                 }
-                                Text(stringResource(label), Modifier.weight(1f), color = palette.foreground,
-                                    style = MaterialTheme.typography.bodyMedium)
                             }
                         }
+                        if (tools) Text(stringResource(R.string.relay_tool_browser_route),
+                            Modifier.padding(horizontal = 6.dp, vertical = 2.dp), color = palette.secondary,
+                            style = MaterialTheme.typography.bodySmall)
                     }
                 }
-                Text(stringResource(R.string.relay_tool_browser_route),
-                    Modifier.padding(horizontal = 6.dp, vertical = 2.dp), color = palette.secondary,
-                    style = MaterialTheme.typography.bodySmall)
             }
         }
     }
