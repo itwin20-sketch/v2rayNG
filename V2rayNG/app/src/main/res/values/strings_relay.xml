@@ -71,7 +71,7 @@
     <string name="relay_vpn_pause_five">5 minutes</string>
     <string name="relay_vpn_pause_fifteen">15 minutes</string>
     <string name="relay_vpn_pause_manual">Until resumed manually</string>
-    <string name="relay_vpn_pause_warning">During the pause, your traffic may go directly or the internet may be unavailable, depending on Android VPN settings.</string>
+    <string name="relay_vpn_pause_warning">While paused, traffic may bypass the VPN or Android may block internet access, depending on your VPN settings.</string>
     <string name="relay_vpn_resume">Resume</string>
     <string name="relay_vpn_resume_timer">Time until next resume attempt</string>
     <string name="relay_vpn_resume_ready">Tap Resume to reconnect</string>
@@ -172,4 +172,8 @@
     <string name="relay_vpn_connected_notice">VPN connected</string>
     <string name="relay_check_completed">Check complete</string>
     <string name="relay_gestures">Control gestures</string>
+    <string name="relay_tile_apps">Apps</string>
+    <string name="relay_tile_advanced">Advanced</string>
+    <string name="relay_tile_backup">Backup</string>
+    <string name="relay_tile_battery">Battery</string>
 </resources>

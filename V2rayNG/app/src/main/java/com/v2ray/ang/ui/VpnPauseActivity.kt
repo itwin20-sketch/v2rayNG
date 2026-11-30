@@ -1,11 +1,13 @@
 package com.v2ray.ang.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -52,25 +54,32 @@ class VpnPauseActivity : BaseComponentActivity() {
         }
 
         ModalBottomSheet(onDismissRequest = { finish() }, sheetState = sheet,
-            containerColor = palette.surfaceTop.copy(alpha = 0.98f), contentColor = palette.foreground) {
-            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)
-                .padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            containerColor = palette.surfaceTop.copy(alpha = 0.98f),
+            contentColor = palette.foreground,
+            dragHandle = {
+                Box(Modifier.padding(top = 8.dp, bottom = 6.dp).size(28.dp, 3.dp)
+                    .background(palette.secondary.copy(alpha = 0.55f), CircleShape))
+            },
+        ) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp)
+                .padding(bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(painterResource(R.drawable.ic_relay_pause), null, Modifier.size(22.dp), tint = palette.connected)
-                    Text(stringResource(R.string.relay_vpn_pause_title), style = MaterialTheme.typography.titleLarge)
+                    Icon(painterResource(R.drawable.ic_relay_pause), null, Modifier.size(18.dp), tint = palette.connected)
+                    Text(stringResource(R.string.relay_vpn_pause_title), style = MaterialTheme.typography.titleMedium)
                 }
-                Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(Modifier.selectableGroup()) {
                     options.chunked(2).forEach { row ->
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             row.forEach { (minutes, label) ->
                                 val active = minutes == selected
-                                Surface(Modifier.weight(1f), shape = GlassCardShape,
+                                Surface(Modifier.weight(1f).padding(vertical = 2.dp), shape = GlassCardShape,
                                     color = if (active) palette.connected.copy(alpha = 0.16f) else palette.surfaceBottom,
                                     border = if (active) BorderStroke(1.dp, palette.connected) else null) {
                                     Box(Modifier.selectable(active, enabled = !closing, role = Role.RadioButton) {
                                         selected = minutes
-                                    }.heightIn(min = 48.dp).padding(8.dp), contentAlignment = Alignment.Center) {
-                                        Text(stringResource(label))
+                                    }.heightIn(min = 44.dp).padding(horizontal = 6.dp, vertical = 4.dp), contentAlignment = Alignment.Center) {
+                                        Text(stringResource(label), style = MaterialTheme.typography.labelLarge,
+                                            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                     }
                                 }
                             }
@@ -78,12 +87,13 @@ class VpnPauseActivity : BaseComponentActivity() {
                     }
                 }
                 Surface(shape = GlassCardShape, color = palette.surfaceBottom) {
-                    Text(stringResource(R.string.relay_vpn_pause_warning), Modifier.padding(10.dp),
+                    Text(stringResource(R.string.relay_vpn_pause_warning), Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
                         style = MaterialTheme.typography.bodySmall)
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = { close(false) }, enabled = !closing) { Text(stringResource(android.R.string.cancel)) }
-                    Button(onClick = { close(true) }, enabled = !closing) { Text(stringResource(R.string.relay_vpn_pause)) }
+                    val actionPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                    TextButton(contentPadding = actionPadding, onClick = { close(false) }, enabled = !closing) { Text(stringResource(android.R.string.cancel)) }
+                    Button(contentPadding = actionPadding, onClick = { close(true) }, enabled = !closing) { Text(stringResource(R.string.relay_vpn_pause)) }
                 }
             }
         }

@@ -76,6 +76,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -636,7 +637,7 @@ private fun GlassBrowserServerRow(
     val measured = when {
         value > 0 -> stringResource(R.string.server_test_delay_value, value)
         value < 0 -> stringResource(R.string.browser_unavailable)
-        else -> stringResource(R.string.browser_unmeasured)
+        else -> "—"
     }
     val delayColor = when {
         stale || ping.first -> palette.secondary
@@ -690,7 +691,8 @@ private fun GlassBrowserServerRow(
                 }
             }
             Column(horizontalAlignment = Alignment.End) {
-                Box(Modifier.width(96.dp), contentAlignment = Alignment.CenterEnd) {
+                Box(Modifier.width(76.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.3f)),
+                    contentAlignment = Alignment.CenterEnd) {
                     if (ping.second && visible) {
                         CircularProgressIndicator(Modifier.size(13.dp), color = palette.accent,
                             strokeWidth = 1.5.dp)
@@ -700,7 +702,9 @@ private fun GlassBrowserServerRow(
                                 Icon(painterResource(R.drawable.ic_relay_clock), stringResource(R.string.relay_ping_stale),
                                     Modifier.size(11.dp), tint = palette.secondary)
                             }
+                            val unmeasured = stringResource(R.string.browser_unmeasured)
                             Text(measured, color = delayColor, style = MaterialTheme.typography.labelSmall,
+                                modifier = if (value == 0L) Modifier.semantics { contentDescription = unmeasured } else Modifier,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
@@ -747,6 +751,9 @@ private fun GlassBrowserServerRow(
                 })
                 Text(if (previous == null && update == null) date else "$date · $method · $network",
                     Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                    style = MaterialTheme.typography.labelSmall)
+            } else {
+                Text(stringResource(R.string.browser_unmeasured), Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                     style = MaterialTheme.typography.labelSmall)
             }
             val options = listOf(

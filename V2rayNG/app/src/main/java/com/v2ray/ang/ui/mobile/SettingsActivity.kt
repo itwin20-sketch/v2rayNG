@@ -192,12 +192,6 @@ class SettingsActivity : DockedSectionActivity() {
                         onSystemVpnSettingsClicked = { viewModel.openSystemVpnSettings(this) },
                         extraSettings = {
                             if (selected == RelaySettingsCategory.Interface) {
-                                var gestures by rememberMmkvBool(AppConfig.PREF_RELAY_GESTURES, true)
-                                SettingsSwitchItem(title = stringResource(R.string.relay_gestures), checked = gestures,
-                                    onCheckedChange = { gestures = it })
-                                var haptics by rememberMmkvBool(AppConfig.PREF_RELAY_HAPTICS, true)
-                                SettingsSwitchItem(title = stringResource(R.string.relay_haptics),
-                                    checked = haptics, onCheckedChange = { haptics = it })
                                 SettingsMenuItem(title = stringResource(R.string.relay_notification_settings), onClick = {
                                     val intent = if (Build.VERSION.SDK_INT >= 26) {
                                         Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
@@ -256,7 +250,7 @@ private fun RelaySettingsGrid(onBack: () -> Unit, onSelect: (RelaySettingsCatego
     Column(Modifier.fillMaxSize()) {
         GlassSectionHeader(stringResource(R.string.title_settings), onBack)
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val columns = if (maxWidth / LocalDensity.current.fontScale < 360.dp) 1 else 2
+            val columns = if (maxWidth >= 320.dp && LocalDensity.current.fontScale <= 1.25f) 2 else 1
             Column(
                 Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -273,7 +267,14 @@ private fun RelaySettingsGrid(onBack: () -> Unit, onSelect: (RelaySettingsCatego
                             ) {
                                 Icon(painterResource(category.icon), null, Modifier.size(21.dp),
                                     tint = Color(if (dark) category.darkTint else category.lightTint))
-                                Text(stringResource(category.label), Modifier.weight(1f), color = palette.foreground,
+                                val label = when (category) {
+                                    RelaySettingsCategory.Apps -> R.string.relay_tile_apps
+                                    RelaySettingsCategory.Advanced -> R.string.relay_tile_advanced
+                                    RelaySettingsCategory.Backup -> R.string.relay_tile_backup
+                                    RelaySettingsCategory.Battery -> R.string.relay_tile_battery
+                                    else -> category.label
+                                }
+                                Text(stringResource(label), Modifier.weight(1f), color = palette.foreground,
                                     style = MaterialTheme.typography.bodyMedium)
                             }
                         }
@@ -461,6 +462,12 @@ internal fun SettingsScreen(
             if (category == RelaySettingsCategory.Interface) GlassPreferenceGroup(
                 title = stringResource(R.string.title_ui_settings)
             ) {
+                var gestures by rememberMmkvBool(AppConfig.PREF_RELAY_GESTURES, true)
+                SettingsSwitchItem(title = stringResource(R.string.relay_gestures), checked = gestures,
+                    onCheckedChange = { gestures = it })
+                var haptics by rememberMmkvBool(AppConfig.PREF_RELAY_HAPTICS, true)
+                SettingsSwitchItem(title = stringResource(R.string.relay_haptics),
+                    checked = haptics, onCheckedChange = { haptics = it })
                 SettingsSwitchItem(
                     title = stringResource(R.string.title_pref_speed_enabled),
                     summary = stringResource(R.string.summary_pref_speed_enabled),

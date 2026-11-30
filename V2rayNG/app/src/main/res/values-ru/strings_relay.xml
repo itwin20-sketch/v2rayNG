@@ -71,7 +71,7 @@
     <string name="relay_vpn_pause_five">5 минут</string>
     <string name="relay_vpn_pause_fifteen">15 минут</string>
     <string name="relay_vpn_pause_manual">До ручного возобновления</string>
-    <string name="relay_vpn_pause_warning">Во время паузы трафик может идти напрямую или интернет будет недоступен. Это зависит от настроек VPN в Android.</string>
+    <string name="relay_vpn_pause_warning">Во время паузы трафик может идти напрямую или Android заблокирует интернет. Это зависит от настроек VPN.</string>
     <string name="relay_vpn_resume">Возобновить</string>
     <string name="relay_vpn_resume_timer">До попытки возобновления</string>
     <string name="relay_vpn_resume_ready">Нажмите «Возобновить», чтобы подключиться</string>
@@ -172,4 +172,8 @@
     <string name="relay_vpn_connected_notice">VPN подключён</string>
     <string name="relay_check_completed">Проверка завершена</string>
     <string name="relay_gestures">Жесты управления</string>
+    <string name="relay_tile_apps">Приложения</string>
+    <string name="relay_tile_advanced">Расширенные</string>
+    <string name="relay_tile_backup">Резервные копии</string>
+    <string name="relay_tile_battery">Аккумулятор</string>
 </resources>
