@@ -64,6 +64,8 @@ import com.v2ray.ang.handler.MmkvManager.rememberMmkvBool
 import com.v2ray.ang.ui.mobile.base.DockedSectionActivity
 import com.v2ray.ang.ui.mobile.main.MainActivity
 import com.v2ray.ang.ui.mobile.main.component.MainSection
+import com.v2ray.ang.ui.mobile.compose.RelayPullRefresh
+import com.v2ray.ang.ui.mobile.compose.relayGesturesEnabled
 import com.v2ray.ang.ui.mobile.compose.DeleteConfirmDialog
 import com.v2ray.ang.ui.mobile.compose.GlassCardShape
 import com.v2ray.ang.ui.mobile.compose.GlassSectionControls
@@ -174,6 +176,7 @@ fun SubSettingScreen(
     }
 
     val palette = glassPalette(LocalDarkTheme.current)
+    val gestures = relayGesturesEnabled()
     Scaffold(
         containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets(0),
@@ -185,9 +188,16 @@ fun SubSettingScreen(
             )
         },
     ) { innerPadding ->
+        RelayPullRefresh(
+            enabled = gestures && !isLoading && !updating && backgroundRefresh.isEmpty() &&
+                subscriptions.any { it.subscription.enabled && it.subscription.url.isNotBlank() },
+            refreshing = gestures && batchProgress != null,
+            palette = palette, onRefresh = onSubUpdate,
+            modifier = Modifier.fillMaxSize().padding(innerPadding),
+        ) {
         LazyColumn(
             state = lazyListState,
-            modifier = Modifier.fillMaxSize().padding(innerPadding).verticalScrollbar(lazyListState),
+            modifier = Modifier.fillMaxSize().verticalScrollbar(lazyListState),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
@@ -321,6 +331,7 @@ fun SubSettingScreen(
                     }
                 }
             }
+        }
         }
     }
 

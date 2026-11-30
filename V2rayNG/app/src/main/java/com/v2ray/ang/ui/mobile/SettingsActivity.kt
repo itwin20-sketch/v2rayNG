@@ -192,6 +192,9 @@ class SettingsActivity : DockedSectionActivity() {
                         onSystemVpnSettingsClicked = { viewModel.openSystemVpnSettings(this) },
                         extraSettings = {
                             if (selected == RelaySettingsCategory.Interface) {
+                                var gestures by rememberMmkvBool(AppConfig.PREF_RELAY_GESTURES, true)
+                                SettingsSwitchItem(title = stringResource(R.string.relay_gestures), checked = gestures,
+                                    onCheckedChange = { gestures = it })
                                 var haptics by rememberMmkvBool(AppConfig.PREF_RELAY_HAPTICS, true)
                                 SettingsSwitchItem(title = stringResource(R.string.relay_haptics),
                                     checked = haptics, onCheckedChange = { haptics = it })

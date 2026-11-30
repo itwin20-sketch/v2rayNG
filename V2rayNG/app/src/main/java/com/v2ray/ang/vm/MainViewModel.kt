@@ -800,45 +800,59 @@ class MainViewModel(
         }
     }
 
+    private val _subscriptionRefreshing = MutableStateFlow(false)
+    internal val subscriptionRefreshing = _subscriptionRefreshing.asStateFlow()
+
+    internal fun refreshCatalogSubscription(subId: String) {
+        if (subId.isNotBlank()) importConfigViaSub(subId)
+    }
+
     private fun importConfigViaSub(subId: String) {
+        if (_subscriptionRefreshing.value || isLoading.value) return
+        _subscriptionRefreshing.value = true
         launchLoading {
-            withContext(ioDispatcher) {
-                try {
-                    val result = if (subId.isEmpty()) {
-                        updateConfigViaSubAll()
-                    } else {
-                        val item = decodeSubscription(subId) ?: return@withContext
-                        updateConfigViaSub(SubscriptionCache(subId, item))
-                    }
-                    when {
-                        result.unsupportedClientCount > 0 && result.unsupportedClientCount == result.failureCount && result.successCount == 0 ->
-                            toastError(R.string.subscription_unsupported_client)
+            try {
+                withContext(ioDispatcher) {
+                    try {
+                        val result = if (subId.isEmpty()) {
+                            updateConfigViaSubAll()
+                        } else {
+                            val item = decodeSubscription(subId) ?: return@withContext
+                            updateConfigViaSub(SubscriptionCache(subId, item))
+                        }
+                        when {
+                            result.unsupportedClientCount > 0 && result.unsupportedClientCount == result.failureCount && result.successCount == 0 ->
+                                toastError(R.string.subscription_unsupported_client)
 
-                        result.successCount + result.failureCount + result.skipCount == 0 ->
-                            toast(R.string.title_update_subscription_no_subscription)
+                            result.successCount + result.failureCount + result.skipCount == 0 ->
+                                toast(R.string.title_update_subscription_no_subscription)
 
-                        result.successCount > 0 && result.failureCount + result.skipCount == 0 ->
-                            toast(
-                                getQuantityString(
-                                    R.plurals.title_update_config_count,
-                                    result.configCount,
-                                    result.configCount,
+                            result.successCount > 0 && result.failureCount + result.skipCount == 0 ->
+                                toast(
+                                    getQuantityString(
+                                        R.plurals.title_update_config_count,
+                                        result.configCount,
+                                        result.configCount,
+                                    )
                                 )
-                            )
 
-                        else ->
-                            toast(getString(R.string.title_update_subscription_result, result.configCount, result.successCount, result.failureCount, result.skipCount))
+                            else ->
+                                toast(getString(R.string.title_update_subscription_result, result.configCount, result.successCount, result.failureCount, result.skipCount))
+                        }
+                        if (result.configCount > 0) {
+                            if (subId.isNotBlank()) com.v2ray.ang.handler.SubscriptionUpdater.scheduleTests(app, listOf(subId))
+                            setupGroupTab(forceRefresh = true)
+                            refreshSelectedGuid()
+                        }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (e: Exception) {
+                        LogUtil.e(AppConfig.TAG, "Subscription update failed", e)
+                        toastError(R.string.toast_failure)
                     }
-                    if (result.configCount > 0) {
-                        setupGroupTab(forceRefresh = true)
-                        refreshSelectedGuid()
-                    }
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (e: Exception) {
-                    LogUtil.e(AppConfig.TAG, "Subscription update failed", e)
-                    toastError(R.string.toast_failure)
                 }
+            } finally {
+                _subscriptionRefreshing.value = false
             }
         }
     }

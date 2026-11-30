@@ -171,4 +171,5 @@
     <string name="relay_haptics">Тактильный отклик</string>
     <string name="relay_vpn_connected_notice">VPN подключён</string>
     <string name="relay_check_completed">Проверка завершена</string>
+    <string name="relay_gestures">Жесты управления</string>
 </resources>

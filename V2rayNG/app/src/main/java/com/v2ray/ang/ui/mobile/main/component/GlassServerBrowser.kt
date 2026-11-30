@@ -1,6 +1,9 @@
 package com.v2ray.ang.ui.mobile.main.component
 
 import androidx.compose.ui.platform.LocalView
+import com.v2ray.ang.ui.mobile.compose.RelayPullRefresh
+import com.v2ray.ang.ui.mobile.compose.RelayServerSwipe
+import com.v2ray.ang.ui.mobile.compose.relayGesturesEnabled
 import com.v2ray.ang.ui.mobile.compose.relayHaptic
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -315,6 +318,8 @@ internal fun GlassServerBrowser(
     }
     val pingRows = viewModel.pingRows.collectAsStateWithLifecycle()
     val view = LocalView.current
+    val gestures = relayGesturesEnabled()
+    val refreshing by viewModel.subscriptionRefreshing.collectAsStateWithLifecycle()
     val busy = uiState.isTesting
     Column(
         modifier.fillMaxSize().imePadding(),
@@ -356,6 +361,7 @@ internal fun GlassServerBrowser(
                 dragHandle = handle,
                 palette = palette,
                 canTest = !busy,
+                gestures = gestures,
                 measurementKey = measurementKey,
                 pingRows = pingRows,
                 visible = remember(listState, row.guid) {
@@ -411,25 +417,32 @@ internal fun GlassServerBrowser(
             }
             if (noMatch) Text(stringResource(R.string.browser_no_candidate), color = palette.secondary)
         }
-        LazyColumn(
-            listModifier,
-            state = listState,
-            contentPadding = listPadding,
-            verticalArrangement = Arrangement.spacedBy(3.dp),
+        RelayPullRefresh(
+            enabled = gestures && !loading && subscriptions.any { it.id == catalogGroup },
+            refreshing = gestures && refreshing, palette = palette,
+            onRefresh = { viewModel.refreshCatalogSubscription(catalogGroup) },
+            modifier = listModifier,
         ) {
-            if (shown.isEmpty()) {
-                item {
-                    BrowserEmpty(palette, when {
-                        !catalogReady || currentResults == null -> R.string.browser_loading
-                        favoritesOnly && currentPolicy.favorites.isEmpty() -> R.string.browser_no_favorites
-                        else -> R.string.browser_empty
-                    })
-                }
-            } else {
-                items(shown, key = ServerCandidate::guid, contentType = { "profile" }) { candidate ->
-                    if (canReorder) ReorderableItem(listDrag, key = candidate.guid) { dragging ->
-                        rowContent(candidate, dragging, reorderableDragHandle())
-                    } else rowContent(candidate, false, null)
+            LazyColumn(
+                Modifier.fillMaxSize(),
+                state = listState,
+                contentPadding = listPadding,
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                if (shown.isEmpty()) {
+                    item {
+                        BrowserEmpty(palette, when {
+                            !catalogReady || currentResults == null -> R.string.browser_loading
+                            favoritesOnly && currentPolicy.favorites.isEmpty() -> R.string.browser_no_favorites
+                            else -> R.string.browser_empty
+                        })
+                    }
+                } else {
+                    items(shown, key = ServerCandidate::guid, contentType = { "profile" }) { candidate ->
+                        if (canReorder) ReorderableItem(listDrag, key = candidate.guid) { dragging ->
+                            rowContent(candidate, dragging, reorderableDragHandle())
+                        } else rowContent(candidate, false, null)
+                    }
                 }
             }
         }
@@ -588,6 +601,7 @@ private fun GlassBrowserServerRow(
     dragHandle: Modifier?,
     palette: GlassPalette,
     canTest: Boolean,
+    gestures: Boolean,
     measurementKey: String,
     pingRows: androidx.compose.runtime.State<com.v2ray.ang.vm.PingRows>,
     visible: Boolean,
@@ -641,6 +655,7 @@ private fun GlassBrowserServerRow(
     val excluded = candidate.region?.let(policy.excludedRegions::contains) == true ||
         country?.let(policy.excludedCountries::contains) == true
     Box {
+        RelayServerSwipe(gestures && !dragging, canTest, palette, onFavorite, onTest) {
         Row(
             Modifier.fillMaxWidth().clip(GlassCardShape).background(rowSurface)
                 .semantics { this.selected = selected }
@@ -713,6 +728,7 @@ private fun GlassBrowserServerRow(
                     },
                 )
             }
+        }
         }
         DropdownMenu(expanded, onDismissRequest = { expanded = false }, shape = GlassCardShape,
             containerColor = palette.surfaceTop, shadowElevation = 3.dp) {
