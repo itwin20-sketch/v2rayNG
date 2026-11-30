@@ -4,7 +4,7 @@ import com.v2ray.ang.handler.ServiceCheckResult
 import java.io.Serializable
 
 internal enum class DoctorRequest { Quick, Deep, Monitor, Latency, Services }
-internal enum class ProbeFailure { Dns, Tls, Timeout, Other }
+internal enum class ProbeFailure { Dns, Tls, Timeout, Other, Unreachable }
 
 internal data class DoctorSample(val at: Long, val latency: Long? = null, val failure: ProbeFailure? = null) : Serializable
 

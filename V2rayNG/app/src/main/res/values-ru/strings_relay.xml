@@ -152,4 +152,20 @@
     <string name="relay_battery_enabled">Включено</string>
     <string name="relay_battery_disabled">Отключено</string>
     <string name="relay_battery_state_detail">%1$s · %2$s</string>
+    <string name="relay_sc_recovery">Автоматическое восстановление</string>
+    <string name="relay_sc_auto_select">Автоматический выбор сервера</string>
+    <string name="relay_sc_subscriptions">Все подписки</string>
+    <string name="relay_sc_ungrouped">Без подписки</string>
+    <string name="relay_sc_all_regions">Все регионы</string>
+    <string name="relay_sc_sort">По задержке</string>
+    <string name="relay_sc_confirm">Подтвердить (%1$d)</string>
+    <string name="relay_sc_waiting">Smart Connect ожидает</string>
+    <string name="relay_sc_handover">Сеть изменилась</string>
+    <string name="relay_sc_failed">Восстановление не удалось</string>
+    <string name="relay_sc_dns">Ошибка DNS</string>
+    <string name="relay_sc_server">Возможная недоступность VPN-сервера</string>
+    <string name="relay_sc_request">Ошибка проверочного запроса</string>
+    <string name="relay_sc_wifi_keep">Сохранить текущее подключение</string>
+    <string name="relay_sc_wifi_profile">Использовать профиль Wi-Fi</string>
+    <string name="relay_sc_wifi_no_auto">Не подключаться автоматически</string>
 </resources>

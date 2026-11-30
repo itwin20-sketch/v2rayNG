@@ -24,12 +24,20 @@ import com.v2ray.ang.util.Utils
 import java.util.UUID
 
 object LauncherManager {
+    internal const val PROFILE_AUTO_TOKEN_EXTRA = "relay_profile_auto_token"
     internal const val PROFILE_STOP_TOKEN_EXTRA = "profile_stop_token"
 
     internal fun manualStopToken(): String =
         MmkvManager.decodeSettingsString(AppConfig.PREF_VPN_STOP_TOKEN).orEmpty()
 
+    internal fun automationHeld() = MmkvManager.decodeSettingsBool(AppConfig.PREF_VPN_AUTOMATION_HELD, false)
+
+    internal fun allowAutomation() {
+        MmkvManager.encodeSettings(AppConfig.PREF_VPN_AUTOMATION_HELD, false)
+    }
+
     internal fun recordManualStop() {
+        MmkvManager.encodeSettings(AppConfig.PREF_VPN_AUTOMATION_HELD, true)
         if (!MmkvManager.encodeSettings(AppConfig.PREF_VPN_STOP_TOKEN, UUID.randomUUID().toString())) {
             LogUtil.w(AppConfig.TAG, "Failed to record manual VPN stop")
         }
@@ -43,6 +51,7 @@ object LauncherManager {
         }
         try {
             startContextService(context)
+            allowAutomation()
         } catch (e: Exception) {
             LogUtil.e(AppConfig.TAG, "LauncherManager: ${e.message}", e)
             context.toast(e.message ?: e.javaClass.simpleName)
@@ -69,6 +78,17 @@ object LauncherManager {
         } catch (e: Exception) {
             LogUtil.e(AppConfig.TAG, "LauncherManager: ${e.message}", e)
             context.toast(e.message ?: e.javaClass.simpleName)
+        }
+    }
+
+    internal fun startProfileAutomatically(context: Context, token: String) {
+        if (automationHeld() || token != manualStopToken() || VpnPause.current() != null ||
+            !SettingsManager.isVpnMode() || SettingsManager.isRootMode()
+        ) return
+        try {
+            startContextService(context, autoToken = token)
+        } catch (exception: Exception) {
+            LogUtil.w(AppConfig.TAG, "VPN profile automatic start failed", exception)
         }
     }
 
@@ -110,7 +130,7 @@ object LauncherManager {
     }
 
     @Throws(Exception::class)
-    private fun startContextService(context: Context, stopToken: String? = null, pause: VpnPauseState? = null) {
+    private fun startContextService(context: Context, stopToken: String? = null, pause: VpnPauseState? = null, autoToken: String? = null) {
         // Note: isRunning check is removed here to avoid loading Native libraries in the UI process.
         // The check is performed in CoreServiceManager when the service starts in the daemon process.
 
@@ -166,6 +186,7 @@ object LauncherManager {
         }
 
         if (stopToken != null) intent.putExtra(PROFILE_STOP_TOKEN_EXTRA, stopToken)
+        if (autoToken != null) intent.putExtra(PROFILE_AUTO_TOKEN_EXTRA, autoToken)
         if (pause != null) intent.putExtra(VpnPause.EXTRA_TOKEN, pause.token)
 
         try {

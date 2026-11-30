@@ -14,8 +14,9 @@ internal data class SmartOptions(
     }
 }
 
+internal enum class SmartProbe { Healthy, Dns, Server, Request }
 internal enum class SmartPhase { Unstable, Recovering, Reserve, NoInternet, Error }
-internal enum class SmartEvent { Outage, Recovered, Reserve, Protection, Exhausted, NoNetwork }
+internal enum class SmartEvent { Outage, Recovered, Reserve, Protection, Exhausted, NoNetwork, Handover, Restored, RetryFailed }
 
 internal sealed interface RecoveryAction {
     data object Offline : RecoveryAction
@@ -29,6 +30,7 @@ internal sealed interface RecoveryAction {
 internal class RecoveryBudget {
     private val tried = mutableSetOf<String>()
     private var failures = 0
+    private var lastFailure: SmartProbe? = null
     private var successes = 0
     private var stopped = false
     private var wasUnhealthy = false
@@ -40,6 +42,12 @@ internal class RecoveryBudget {
         failures = 0
         successes = 0
         wasUnhealthy = true
+    }
+
+    fun changedNetwork() {
+        failures = 0
+        successes = 0
+        lastFailure = null
     }
 
     fun attempted(guid: String) { tried.add(guid) }
@@ -59,6 +67,7 @@ internal class RecoveryBudget {
         current: String?,
         eligible: List<String>,
         options: SmartOptions,
+        reason: SmartProbe = SmartProbe.Request,
     ): RecoveryAction {
         if (stopped) return RecoveryAction.Observe
         if (!online) {
@@ -67,6 +76,8 @@ internal class RecoveryBudget {
         }
         wasUnhealthy = true
         successes = 0
+        if (reason != lastFailure) failures = 0
+        lastFailure = reason
         failures++
         if (failures < 2) return RecoveryAction.Observe
         if (!protection) return RecoveryAction.ProtectionRequired

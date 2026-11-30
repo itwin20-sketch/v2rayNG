@@ -23,6 +23,8 @@ import com.v2ray.ang.core.LauncherManager
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.SettingsManager
 import com.v2ray.ang.helper.MessageHelper
+import com.v2ray.ang.ui.mobile.main.TrustedWifiAction
+import com.v2ray.ang.ui.mobile.main.relayCatalogNetwork
 import com.v2ray.ang.ui.mobile.main.ConnectionProfiles
 import com.v2ray.ang.ui.mobile.main.ConnectionProfilesStorage
 import com.v2ray.ang.ui.mobile.main.ConnectionTransition
@@ -71,6 +73,7 @@ internal data class ConnectionProfilesState(
     val applied: ProfileMode? = null,
     val lockdown: Boolean? = null,
     val notice: ProfileNotice = ProfileNotice.None,
+    val paused: Boolean = false,
 )
 
 internal sealed interface ProfileStart {
@@ -100,9 +103,9 @@ internal class ConnectionProfilesViewModel(
     private var pending: Pending? = null
     private val recovery = SmartConnectRuntime(
         application, vpn,
-        eligible = { rules ->
+        eligible = { rules, network ->
             val plan = if (rules.configured) rules else rules.copy(primary = vpn.uiState.value.selectedGuid)
-            plan.candidates(loadProfileServers(plan)).map(ProfileServer::guid)
+            plan.ranked(loadProfileServers(plan), network, System.currentTimeMillis()).map(ProfileServer::guid)
         },
         protectionConfirmed = { requestProfileDaemon(app, AppConfig.MSG_PROFILE_PROTECTION) },
         restart = { guid -> requestProfileDaemon(app, AppConfig.MSG_PROFILE_RESTART, guid) },
@@ -144,7 +147,8 @@ internal class ConnectionProfilesViewModel(
             var localCancel = 0
             var localResume = 0
             combine(profileSettings, stops, SmartConnectStatus.cancellations, vpn.vpnResumes) { (settings, link), _, signal, resume ->
-                val mode = settings?.profile(link.network)
+                val mode = settings?.effectiveProfile(link.network, link.ssid)
+                    ?.takeUnless { settings.trustedAction(link.network, link.ssid) == TrustedWifiAction.Keep }
                 RecoveryInputs(mode, mode?.let { settings.rules(it) }, link, signal, resume)
             }.collectLatest { input ->
                 if (input.cancelSignal != localCancel) {
@@ -244,10 +248,10 @@ internal class ConnectionProfilesViewModel(
             toastError(R.string.profile_offline)
             return ProfileStart.Blocked
         }
-        val profile = settings.profile(snapshot.link.network) ?: return ProfileStart.Legacy
+        val profile = settings.effectiveProfile(snapshot.link.network, snapshot.link.ssid) ?: return ProfileStart.Legacy
         val rules = settings.rules(profile)
         if (!rules.configured) return ProfileStart.Legacy
-        val target = rules.candidates(loadProfileServers(rules)).firstOrNull()
+        val target = rules.ranked(loadProfileServers(rules), snapshot.link.network, System.currentTimeMillis()).firstOrNull()
         if (target == null) {
             model.update { it.copy(notice = ProfileNotice.NoServer) }
             toastError(R.string.profile_no_server)
@@ -268,15 +272,18 @@ internal class ConnectionProfilesViewModel(
         resumed: Boolean,
     ) {
         if (!withContext(Dispatchers.IO) {
-                SettingsManager.isVpnMode() && !SettingsManager.isRootMode() && VpnPause.current() == null
+                SettingsManager.isVpnMode() && !SettingsManager.isRootMode()
             }) return
+        val paused = withContext(Dispatchers.IO) { VpnPause.current() != null }
+        model.update { it.copy(paused = paused, applied = if (paused) null else it.applied) }
+        if (paused) return
         if (snapshot.manualStop != observedStop) {
             observedStop = snapshot.manualStop
             pausedOn = link.handle
             wanted = false
             pending = null
         }
-        val profile = settings.profile(link.network)
+        val profile = settings.effectiveProfile(link.network, link.ssid)
         val lockdown = if (snapshot.running && snapshot.transition == null) requestProfileDaemon(app, AppConfig.MSG_PROFILE_PROTECTION) else null
         model.update { it.copy(lockdown = lockdown) }
         if (editorOnly) {
@@ -286,9 +293,10 @@ internal class ConnectionProfilesViewModel(
             model.update { it.copy(applied = profile.takeIf { snapshot.running && matches }) }
             return
         }
-        if (pausedOn != null && pausedOn != link.handle && link.network != ProfileNetwork.Offline) {
-            pausedOn = null
-        }
+        if (withContext(Dispatchers.IO) { LauncherManager.automationHeld() } ||
+            settings.trustedAction(link.network, link.ssid) == TrustedWifiAction.Keep
+        ) return
+        if (!link.validated) return
         if (profile == null || snapshot.transition != null) return
         val rules = settings.rules(profile)
         if (!rules.configured) {
@@ -296,6 +304,11 @@ internal class ConnectionProfilesViewModel(
             return
         }
         val key = EvaluationKey(profile, link.handle, rules.copy(lastCountry = null))
+        val previousKey = evaluationKey
+        if (previousKey != null && previousKey.networkHandle == link.handle && previousKey != key) {
+            evaluationKey = key
+            return
+        }
         val newChoice = evaluationKey != key
         if (newChoice) {
             evaluationKey = key
@@ -303,7 +316,7 @@ internal class ConnectionProfilesViewModel(
             lastRejected = null
             model.update { it.copy(notice = ProfileNotice.None) }
         }
-        val candidates = rules.candidates(loadProfileServers(rules))
+        val candidates = rules.ranked(loadProfileServers(rules), link.network, System.currentTimeMillis())
         val completed = pending
         if (completed != null && ((snapshot.error && snapshot.guid == completed.server.guid) ||
                 SystemClock.elapsedRealtime() >= completed.deadline)
@@ -316,6 +329,7 @@ internal class ConnectionProfilesViewModel(
                 completed?.let { it.profile == profile && it.server == active } == true)
         ) {
             wanted = true
+            pausedOn = null
             pending = null
             attempted.clear()
             model.update { it.copy(applied = profile, notice = ProfileNotice.None) }
@@ -370,6 +384,7 @@ internal class ConnectionProfilesViewModel(
             model.update { it.copy(notice = ProfileNotice.PermissionRequired) }
             return
         }
+        val stopToken = withContext(Dispatchers.IO) { LauncherManager.manualStopToken() }
         startAttempt(profile, target)
         if (!vpn.selectConfiguredServer(target.guid)) {
             pending = null
@@ -377,7 +392,7 @@ internal class ConnectionProfilesViewModel(
             return
         }
         vpn.beginConnectionTransition(ConnectionTransition.Connecting)
-        LauncherManager.startService(app)
+        LauncherManager.startProfileAutomatically(app, stopToken)
     }
 
     private fun startAttempt(profile: ProfileMode, target: ProfileServer) {
@@ -506,10 +521,17 @@ internal suspend fun requestProfileDaemon(app: Context, command: Int, content: S
     } ?: false
 
 internal suspend fun loadProfileServers(rules: ProfileRules? = null): Map<String, ProfileServer> = withContext(Dispatchers.IO) {
-    val countries = ServerBrowserPolicy.decode(MmkvManager.decodeSettingsString(AppConfig.PREF_SERVER_BROWSER)).countries
-    val guids = if (rules == null) MmkvManager.decodeAllServerList() else listOfNotNull(rules.primary) + rules.reserves
+    val policy = ServerBrowserPolicy.decode(MmkvManager.decodeSettingsString(AppConfig.PREF_SERVER_BROWSER))
+    val subscriptions = if (rules == null) MmkvManager.decodeSubscriptions().associate { it.guid to it.subscription.remarks }
+        else emptyMap()
+    val guids = if (rules == null || (rules.autoSelect && !rules.hasAssignedServers)) MmkvManager.decodeAllServerList() else listOfNotNull(rules.primary) + rules.reserves
+    val existing = if (rules != null) MmkvManager.decodeAllServerList().toHashSet() else emptySet()
     guids.distinct().mapNotNull { guid ->
         val profile = MmkvManager.decodeServerConfig(guid) ?: return@mapNotNull null
-        ProfileServer(guid, profile.remarks, countries[guid] ?: countryFromProfileFlag(profile.remarks))
+        if (rules != null && guid !in existing) return@mapNotNull null
+        val sub = profile.subscriptionId.orEmpty()
+        ProfileServer(guid, profile.remarks, policy.countries[guid] ?: countryFromProfileFlag(profile.remarks),
+            sub, relayCatalogNetwork(profile.remarks, policy.networks[guid]), guid in policy.favorites,
+            MmkvManager.decodeServerAffiliationInfo(guid)?.pingMeasurements.orEmpty(), subscriptions[sub])
     }.associateBy(ProfileServer::guid)
 }

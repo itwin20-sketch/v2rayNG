@@ -98,6 +98,11 @@ class CoreVpnService : VpnService(), ServiceControl {
             }
             return START_NOT_STICKY
         }
+        val autoToken = intent?.getStringExtra(LauncherManager.PROFILE_AUTO_TOKEN_EXTRA)
+        if (autoToken != null && (LauncherManager.automationHeld() || autoToken != LauncherManager.manualStopToken())) {
+            if (mInterface == null) stopSelfResult(startId)
+            return START_NOT_STICKY
+        }
         val stopToken = intent?.getStringExtra(LauncherManager.PROFILE_STOP_TOKEN_EXTRA)
         if (stopToken != null && (LauncherManager.manualStopToken() != stopToken ||
                 Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || !isLockdownEnabled)
@@ -131,7 +136,10 @@ class CoreVpnService : VpnService(), ServiceControl {
         }
         startService()
         if (resumeToken != null) {
-            if (!shuttingDown && CoreServiceManager.isRunning()) VpnPause.cancel(this, resumed = true)
+            if (!shuttingDown && CoreServiceManager.isRunning()) {
+                LauncherManager.allowAutomation()
+                VpnPause.cancel(this, resumed = true)
+            }
             else VpnPause.startFailed(this, resumeToken)
         }
         return if (!shuttingDown && CoreServiceManager.isRunning()) START_STICKY else START_NOT_STICKY

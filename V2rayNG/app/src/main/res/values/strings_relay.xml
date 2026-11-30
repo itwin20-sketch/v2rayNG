@@ -152,4 +152,20 @@
     <string name="relay_battery_enabled">On</string>
     <string name="relay_battery_disabled">Off</string>
     <string name="relay_battery_state_detail">%1$s · %2$s</string>
+    <string name="relay_sc_recovery">Automatic recovery</string>
+    <string name="relay_sc_auto_select">Select server automatically</string>
+    <string name="relay_sc_subscriptions">All subscriptions</string>
+    <string name="relay_sc_ungrouped">Without subscription</string>
+    <string name="relay_sc_all_regions">All regions</string>
+    <string name="relay_sc_sort">Sort by latency</string>
+    <string name="relay_sc_confirm">Confirm (%1$d)</string>
+    <string name="relay_sc_waiting">Smart Connect idle</string>
+    <string name="relay_sc_handover">Network changed</string>
+    <string name="relay_sc_failed">Recovery failed</string>
+    <string name="relay_sc_dns">DNS error</string>
+    <string name="relay_sc_server">Possible VPN server failure</string>
+    <string name="relay_sc_request">Check request failed</string>
+    <string name="relay_sc_wifi_keep">Keep current connection</string>
+    <string name="relay_sc_wifi_profile">Use Wi-Fi profile</string>
+    <string name="relay_sc_wifi_no_auto">Skip automatic connection</string>
 </resources>

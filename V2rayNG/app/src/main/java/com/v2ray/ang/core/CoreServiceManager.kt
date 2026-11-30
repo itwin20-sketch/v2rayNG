@@ -424,6 +424,7 @@ object CoreServiceManager {
             val text = error.message.orEmpty().lowercase(java.util.Locale.ROOT)
             val failure = when {
                 "no such host" in text || "dns" in text -> ProbeFailure.Dns
+                "connection refused" in text || "no route to host" in text -> ProbeFailure.Unreachable
                 "tls" in text || "x509" in text -> ProbeFailure.Tls
                 "timeout" in text || "deadline exceeded" in text -> ProbeFailure.Timeout
                 else -> ProbeFailure.Other
@@ -441,10 +442,12 @@ object CoreServiceManager {
             if (isReloading) return@launch
             val sample = sampleHealth(fresh = false)
             val result = when {
-                !isRunning() -> "failed"
+                !isRunning() -> "server"
                 sample == null -> "unknown"
                 sample.latency != null -> "ok"
-                else -> "failed"
+                sample.failure == ProbeFailure.Dns -> "dns"
+                sample.failure == ProbeFailure.Unreachable -> "server"
+                else -> "request"
             }
             ensureActive()
             MessageHelper.sendMsg2UI(service, AppConfig.MSG_SMART_HEALTH_RESULT, result, requestId)
@@ -805,7 +808,7 @@ object CoreServiceManager {
                     if (service is VpnService && VpnPause.current() != null) return
                     val target = if (profileSwitch) intent.getStringExtra("content") else null
                     val stopToken = if (profileSwitch) intent.getStringExtra(MessageHelper.EXTRA_REQUEST_ID) else null
-                    if (profileSwitch && (!isOrderedBroadcast || target.isNullOrBlank() || currentVpnInterface == null ||
+                    if (profileSwitch && (LauncherManager.automationHeld() || !isOrderedBroadcast || target.isNullOrBlank() || currentVpnInterface == null ||
                             stopToken == null || LauncherManager.manualStopToken() != stopToken || !hasVpnLockdown(service))
                     ) return
                     if (!profileSwitch && isOrderedBroadcast) resultCode = Activity.RESULT_OK
@@ -816,7 +819,8 @@ object CoreServiceManager {
                     restartJob = restartScope.launch {
                         try {
                             if (target != null) {
-                                if (MmkvManager.decodeServerConfig(target) == null || currentVpnInterface == null ||
+                                if (target !in MmkvManager.decodeAllServerList() || MmkvManager.decodeServerConfig(target) == null ||
+                                    currentVpnInterface == null ||
                                     !hasVpnLockdown(service)
                                 ) return@launch
                                 pendingResult.resultCode = Activity.RESULT_OK
@@ -837,6 +841,7 @@ object CoreServiceManager {
                             }
                             withContext(Dispatchers.Main.immediate) {
                                 if (LauncherManager.manualStopToken() == restartToken &&
+                                    (!profileSwitch || !LauncherManager.automationHeld()) &&
                                     (target == null || hasVpnLockdown(service))
                                 ) {
                                     LauncherManager.startService(service, target, stopToken)

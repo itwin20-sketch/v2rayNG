@@ -54,6 +54,7 @@ object AppConfig {
     const val SUBSCRIPTION_MIN_INTERVAL_MINUTES = 15L
     const val PREF_SPEED_ENABLED = "pref_speed_enabled"
     const val PREF_HOME_LAYOUT = "pref_home_layout"
+    const val PREF_VPN_AUTOMATION_HELD = "relay_vpn_automation_held"
     const val PREF_VPN_STOP_TOKEN = "pref_vpn_stop_token"
     const val PREF_DOCTOR_HISTORY = "pref_doctor_history"
     const val PREF_DOCTOR_MONITOR = "pref_doctor_monitor"

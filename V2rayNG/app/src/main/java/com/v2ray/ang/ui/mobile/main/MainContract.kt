@@ -103,7 +103,7 @@ sealed class MainServiceEvent {
     data object StateStopSuccess : MainServiceEvent()
     data object ProfileManualStop : MainServiceEvent()
     internal data class Doctor(val id: String, val probe: com.v2ray.ang.dto.DoctorProbe) : MainServiceEvent()
-    data class SmartHealth(val id: String, val healthy: Boolean?) : MainServiceEvent()
+    internal data class SmartHealth(val id: String, val probe: SmartProbe?) : MainServiceEvent()
     data class ProxyTraffic(val sample: ProxyTrafficSample) : MainServiceEvent()
     data class MeasureDelayResult(val result: ConnectionTestResult, val requestId: String) : MainServiceEvent()
     data class MeasureDelayCancelled(val requestId: String) : MainServiceEvent()

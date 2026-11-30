@@ -157,12 +157,13 @@ class SettingsActivity : DockedSectionActivity() {
                 RelaySettingsCategory.Smart -> {
                     Column(Modifier.fillMaxSize()) {
                         GlassSectionHeader(stringResource(selected.label), goBack)
-                        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
+                        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                             GlassConnectionProfiles(profiles, palette,
                                 onAndroidSettings = { viewModel.openSystemVpnSettings(this@SettingsActivity) },
                                 onRequestWifiPermission = {
                                     wifiPermission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
-                                })
+                                },
+                                inlineEditor = true, onClose = goBack)
                         }
                     }
                 }

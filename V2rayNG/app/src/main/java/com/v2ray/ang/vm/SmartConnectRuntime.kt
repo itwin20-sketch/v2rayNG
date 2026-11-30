@@ -10,6 +10,10 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
+import com.v2ray.ang.core.LauncherManager
+import com.v2ray.ang.service.VpnPause
+import com.v2ray.ang.ui.mobile.main.SmartProbe
+import com.v2ray.ang.ui.mobile.main.ProfileNetwork
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.ui.mobile.main.ProfileMode
 import com.v2ray.ang.ui.mobile.main.ProfileRules
@@ -42,7 +46,10 @@ internal object SmartConnectStatus {
     fun switching(): Boolean = phase.value == SmartPhase.Recovering || phase.value == SmartPhase.Reserve
 }
 
-internal data class SmartJournalEntry(val time: Long, val event: SmartEvent)
+internal data class SmartJournalEntry(
+    val time: Long, val event: SmartEvent, val reason: SmartProbe? = null,
+    val from: String? = null, val to: String? = null,
+)
 
 internal object SmartJournal {
     private val version = MutableStateFlow(0)
@@ -51,10 +58,10 @@ internal object SmartJournal {
 
     suspend fun read(): List<SmartJournalEntry> = withContext(Dispatchers.IO) { readStored() }
 
-    suspend fun append(event: SmartEvent) = withContext(Dispatchers.IO) {
+    suspend fun append(event: SmartEvent, reason: SmartProbe? = null, from: String? = null, to: String? = null) = withContext(Dispatchers.IO) {
         storage.withLock {
-            val entry = SmartJournalEntry(System.currentTimeMillis(), event)
-            write((listOf(entry) + readStored()).take(60).joinToString("\n") { "${it.time}|${it.event.name}" })
+            val entry = SmartJournalEntry(System.currentTimeMillis(), event, reason, from, to)
+            write((listOf(entry) + readStored()).take(60).joinToString("\n") { listOf(it.time, it.event.name, it.reason?.name.orEmpty(), it.from.orEmpty(), it.to.orEmpty()).joinToString("|") })
         }
     }
 
@@ -71,8 +78,11 @@ internal object SmartJournal {
     private fun readStored() = MmkvManager.decodeSettingsString(AppConfig.PREF_SMART_JOURNAL).orEmpty()
         .lineSequence().take(60).mapNotNull { row ->
             val time = row.substringBefore('|').toLongOrNull() ?: return@mapNotNull null
-            val event = SmartEvent.entries.find { it.name == row.substringAfter('|') } ?: return@mapNotNull null
-            SmartJournalEntry(time, event)
+            val fields = row.split('|')
+            val event = SmartEvent.entries.find { it.name == fields.getOrNull(1) } ?: return@mapNotNull null
+            val reason = SmartProbe.entries.find { it.name == fields.getOrNull(2) }
+            SmartJournalEntry(time, event, reason,
+                fields.getOrNull(3)?.takeIf(String::isNotBlank), fields.getOrNull(4)?.takeIf(String::isNotBlank))
         }.filter { it.time >= System.currentTimeMillis() - com.v2ray.ang.ui.mobile.doctor.DOCTOR_RETENTION_MS }.toList()
 }
 
@@ -80,12 +90,13 @@ internal object SmartJournal {
 internal class SmartConnectRuntime(
     private val app: Context,
     private val vpn: MainViewModel,
-    private val eligible: suspend (ProfileRules) -> List<String>,
+    private val eligible: suspend (ProfileRules, ProfileNetwork) -> List<String>,
     private val protectionConfirmed: suspend () -> Boolean,
     private val restart: suspend (String) -> Boolean,
 ) {
     private val budgets = mutableMapOf<ProfileMode, RecoveryBudget>()
     private val armed = mutableSetOf<ProfileMode>()
+    private var lastNetwork: Long? = null
     private var blocked = false
     private var manualStop = 0
     private var lastEvent: SmartEvent? = null
@@ -134,6 +145,11 @@ internal class SmartConnectRuntime(
             armed.add(profile)
         }
         val budget = budgets.getOrPut(profile, ::RecoveryBudget)
+        if (lastNetwork != null && lastNetwork != link.handle) {
+            budgets.values.forEach(RecoveryBudget::changedNetwork)
+            SmartJournal.append(SmartEvent.Handover)
+        }
+        lastNetwork = link.handle
 
         if (!link.validated) {
             offline()
@@ -142,6 +158,7 @@ internal class SmartConnectRuntime(
         val power = ContextCompat.getSystemService(app, PowerManager::class.java)
         var daemonMisses = 0
         while (!blocked) {
+            if (withContext(Dispatchers.IO) { LauncherManager.automationHeld() || VpnPause.current() != null }) return
             val snapshot = vpn.uiState.value
             if (snapshot.profileManualStop != manualStop) {
                 manualStop = snapshot.profileManualStop
@@ -152,7 +169,7 @@ internal class SmartConnectRuntime(
                 delay(1_000)
                 continue
             }
-            val probe = if (snapshot.isRunning) vpn.smartHealth() else if (protectionConfirmed()) false else null
+            val probe = if (snapshot.isRunning) vpn.smartHealth() else if (protectionConfirmed()) SmartProbe.Server else null
             if (!snapshot.isRunning && probe == null) {
                 // A fully stopped daemon cannot confirm lockdown. Android Always-on owns that restart.
                 daemonMisses++
@@ -165,19 +182,19 @@ internal class SmartConnectRuntime(
             daemonMisses = 0
             when (probe) {
                 null -> Unit // A missing or unverified probe provides no evidence about connectivity.
-                true -> {
+                SmartProbe.Healthy -> {
                     if (budget.healthy()) record(SmartEvent.Recovered, notify = true)
                     SmartConnectStatus.set(null)
                 }
-                false -> {
-                    val candidates = eligible(rules)
+                SmartProbe.Dns, SmartProbe.Server, SmartProbe.Request -> {
+                    val candidates = eligible(rules, link.network)
                     val authorized = protectionConfirmed()
-                    when (val action = budget.unavailable(true, authorized, snapshot.selectedGuid, candidates, options)) {
+                    when (val action = budget.unavailable(true, authorized, snapshot.selectedGuid, candidates, options, probe)) {
                         RecoveryAction.Offline -> SmartConnectStatus.set(SmartPhase.NoInternet)
                         RecoveryAction.Observe -> {
                             SmartConnectStatus.set(SmartPhase.Unstable)
                             record(SmartEvent.Outage, notify = true)
-                            delay(2_000)
+                            delay(if (power?.isPowerSaveMode == true) 5_000 else 2_000)
                             continue
                         }
                         RecoveryAction.ProtectionRequired -> {
@@ -194,6 +211,7 @@ internal class SmartConnectRuntime(
                             record(SmartEvent.Outage, notify = true)
                             delay(action.waitMillis)
                             if (blocked || vpn.uiState.value.profileManualStop != manualStop) continue
+                            if (withContext(Dispatchers.IO) { LauncherManager.automationHeld() || VpnPause.current() != null }) return
                             budget.attempted(action.guid)
                             val accepted = restart(action.guid)
                             if (accepted) {
@@ -204,11 +222,16 @@ internal class SmartConnectRuntime(
                                             it.connectionError || it.profileManualStop != manualStop
                                     }
                                 }
+                                val restored = restart?.isRunning == true && !restart.connectionError &&
+                                    restart.selectedGuid == action.guid && restart.profileManualStop == manualStop
+                                SmartJournal.append(if (restored) SmartEvent.Restored else SmartEvent.RetryFailed,
+                                    probe, snapshot.selectedGuid, action.guid)
                                 if (reserve && restart?.isRunning == true && !restart.connectionError &&
                                     restart.profileManualStop == manualStop) {
                                     record(SmartEvent.Reserve, notify = true)
                                 }
                             } else {
+                                SmartJournal.append(SmartEvent.RetryFailed, probe, snapshot.selectedGuid, action.guid)
                                 SmartConnectStatus.set(SmartPhase.Error)
                                 record(SmartEvent.Protection, notify = false)
                             }
@@ -260,4 +283,7 @@ internal fun SmartEvent.label(): Int = when (this) {
     SmartEvent.Protection -> R.string.profile_protection_required
     SmartEvent.Exhausted -> R.string.smart_event_exhausted
     SmartEvent.NoNetwork -> R.string.smart_no_internet
+    SmartEvent.Handover -> R.string.relay_sc_handover
+    SmartEvent.Restored -> R.string.smart_event_recovered
+    SmartEvent.RetryFailed -> R.string.relay_sc_failed
 }

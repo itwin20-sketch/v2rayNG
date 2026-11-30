@@ -46,6 +46,7 @@ import com.v2ray.ang.ui.mobile.main.ConnectionTransition
 import com.v2ray.ang.ui.mobile.main.HomeLayout
 import com.v2ray.ang.ui.mobile.main.HomeTraffic
 import com.v2ray.ang.ui.mobile.main.MainAction
+import com.v2ray.ang.ui.mobile.main.SmartProbe
 import com.v2ray.ang.ui.mobile.main.MainServiceEvent
 import com.v2ray.ang.ui.mobile.main.MainStatus
 import com.v2ray.ang.ui.mobile.main.MainTestRequests
@@ -98,7 +99,7 @@ class MainViewModel(
 
     // Probe results are finite and must remain lossless until the ViewModel coalesces them.
     private var doctorReply: Pair<String, CompletableDeferred<DoctorProbe?>>? = null
-    private var smartHealthReply: Pair<String, CompletableDeferred<Boolean?>>? = null
+    private var smartHealthReply: Pair<String, CompletableDeferred<SmartProbe?>>? = null
     private val _pingRows = MutableStateFlow(PingRows())
     internal val pingRows = _pingRows.asStateFlow()
     private val mainServiceEventChannel = Channel<MainServiceEvent>(Channel.UNLIMITED)
@@ -127,8 +128,10 @@ class MainViewModel(
                     safeIntent.serializable<DoctorProbe>("content")?.let { MainServiceEvent.Doctor(requestId, it) }
                 AppConfig.MSG_SMART_HEALTH_RESULT ->
                     MainServiceEvent.SmartHealth(requestId, when (safeIntent.getStringExtra("content")) {
-                        "ok" -> true
-                        "failed" -> false
+                        "ok" -> SmartProbe.Healthy
+                        "dns" -> SmartProbe.Dns
+                        "server" -> SmartProbe.Server
+                        "request" -> SmartProbe.Request
                         else -> null
                     })
                 AppConfig.MSG_PROXY_TRAFFIC_SAMPLE -> safeIntent
@@ -287,7 +290,7 @@ class MainViewModel(
                 doctorReply?.takeIf { it.first == event.id }?.second?.complete(event.probe)
             }
             is MainServiceEvent.SmartHealth -> {
-                smartHealthReply?.takeIf { it.first == event.id }?.second?.complete(event.healthy)
+                smartHealthReply?.takeIf { it.first == event.id }?.second?.complete(event.probe)
             }
             MainServiceEvent.ProfileManualStop -> {
                 connectionTransitionTimeout?.cancel()
@@ -1224,8 +1227,8 @@ class MainViewModel(
         }
     }
 
-    internal suspend fun smartHealth(): Boolean? {
-        val request = java.util.UUID.randomUUID().toString() to CompletableDeferred<Boolean?>()
+    internal suspend fun smartHealth(): SmartProbe? {
+        val request = java.util.UUID.randomUUID().toString() to CompletableDeferred<SmartProbe?>()
         smartHealthReply = request
         return try {
             MessageHelper.sendMsg2Service(app, AppConfig.MSG_SMART_HEALTH, request.first)

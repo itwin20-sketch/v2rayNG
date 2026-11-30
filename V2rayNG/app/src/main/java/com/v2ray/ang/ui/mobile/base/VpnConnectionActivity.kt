@@ -33,6 +33,7 @@ abstract class VpnConnectionActivity : HelperBaseComponentActivity() {
             checkAndRequestPermission(PermissionType.ACCESS_LOCAL_NETWORK) {}
         }
         connectionViewModel.beginConnectionTransition(ConnectionTransition.Connecting)
+        LauncherManager.allowAutomation()
         LauncherManager.startService(this)
     }
 }

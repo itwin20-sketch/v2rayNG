@@ -64,7 +64,7 @@ class BootReceiver : BroadcastReceiver() {
         }
 
         LogUtil.i(AppConfig.TAG, "BootReceiver: Starting V2Ray service")
-        LauncherManager.startService(context)
+        if (!LauncherManager.automationHeld()) LauncherManager.startService(context)
         SubscriptionUpdater.sync(context)
     }
 }
