@@ -191,4 +191,8 @@
     <string name="relay_sc_check_primary">Проверка основного сервера</string>
     <string name="relay_sc_switched_wifi">Переключился на профиль Wi-Fi</string>
     <string name="relay_sc_switched_mobile">Переключился на профиль LTE/5G</string>
+    <string name="relay_tool_speedtest">Speedtest</string>
+    <string name="relay_tool_connection">Проверка подключения</string>
+    <string name="relay_tool_browser_route">Инструменты открываются в браузере. Если браузер исключён из VPN, проверка может пройти напрямую.</string>
+    <string name="relay_tool_no_browser">Системный браузер недоступен.</string>
 </resources>

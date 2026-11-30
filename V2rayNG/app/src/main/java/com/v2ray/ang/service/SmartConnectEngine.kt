@@ -52,7 +52,7 @@ internal class SmartConnectEngine(
     private val hasLockdown: () -> Boolean,
     private val plainHandover: suspend (current: () -> Boolean) -> Unit,
     private val switch: suspend (String, () -> Boolean) -> SmartSwitchResult,
-    private val health: suspend () -> SmartProbe?,
+    private val health: suspend (fresh: Boolean) -> SmartProbe?,
 ) {
     private var lastPhysicalHandle: Long? = null
     @Volatile private var phase: SmartPhase? = null
@@ -150,15 +150,16 @@ internal class SmartConnectEngine(
         while (enabled() && running()) {
             delay(interval())
             if (!enabled()) return
-            val first = health() ?: continue
+            val first = health(false) ?: continue
             if (first == SmartProbe.Healthy) {
                 if (phase == SmartPhase.Unstable) report(SmartEvent.Recovered, null, link, profile)
                 continue
             }
-            report(SmartEvent.Outage, SmartPhase.Unstable, link, profile, first)
+            if (lastProtection == epoch && !hasLockdown()) continue
+            if (phase != SmartPhase.Unstable) report(SmartEvent.Outage, SmartPhase.Unstable, link, profile, first)
             delay(2_000L)
             if (!enabled()) return
-            val second = health()
+            val second = health(true)
             if (second == SmartProbe.Healthy) {
                 report(SmartEvent.Recovered, null, link, profile)
                 continue
@@ -204,11 +205,11 @@ internal class SmartConnectEngine(
                 SmartSwitchResult.Started -> {
                     if (!enabled()) return false
                     if (!reserve) report(SmartEvent.CheckingPrimary, SmartPhase.CheckingPrimary, link, profile, reason, previous, target)
-                    val first = health()
+                    val first = health(true)
                     val second = if (first != null && first != SmartProbe.Healthy) {
                         delay(2_000L)
                         if (!enabled()) return false
-                        health()
+                        health(true)
                     } else null
                     if (!enabled()) return false
                     if (!confirmsSmartFailure(first, second)) {

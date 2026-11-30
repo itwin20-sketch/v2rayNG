@@ -367,8 +367,8 @@ object CoreServiceManager {
                 hasLockdown = { hasVpnLockdown(service) },
                 plainHandover = { current -> reloadCore(monitor, current) },
                 switch = { guid, current -> switchProfile(service, monitor, guid, current) },
-                health = {
-                    sampleHealth(fresh = true)?.let { sample ->
+                health = { fresh ->
+                    sampleHealth(fresh = fresh)?.let { sample ->
                         when {
                             sample.latency != null -> SmartProbe.Healthy
                             sample.failure == ProbeFailure.Dns -> SmartProbe.Dns

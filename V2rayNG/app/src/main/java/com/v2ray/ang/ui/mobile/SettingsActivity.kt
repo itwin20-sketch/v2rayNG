@@ -1,7 +1,9 @@
 package com.v2ray.ang.ui.mobile
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
@@ -18,6 +20,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import com.v2ray.ang.ui.mobile.compose.GlassCardShape
@@ -81,12 +84,18 @@ import com.v2ray.ang.ui.mobile.compose.SettingsMenuItem
 import com.v2ray.ang.ui.mobile.compose.SettingsSwitchItem
 import com.v2ray.ang.ui.mobile.compose.ThemeManager
 import com.v2ray.ang.ui.mobile.compose.verticalScrollbar
+import com.v2ray.ang.ui.mobile.compose.relayHaptic
+import com.v2ray.ang.handler.AppNotificationManager
+import com.v2ray.ang.handler.AppNotificationType
 import com.v2ray.ang.util.LogUtil
 import com.v2ray.ang.util.Utils
 import com.v2ray.ang.vm.SettingsViewModel
 import kotlinx.coroutines.launch
 
-internal enum class RelaySettingsCategory(val label: Int, val icon: Int, val lightTint: Long, val darkTint: Long) {
+internal enum class RelaySettingsCategory(
+    val label: Int, val icon: Int, val lightTint: Long, val darkTint: Long,
+    val browserUrl: String? = null,
+) {
     Interface(R.string.relay_interface, R.drawable.ic_settings_24dp, 0xFF2B5786, 0xFF9BBCE1),
     Vpn(R.string.relay_vpn, R.drawable.ic_privacy_24dp, 0xFF116B65, 0xFF82C9BD),
     Routing(R.string.relay_routing, R.drawable.ic_routing_24dp, 0xFF5D4D8C, 0xFFBEB1E0),
@@ -99,6 +108,8 @@ internal enum class RelaySettingsCategory(val label: Int, val icon: Int, val lig
     Update(R.string.relay_update, R.drawable.ic_check_update_24dp, 0xFF286378, 0xFF93C5D6),
     Battery(R.string.relay_battery, R.drawable.ic_relay_battery, 0xFF356747, 0xFFA1C8AA),
     About(R.string.title_about, R.drawable.ic_about_24dp, 0xFF626239, 0xFFC3C69A),
+    Speedtest(R.string.relay_tool_speedtest, R.drawable.ic_relay_ping, 0xFF286378, 0xFF93C5D6, "https://www.speedtest.net/"),
+    ConnectionCheck(R.string.relay_tool_connection, R.drawable.ic_relay_globe, 0xFF116B65, 0xFF82C9BD, "https://www.google.com/"),
 }
 
 class SettingsActivity : DockedSectionActivity() {
@@ -143,6 +154,11 @@ class SettingsActivity : DockedSectionActivity() {
             val palette = glassPalette(LocalDarkTheme.current)
             when (val selected = category) {
                 null -> RelaySettingsGrid(onBack = ::finish) { item ->
+                    val url = item.browserUrl
+                    if (url != null) {
+                        openQuickTool(url)
+                        return@RelaySettingsGrid
+                    }
                     val activity = when (item) {
                         RelaySettingsCategory.Routing -> RoutingSettingActivity::class.java
                         RelaySettingsCategory.Apps -> PerAppProxyActivity::class.java
@@ -228,6 +244,17 @@ class SettingsActivity : DockedSectionActivity() {
         )
     }
 
+    private fun openQuickTool(url: String) {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+            selector = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_BROWSER)
+        }
+        try {
+            startActivity(intent)
+        } catch (_: ActivityNotFoundException) {
+            AppNotificationManager.show(getString(R.string.relay_tool_no_browser), AppNotificationType.ERROR)
+        }
+    }
+
     private fun returnAction(action: String) {
         setResult(RESULT_OK, Intent().putExtra(ACTION, action))
         finish()
@@ -242,6 +269,7 @@ class SettingsActivity : DockedSectionActivity() {
 
 @Composable
 private fun RelaySettingsGrid(onBack: () -> Unit, onSelect: (RelaySettingsCategory) -> Unit) {
+    val view = LocalView.current
     val dark = LocalDarkTheme.current
     val palette = glassPalette(dark)
     val cardPalette = palette.copy(surfaceBottom = androidx.compose.ui.graphics.lerp(palette.surfaceTop, palette.surfaceBottom, 0.4f))
@@ -258,7 +286,10 @@ private fun RelaySettingsGrid(onBack: () -> Unit, onSelect: (RelaySettingsCatego
                         row.forEach { category ->
                             Row(
                                 Modifier.weight(1f).fillMaxHeight().softAccentSurface(cardPalette, GlassCardShape)
-                                    .clickable(role = Role.Button) { onSelect(category) }
+                                    .clickable(role = Role.Button) {
+                                        if (category.browserUrl != null) relayHaptic(view)
+                                        onSelect(category)
+                                    }
                                     .heightIn(min = 52.dp).padding(horizontal = 10.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -278,6 +309,9 @@ private fun RelaySettingsGrid(onBack: () -> Unit, onSelect: (RelaySettingsCatego
                         }
                     }
                 }
+                Text(stringResource(R.string.relay_tool_browser_route),
+                    Modifier.padding(horizontal = 6.dp, vertical = 2.dp), color = palette.secondary,
+                    style = MaterialTheme.typography.bodySmall)
             }
         }
     }

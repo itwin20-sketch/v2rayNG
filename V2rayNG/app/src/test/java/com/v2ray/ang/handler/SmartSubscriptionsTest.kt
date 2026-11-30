@@ -11,6 +11,15 @@ import org.junit.jupiter.api.io.TempDir
 import java.io.File
 
 class SmartSubscriptionsTest {
+    @Test
+    fun `automatic refresh requires internet and wifi only requires a physical wifi network`() {
+        assertFalse(SubscriptionUpdater.usableForAutoUpdate(wifiOnly = true, validated = true, physicalWifi = false))
+        assertFalse(SubscriptionUpdater.usableForAutoUpdate(wifiOnly = true, validated = false, physicalWifi = true))
+        assertTrue(SubscriptionUpdater.usableForAutoUpdate(wifiOnly = true, validated = true, physicalWifi = true))
+        assertFalse(SubscriptionUpdater.usableForAutoUpdate(wifiOnly = false, validated = false, physicalWifi = false))
+        assertTrue(SubscriptionUpdater.usableForAutoUpdate(wifiOnly = false, validated = true, physicalWifi = false))
+    }
+
     @TempDir
     lateinit var locks: File
 
