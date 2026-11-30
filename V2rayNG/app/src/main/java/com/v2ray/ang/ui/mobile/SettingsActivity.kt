@@ -112,7 +112,7 @@ class SettingsActivity : DockedSectionActivity() {
         ServiceChecksViewModel.Factory(application, connectionViewModel)
     }
     private val wifiPermission = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        profiles.refreshNetworks()
+        profiles.refreshWifiIdentity()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

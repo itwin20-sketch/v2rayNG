@@ -24,7 +24,7 @@ internal object SmartConnectStatus {
     fun cancel() {
         set(null)
     }
-    fun switching(): Boolean = phase.value == SmartPhase.Recovering || phase.value == SmartPhase.Reserve
+    fun switching(): Boolean = phase.value in setOf(SmartPhase.Recovering, SmartPhase.CheckingPrimary, SmartPhase.Reserve)
 }
 
 internal data class SmartJournalEntry(
@@ -84,4 +84,8 @@ internal fun SmartEvent.label(): Int = when (this) {
     SmartEvent.RetryFailed -> R.string.relay_sc_failed
     SmartEvent.Attempt -> R.string.dock_reconnecting
     SmartEvent.StartedUnverified -> R.string.relay_ping_unknown
+    SmartEvent.CheckingPrimary -> R.string.relay_sc_check_primary
+    SmartEvent.SwitchedWifi -> R.string.relay_sc_switched_wifi
+    SmartEvent.SwitchedMobile -> R.string.relay_sc_switched_mobile
+    SmartEvent.ReserveConnected -> R.string.smart_event_reserve
 }

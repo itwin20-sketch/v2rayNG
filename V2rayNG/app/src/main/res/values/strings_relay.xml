@@ -178,4 +178,17 @@
     <string name="relay_tile_battery">Battery</string>
     <string name="relay_ping_tcp_unsupported">TCP is not applicable. Choose Real delay for this profile.</string>
     <string name="relay_ping_tcp_endpoint">TCP measures the connection to the entry address, without measuring the exit route.</string>
+    <string name="relay_sc_ping_profile">Ping servers on %1$s</string>
+    <string name="relay_sc_ping_network">Connect to %1$s to measure ping.</string>
+    <string name="relay_sc_ping_action">Ping</string>
+    <string name="relay_sc_ssid_unavailable">Android has not provided the Wi-Fi name. Check location permission and whether location is on. This network is not treated as trusted.</string>
+    <string name="relay_sc_paused">Paused by the user</string>
+    <string name="relay_sc_off">Off</string>
+    <string name="relay_sc_active">Active</string>
+    <string name="relay_sc_wait_network">Waiting for network</string>
+    <string name="relay_sc_switch_wifi">Switching to Wi-Fi</string>
+    <string name="relay_sc_switch_mobile">Switching to LTE/5G</string>
+    <string name="relay_sc_check_primary">Checking primary server</string>
+    <string name="relay_sc_switched_wifi">Switched to the Wi-Fi profile</string>
+    <string name="relay_sc_switched_mobile">Switched to the LTE/5G profile</string>
 </resources>

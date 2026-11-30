@@ -36,6 +36,8 @@ import com.v2ray.ang.ui.mobile.main.ProfileServer
 import com.v2ray.ang.ui.mobile.main.ServerBrowserPolicy
 import com.v2ray.ang.ui.mobile.main.countryFromProfileFlag
 import com.v2ray.ang.ui.mobile.main.profileNetworkAction
+import com.v2ray.ang.ui.mobile.main.profileMeasurementNetwork
+import com.v2ray.ang.handler.subscriptionDisplayName
 import com.v2ray.ang.util.LogUtil
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
@@ -73,6 +75,9 @@ internal data class ConnectionProfilesState(
     val lockdown: Boolean? = null,
     val notice: ProfileNotice = ProfileNotice.None,
     val paused: Boolean = false,
+    val running: Boolean = false,
+    val automationHeld: Boolean = false,
+    val pingProgress: String? = null,
 )
 
 internal sealed interface ProfileStart {
@@ -101,6 +106,13 @@ internal class ConnectionProfilesViewModel(
     private var pending: Pending? = null
     init {
         refreshSettings()
+        if (editorOnly) viewModelScope.launch {
+            vpn.uiState.map { it.bulkPingProgress }.distinctUntilChanged().collect { progress ->
+                val previous = model.value.pingProgress
+                model.update { it.copy(pingProgress = progress) }
+                if (previous != null && progress == null) refreshServers()
+            }
+        }
         viewModelScope.launch {
             networkRefresh.collectLatest { observeLink(application).collect { link -> model.update { it.copy(link = link) } } }
         }
@@ -139,6 +151,23 @@ internal class ConnectionProfilesViewModel(
     }
 
     fun refreshNetworks() { networkRefresh.update { it + 1 } }
+
+    fun refreshWifiIdentity() {
+        refreshNetworks()
+        MessageHelper.sendMsg2Service(app, AppConfig.MSG_PROFILE_WIFI_PERMISSION_CHANGED, "")
+    }
+
+    fun testProfileServers(profile: ProfileMode, guids: List<String>) {
+        viewModelScope.launch {
+            val method = withContext(Dispatchers.IO) { SettingsManager.getPingMethod() }
+            val snapshot = state.value
+            if (profileMeasurementNetwork(profile) != snapshot.link.network ||
+                vpn.uiState.value.isTesting || guids.isEmpty()
+            ) return@launch
+            vpn.testServerDelays("", guids.distinct(), onlyTcp = method == com.v2ray.ang.dto.PingMethod.Tcp,
+                rejectIfRunning = true)
+        }
+    }
 
     fun refreshServers() {
         viewModelScope.launch {
@@ -217,8 +246,9 @@ internal class ConnectionProfilesViewModel(
         if (!withContext(Dispatchers.IO) {
                 SettingsManager.isVpnMode() && !SettingsManager.isRootMode()
             }) return
-        val paused = withContext(Dispatchers.IO) { VpnPause.current() != null }
-        model.update { it.copy(paused = paused, applied = if (paused) null else it.applied) }
+        val (paused, held) = withContext(Dispatchers.IO) { (VpnPause.current() != null) to LauncherManager.automationHeld() }
+        model.update { it.copy(paused = paused, automationHeld = held, running = snapshot.running,
+            applied = if (paused) null else it.applied) }
         if (paused) return
         if (snapshot.manualStop != observedStop) {
             observedStop = snapshot.manualStop
@@ -420,7 +450,7 @@ internal suspend fun requestProfileDaemon(app: Context, command: Int, content: S
 
 internal suspend fun loadProfileServers(rules: ProfileRules? = null): Map<String, ProfileServer> = withContext(Dispatchers.IO) {
     val policy = ServerBrowserPolicy.decode(MmkvManager.decodeSettingsString(AppConfig.PREF_SERVER_BROWSER))
-    val subscriptions = if (rules == null) MmkvManager.decodeSubscriptions().associate { it.guid to it.subscription.remarks }
+    val subscriptions = if (rules == null) MmkvManager.decodeSubscriptions().associate { it.guid to subscriptionDisplayName(it.subscription) }
         else emptyMap()
     val guids = if (rules == null || (rules.autoSelect && !rules.hasAssignedServers)) MmkvManager.decodeAllServerList() else listOfNotNull(rules.primary) + rules.reserves
     val existing = if (rules != null) MmkvManager.decodeAllServerList().toHashSet() else emptySet()

@@ -230,6 +230,7 @@ object AppConfig {
     const val MSG_BATTERY_VPN_STATUS = 95
     const val MSG_PROFILE_SETTINGS_CHANGED = 96
     const val MSG_SMART_CONNECT_STATE = 97
+    const val MSG_PROFILE_WIFI_PERMISSION_CHANGED = 98
     const val MSG_MEASURE_DELAY = 6
     const val MSG_MEASURE_DELAY_RESULT = 61
     const val MSG_MEASURE_DELAY_CANCEL = 62

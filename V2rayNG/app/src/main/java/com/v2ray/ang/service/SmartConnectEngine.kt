@@ -58,6 +58,7 @@ internal class SmartConnectEngine(
     @Volatile private var phase: SmartPhase? = null
     private var appliedEpoch: Pair<Long, ProfileRules>? = null
     private var exhausted: Pair<Long, ProfileRules>? = null
+    private val notified = mutableSetOf<Pair<SmartEvent, String?>>()
     private var lastProtection: Pair<Long, ProfileRules>? = null
 
     fun publish() {
@@ -81,7 +82,11 @@ internal class SmartConnectEngine(
             lastPhysicalHandle = link.handle
             exhausted = null
             lastProtection = null
+            notified.clear()
             report(SmartEvent.Handover, null, link, profile)
+        } else if (phase == SmartPhase.NoInternet) {
+            phase = null
+            publish()
         }
         if (!enabled()) return
         if (settings.trustedAction(link.network, link.ssid) == TrustedWifiAction.Keep) {
@@ -185,7 +190,7 @@ internal class SmartConnectEngine(
             if (attempt > 0) delay(2_000L shl (attempt - 1).coerceAtMost(4))
             if (!enabled() || !hasLockdown()) break
             val previous = currentServer()
-            val reserve = target != targets.first()
+            val reserve = target in rules.reserves || target != targets.first()
             report(if (reserve) SmartEvent.Reserve else SmartEvent.Attempt,
                 if (reserve) SmartPhase.Reserve else SmartPhase.Recovering, link, profile, reason, previous, target)
             when (switch(target, enabled)) {
@@ -198,6 +203,7 @@ internal class SmartConnectEngine(
                 SmartSwitchResult.Failed -> Unit
                 SmartSwitchResult.Started -> {
                     if (!enabled()) return false
+                    if (!reserve) report(SmartEvent.CheckingPrimary, SmartPhase.CheckingPrimary, link, profile, reason, previous, target)
                     val first = health()
                     val second = if (first != null && first != SmartProbe.Healthy) {
                         delay(2_000L)
@@ -206,8 +212,13 @@ internal class SmartConnectEngine(
                     } else null
                     if (!enabled()) return false
                     if (!confirmsSmartFailure(first, second)) {
-                        val event = if (first == SmartProbe.Healthy || second == SmartProbe.Healthy)
-                            SmartEvent.Restored else SmartEvent.StartedUnverified
+                        val event = when {
+                            reserve -> SmartEvent.ReserveConnected
+                            previous != target && profile == ProfileMode.Wifi -> SmartEvent.SwitchedWifi
+                            previous != target && profile == ProfileMode.Mobile -> SmartEvent.SwitchedMobile
+                            first == SmartProbe.Healthy || second == SmartProbe.Healthy -> SmartEvent.Restored
+                            else -> SmartEvent.StartedUnverified
+                        }
                         report(event, null, link, profile, reason, previous, target)
                         return true
                     }
@@ -231,9 +242,14 @@ internal class SmartConnectEngine(
         val previous = phase
         phase = state
         publish()
-        if (event in setOf(SmartEvent.Protection, SmartEvent.Outage, SmartEvent.Reserve, SmartEvent.Restored) &&
-            (state != previous || event == SmartEvent.Restored)
-        ) notify(event)
+        if (event in setOf(SmartEvent.SwitchedWifi, SmartEvent.SwitchedMobile, SmartEvent.ReserveConnected, SmartEvent.Restored) ||
+            (state != previous && event in setOf(SmartEvent.Protection, SmartEvent.Outage, SmartEvent.Exhausted))
+        ) {
+            if (event in setOf(SmartEvent.SwitchedWifi, SmartEvent.SwitchedMobile, SmartEvent.ReserveConnected, SmartEvent.Restored)) {
+                notified.removeAll { it.first == SmartEvent.Outage }
+            }
+            if (notified.add(event to to)) notify(event)
+        }
     }
 
     private fun notify(event: SmartEvent) {

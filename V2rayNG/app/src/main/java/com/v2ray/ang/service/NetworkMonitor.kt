@@ -106,6 +106,19 @@ class NetworkMonitor(
         }
     }
 
+    /** Request fresh location-sensitive capabilities after a permission change. */
+    fun refreshWifiIdentity() {
+        val publish = physicalLink ?: return
+        try {
+            if (registered) connectivity.unregisterNetworkCallback(callback)
+            registered = false
+            publish(null, null)
+            register()
+        } catch (error: RuntimeException) {
+            LogUtil.w(AppConfig.TAG, "NetworkMonitor: Could not refresh Wi-Fi identity", error)
+        }
+    }
+
     /**
      * Stops watching and drops the tracked state. Safe to call more than once.
      */

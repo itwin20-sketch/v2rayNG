@@ -73,6 +73,9 @@ import com.v2ray.ang.ui.mobile.main.ConnectionProfiles
 import com.v2ray.ang.ui.mobile.main.ConnectionProfilesStorage
 import com.v2ray.ang.ui.mobile.main.ProfileMode
 import com.v2ray.ang.ui.mobile.main.ProfileNetwork
+import com.v2ray.ang.ui.mobile.main.profileMeasurementNetwork
+import com.v2ray.ang.ui.mobile.main.SmartPhase
+import com.v2ray.ang.ui.mobile.main.SmartEvent
 import com.v2ray.ang.ui.mobile.main.ProfileServer
 import com.v2ray.ang.ui.mobile.main.ServerRegion
 import com.v2ray.ang.ui.mobile.main.SmartOptions
@@ -190,11 +193,14 @@ private fun ProfileEditor(
     var editing by rememberSaveable { mutableStateOf(ProfileMode.Wifi) }
     var picker by rememberSaveable { mutableStateOf<String?>(null) }
     var trustedInput by rememberSaveable { mutableStateOf("") }
+    var renamingWifi by rememberSaveable { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val serverNames = remember(state.servers) { state.servers.associateBy(ProfileServer::guid) }
     val rules = draft.rules(editing)
-    val measurementNetwork = if (editing == ProfileMode.Wifi) ProfileNetwork.Wifi else ProfileNetwork.Mobile
+    val measurementNetwork = requireNotNull(profileMeasurementNetwork(editing))
+    val canPing = state.link.network == measurementNetwork && state.pingProgress == null
+    val assignedServers = (listOfNotNull(rules.primary) + rules.reserves).filter(serverNames::containsKey)
     val now = System.currentTimeMillis()
     val content: @Composable ColumnScope.() -> Unit = {
         var advanced by rememberSaveable { mutableStateOf(false) }
@@ -203,7 +209,7 @@ private fun ProfileEditor(
             contentPadding = PaddingValues(bottom = 6.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            if (inlineEditor) item { SmartProfileOverview(state, palette, serverNames) }
+            if (inlineEditor) item { SmartProfileOverview(state, palette, serverNames, onAndroidSettings) }
             item {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     for (option in listOf(ProfileMode.Wifi, ProfileMode.Mobile)) {
@@ -254,6 +260,18 @@ private fun ProfileEditor(
                     ) { updateSmart(smart.copy(maxAttempts = it)) }
                 }
             }
+            if (assignedServers.isNotEmpty() || state.pingProgress != null) item {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(if (state.link.network != measurementNetwork) R.string.relay_sc_ping_network
+                        else R.string.relay_sc_ping_profile, stringResource(measurementNetwork.title())),
+                        Modifier.weight(1f).padding(start = 8.dp), color = palette.secondary,
+                        style = MaterialTheme.typography.labelMedium)
+                    TextButton(enabled = canPing && assignedServers.isNotEmpty(),
+                        onClick = { viewModel.testProfileServers(editing, assignedServers) }) {
+                        Text(state.pingProgress ?: stringResource(R.string.relay_sc_ping_action))
+                    }
+                }
+            }
             item {
                 GlassPreferenceGroup(stringResource(R.string.profile_primary)) {
                     val primary = rules.primary
@@ -261,6 +279,8 @@ private fun ProfileEditor(
                         SettingsMenuItem(title = stringResource(R.string.profile_choose_server), onClick = { picker = "primary" })
                     } else {
                         AssignedProfileServer(serverNames[primary], measurementNetwork, now, palette,
+                            canPing = canPing,
+                            onPing = { viewModel.testProfileServers(editing, listOf(primary)) },
                             onSelect = { picker = "primary" },
                             onRemove = { draft = draft.edit(editing, rules.copy(primary = null)) })
                     }
@@ -270,6 +290,8 @@ private fun ProfileEditor(
                 GlassPreferenceGroup(stringResource(R.string.profile_reserve)) {
                     rules.reserves.forEach { guid ->
                         AssignedProfileServer(serverNames[guid], measurementNetwork, now, palette,
+                            canPing = canPing,
+                            onPing = { viewModel.testProfileServers(editing, listOf(guid)) },
                             onRemove = { draft = draft.edit(editing, rules.copy(reserves = rules.reserves - guid)) })
                     }
                     SettingsMenuItem(title = stringResource(if (rules.reserves.isEmpty())
@@ -292,17 +314,28 @@ private fun ProfileEditor(
                             val entered = ConnectionProfilesStorage.normalizedSsid(trustedInput)
                             val current = state.link.ssid
                             val room = draft.trustedWifi.size < ConnectionProfilesStorage.MAX_TRUSTED
-                            TextButton(enabled = entered != null && room, onClick = {
+                            val oldName = renamingWifi
+                            val validName = entered != null && entered !in draft.trustedWifi && (oldName != null || room)
+                            TextButton(enabled = validName, onClick = {
                                 if (entered != null) {
-                                    draft = draft.copy(trustedWifi = draft.trustedWifi + entered)
+                                    draft = if (oldName == null) draft.copy(trustedWifi = draft.trustedWifi + entered)
+                                        else draft.renameTrustedWifi(oldName, entered)
+                                    renamingWifi = null
                                     trustedInput = ""
                                 }
-                            }) { Text(stringResource(R.string.svc_add_action)) }
+                            }) { Text(stringResource(if (oldName == null) R.string.svc_add_action else R.string.glass_home_save)) }
+                            if (oldName != null) TextButton(onClick = {
+                                renamingWifi = null
+                                trustedInput = ""
+                            }) { Text(stringResource(android.R.string.cancel)) }
                             if (current != null) {
                                 TextButton(enabled = room, onClick = { draft = draft.copy(trustedWifi = draft.trustedWifi + current) }) {
                                     Text(stringResource(R.string.profile_use_wifi, current))
                                 }
-                            } else {
+                            } else if (state.link.network == ProfileNetwork.Wifi) {
+                                Text(stringResource(R.string.relay_sc_ssid_unavailable),
+                                    Modifier.padding(horizontal = 12.dp), color = palette.secondary,
+                                    style = MaterialTheme.typography.bodySmall)
                                 TextButton(onClick = onWifiPermission) { Text(stringResource(R.string.profile_wifi_permission)) }
                             }
                         }
@@ -317,6 +350,11 @@ private fun ProfileEditor(
                             val action = draft.trustedActions[name] ?: TrustedWifiAction.NoAutoConnect
                             TextButton(onClick = { actions = true }) { Text(stringResource(action.label())) }
                             DropdownMenu(actions, { actions = false }) {
+                                DropdownMenuItem(text = { Text(stringResource(R.string.action_edit)) }, onClick = {
+                                    renamingWifi = name
+                                    trustedInput = name
+                                    actions = false
+                                })
                                 TrustedWifiAction.entries.forEach { next ->
                                     DropdownMenuItem(text = { Text(stringResource(next.label())) }, onClick = {
                                         draft = draft.copy(trustedActions = draft.trustedActions + (name to next))
@@ -325,7 +363,13 @@ private fun ProfileEditor(
                                 }
                             }
                         }
-                        TextButton(onClick = { draft = draft.copy(trustedWifi = draft.trustedWifi - name, trustedActions = draft.trustedActions - name) }) {
+                        TextButton(onClick = {
+                            draft = draft.copy(trustedWifi = draft.trustedWifi - name, trustedActions = draft.trustedActions - name)
+                            if (renamingWifi == name) {
+                                renamingWifi = null
+                                trustedInput = ""
+                            }
+                        }) {
                             Text(stringResource(R.string.acc_delete))
                         }
                     }
@@ -419,6 +463,8 @@ private fun AssignedProfileServer(
     now: Long,
     palette: GlassPalette,
     onRemove: () -> Unit,
+    canPing: Boolean,
+    onPing: () -> Unit,
     onSelect: (() -> Unit)? = null,
 ) {
     Row(
@@ -437,6 +483,9 @@ private fun AssignedProfileServer(
             } else {
                 ProfileServerDetails(server, network, now, palette)
             }
+        }
+        if (server != null) IconButton(onClick = onPing, enabled = canPing) {
+            Icon(painterResource(R.drawable.ic_relay_ping), stringResource(R.string.browser_ping_one), Modifier.size(18.dp))
         }
         IconButton(onClick = onRemove) {
             Icon(painterResource(R.drawable.ic_delete_24dp), stringResource(R.string.acc_delete),
@@ -590,6 +639,7 @@ private fun ProfileServerPicker(
 @Composable
 private fun SmartProfileOverview(
     state: ConnectionProfilesState, palette: GlassPalette, names: Map<String, ProfileServer>,
+    onAndroidSettings: () -> Unit,
 ) {
     val phase by SmartConnectStatus.phase.collectAsStateWithLifecycle()
     val revision by SmartJournal.revision.collectAsStateWithLifecycle()
@@ -602,19 +652,36 @@ private fun SmartProfileOverview(
             color = palette.foreground, style = MaterialTheme.typography.labelLarge)
         Text(stringResource(R.string.profile_active, state.applied?.let { stringResource(it.title()) }
             ?: stringResource(R.string.profile_no_active)), color = palette.secondary, style = MaterialTheme.typography.labelSmall)
-        Text(stringResource(if (state.paused) R.string.relay_vpn_paused else when (phase) {
-            com.v2ray.ang.ui.mobile.main.SmartPhase.Unstable -> R.string.smart_event_outage
-            com.v2ray.ang.ui.mobile.main.SmartPhase.Recovering, com.v2ray.ang.ui.mobile.main.SmartPhase.Reserve -> R.string.dock_reconnecting
-            com.v2ray.ang.ui.mobile.main.SmartPhase.NoInternet -> R.string.smart_no_internet
-            com.v2ray.ang.ui.mobile.main.SmartPhase.ProtectionRequired -> R.string.profile_protection_required
-            com.v2ray.ang.ui.mobile.main.SmartPhase.Error -> R.string.profile_failed
-            null -> R.string.relay_sc_waiting
-        }), color = palette.secondary, style = MaterialTheme.typography.labelSmall)
         val rules = state.settings?.let { profiles ->
             profiles.effectiveProfile(state.link.network, state.link.ssid)?.let(profiles::rules)
         }
-        if (rules?.hasAssignedServers == true && rules.candidates(names).isEmpty() && names.isNotEmpty()) {
-            Text(stringResource(R.string.profile_no_server), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
+        val configured = state.settings?.let { settings ->
+            listOf(settings.wifi, settings.mobile).any { it.configured || it.smart.enabled }
+        } == true
+        val status = when {
+            state.paused || state.automationHeld -> R.string.relay_sc_paused
+            !configured || (rules != null && !rules.configured && !rules.smart.enabled) -> R.string.relay_sc_off
+            phase == SmartPhase.ProtectionRequired -> R.string.profile_protection_required
+            phase == SmartPhase.Error -> R.string.profile_no_server
+            phase == SmartPhase.CheckingPrimary -> R.string.relay_sc_check_primary
+            phase == SmartPhase.Reserve -> R.string.smart_reserve
+            phase == SmartPhase.Recovering -> when (last?.takeIf { it.event == SmartEvent.Attempt && it.reason == null }?.profile) {
+                ProfileMode.Wifi -> R.string.relay_sc_switch_wifi
+                ProfileMode.Mobile -> R.string.relay_sc_switch_mobile
+                else -> R.string.smart_recovering
+            }
+            phase == SmartPhase.Unstable -> R.string.smart_unstable
+            !state.link.validated || phase == SmartPhase.NoInternet -> R.string.relay_sc_wait_network
+            rules?.hasAssignedServers == true && rules.candidates(names).isEmpty() && names.isNotEmpty() ->
+                R.string.profile_no_server
+            state.running -> R.string.relay_sc_active
+            else -> R.string.relay_sc_waiting
+        }
+        Text(stringResource(status), color = palette.secondary, style = MaterialTheme.typography.labelSmall)
+        if (phase == SmartPhase.ProtectionRequired && !state.paused && !state.automationHeld) {
+            Text(stringResource(R.string.profile_protection_hint), color = palette.secondary,
+                style = MaterialTheme.typography.bodySmall)
+            TextButton(onClick = onAndroidSettings) { Text(stringResource(R.string.title_system_vpn_settings)) }
         }
         last?.let { entry ->
             val reason = when (entry.reason) {

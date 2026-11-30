@@ -8,6 +8,12 @@ import com.google.gson.JsonParser
 
 internal enum class ProfileMode { Auto, Wifi, Mobile }
 internal enum class ProfileNetwork { Offline, Wifi, Mobile, Other }
+internal fun profileMeasurementNetwork(profile: ProfileMode): ProfileNetwork? = when (profile) {
+    ProfileMode.Wifi -> ProfileNetwork.Wifi
+    ProfileMode.Mobile -> ProfileNetwork.Mobile
+    ProfileMode.Auto -> null
+}
+
 internal enum class TrustedWifiAction { Keep, WifiProfile, NoAutoConnect }
 internal enum class ProfileNetworkAction { Hold, Connect, ProtectedSwitch, RequireProtection }
 
@@ -112,6 +118,14 @@ internal data class ConnectionProfiles(
         if (trustedEnabled && network == ProfileNetwork.Wifi && ssid != null && ssid in trustedWifi)
             trustedActions[ssid] ?: TrustedWifiAction.NoAutoConnect else null
 
+    fun renameTrustedWifi(previous: String, replacement: String): ConnectionProfiles {
+        val name = ConnectionProfilesStorage.normalizedSsid(replacement) ?: return this
+        if (previous !in trustedWifi || name in trustedWifi) return this
+        val action = trustedActions[previous]
+        return copy(trustedWifi = trustedWifi - previous + name,
+            trustedActions = (trustedActions - previous) + if (action == null) emptyMap() else mapOf(name to action))
+    }
+
     fun effectiveProfile(network: ProfileNetwork, ssid: String?): ProfileMode? =
         if (trustedAction(network, ssid) == TrustedWifiAction.WifiProfile) ProfileMode.Wifi else profile(network)
 
@@ -205,7 +219,7 @@ internal object ConnectionProfilesStorage {
     }
 
     fun normalizedSsid(value: String): String? = value.trim().removeSurrounding("\"").takeIf {
-        it.isNotBlank() && it != "<unknown ssid>" && it.toByteArray(Charsets.UTF_8).size <= 32 && it.none(Char::isISOControl)
+        it.isNotBlank() && !it.equals("<unknown ssid>", ignoreCase = true) && it.toByteArray(Charsets.UTF_8).size <= 32 && it.none(Char::isISOControl)
     }
 
     private fun array(values: Iterable<String>) = JsonArray().apply { values.forEach { add(it) } }

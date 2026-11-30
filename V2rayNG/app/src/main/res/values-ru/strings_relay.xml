@@ -178,4 +178,17 @@
     <string name="relay_tile_battery">Аккумулятор</string>
     <string name="relay_ping_tcp_unsupported">TCP неприменим. Выберите реальную задержку для этого профиля.</string>
     <string name="relay_ping_tcp_endpoint">TCP измеряет подключение к входному адресу. Задержка до выхода в этот замер не входит.</string>
+    <string name="relay_sc_ping_profile">Пинг серверов через %1$s</string>
+    <string name="relay_sc_ping_network">Для замера пинга подключитесь к %1$s.</string>
+    <string name="relay_sc_ping_action">Пинг</string>
+    <string name="relay_sc_ssid_unavailable">Android не передал имя Wi-Fi. Проверьте разрешение и включение геолокации. Сеть пока не считается доверенной.</string>
+    <string name="relay_sc_paused">Приостановлен пользователем</string>
+    <string name="relay_sc_off">Выключен</string>
+    <string name="relay_sc_active">Активен</string>
+    <string name="relay_sc_wait_network">Ожидание сети</string>
+    <string name="relay_sc_switch_wifi">Переключение на Wi-Fi</string>
+    <string name="relay_sc_switch_mobile">Переключение на LTE/5G</string>
+    <string name="relay_sc_check_primary">Проверка основного сервера</string>
+    <string name="relay_sc_switched_wifi">Переключился на профиль Wi-Fi</string>
+    <string name="relay_sc_switched_mobile">Переключился на профиль LTE/5G</string>
 </resources>

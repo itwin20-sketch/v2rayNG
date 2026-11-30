@@ -918,6 +918,10 @@ object CoreServiceManager {
                     }
                 }
 
+                AppConfig.MSG_PROFILE_WIFI_PERMISSION_CHANGED -> {
+                    networkMonitor?.refreshWifiIdentity()
+                }
+
                 AppConfig.MSG_PROFILE_SETTINGS_CHANGED -> {
                     smartSession?.settings?.update { it + 1 }
                 }

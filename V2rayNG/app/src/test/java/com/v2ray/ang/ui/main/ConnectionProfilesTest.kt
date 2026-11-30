@@ -10,6 +10,8 @@ import com.v2ray.ang.ui.mobile.main.catalogProfileRules
 import com.v2ray.ang.ui.mobile.main.ProfileRules
 import com.v2ray.ang.ui.mobile.main.ProfileServer
 import com.v2ray.ang.ui.mobile.main.ServerRegion
+import com.v2ray.ang.ui.mobile.main.TrustedWifiAction
+import com.v2ray.ang.ui.mobile.main.profileMeasurementNetwork
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
@@ -17,6 +19,30 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class ConnectionProfilesTest {
+    @Test
+    fun trustedWifiRenamePreservesRuleAndUnreadableSsidDoesNotMatch() {
+        val settings = ConnectionProfiles(mode = ProfileMode.Mobile, wifi = ProfileRules(autoConnect = true),
+            mobile = ProfileRules(autoConnect = true), trustedEnabled = true, trustedWifi = setOf("Home", "Guest", "Work"),
+            trustedActions = mapOf("Home" to TrustedWifiAction.WifiProfile, "Guest" to TrustedWifiAction.Keep))
+        val renamed = settings.renameTrustedWifi("Home", "New home")
+        val restored = ConnectionProfilesStorage.decode(ConnectionProfilesStorage.encode(renamed))
+        assertNull(restored.trustedAction(ProfileNetwork.Wifi, null))
+        assertNull(restored.trustedAction(ProfileNetwork.Wifi, "Home"))
+        assertEquals(ProfileMode.Wifi, restored.effectiveProfile(ProfileNetwork.Wifi, "New home"))
+        assertEquals(TrustedWifiAction.Keep, restored.trustedAction(ProfileNetwork.Wifi, "Guest"))
+        assertFalse(restored.canAutoConnect(ProfileMode.Mobile, ProfileNetwork.Wifi, "Work"))
+        assertNull(restored.trustedAction(ProfileNetwork.Mobile, "New home"))
+        assertNull(ConnectionProfilesStorage.normalizedSsid("<UNKNOWN SSID>"))
+        assertEquals(restored, restored.renameTrustedWifi("New home", "Guest"))
+    }
+
+    @Test
+    fun pingNetworkComesFromTheExplicitProfileWhenReadingMeasurements() {
+        assertEquals(ProfileNetwork.Wifi, profileMeasurementNetwork(ProfileMode.Wifi))
+        assertEquals(ProfileNetwork.Mobile, profileMeasurementNetwork(ProfileMode.Mobile))
+        assertNull(profileMeasurementNetwork(ProfileMode.Auto))
+    }
+
     @Test
     fun autoUsesPhysicalTransportAndPinnedModeUsesItsOwnRules() {
         val settings = ConnectionProfiles(wifi = ProfileRules(primary = "wifi"), mobile = ProfileRules(primary = "lte"))
