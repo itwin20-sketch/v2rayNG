@@ -20,6 +20,8 @@ data class GitHubRelease(
         @SerializedName("name")
         val name: String,
         @SerializedName("browser_download_url")
-        val browserDownloadUrl: String
+        val browserDownloadUrl: String,
+        val size: Long = -1,
+        val digest: String? = null,
     )
 }

@@ -102,4 +102,27 @@
     <string name="relay_apps_reset_preset">Восстановить состав</string>
     <string name="relay_apps_add_selected">Добавить текущий выбор</string>
     <string name="relay_apps_save">Сохранить</string>
+    <string name="relay_ota_available">Доступно обновление RELAY</string>
+    <string name="relay_ota_installed">Установлена %1$s</string>
+    <string name="relay_ota_latest">Последняя версия %1$s</string>
+    <string name="relay_ota_size">Размер APK %1$s</string>
+    <string name="relay_ota_unchecked">Неизвестно</string>
+    <string name="relay_ota_last_check">Последняя проверка %1$s</string>
+    <string name="relay_ota_auto">Проверять автоматически</string>
+    <string name="relay_ota_changes">Что нового</string>
+    <string name="relay_ota_incompatible">Совместимый APK не найден</string>
+    <string name="relay_ota_later">Позже</string>
+    <string name="relay_ota_skip">Пропустить эту версию</string>
+    <string name="relay_ota_skipped">Версия пропущена</string>
+    <string name="relay_ota_space">Недостаточно свободного места</string>
+    <string name="relay_ota_rejected">APK не прошёл проверку</string>
+    <string name="relay_ota_download_error">Загрузка не удалась. Проверьте соединение и повторите попытку.</string>
+    <string name="relay_ota_verified">APK проверен. Android может остановить VPN при установке.</string>
+    <string name="relay_ota_install">Установить</string>
+    <string name="relay_ota_progress">%1$d%% · %2$s / %3$s</string>
+    <string name="relay_ota_install_error">Установщик Android недоступен</string>
+    <string name="relay_ota_repository">Официальный репозиторий RELAY</string>
+    <string name="relay_ota_permission_title">Разрешить установку из RELAY</string>
+    <string name="relay_ota_permission">В настройках Android разрешите установку из этого источника. Затем вернитесь к установке проверенного обновления.</string>
+    <string name="relay_ota_settings">Открыть настройки</string>
 </resources>

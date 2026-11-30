@@ -29,6 +29,7 @@ import com.v2ray.ang.ui.mobile.AboutActivity
 import com.v2ray.ang.ui.mobile.BackupActivity
 import com.v2ray.ang.ui.mobile.base.VpnConnectionActivity
 import com.v2ray.ang.ui.mobile.CheckUpdateActivity
+import com.v2ray.ang.ui.mobile.RelayUpdateOffer
 import com.v2ray.ang.ui.mobile.LogcatActivity
 import com.v2ray.ang.ui.mobile.DiagnosticsActivity
 import com.v2ray.ang.vm.MainViewModel
@@ -135,6 +136,7 @@ open class MainActivity : VpnConnectionActivity() {
     override fun ScreenContent() {
         BackHandler { moveTaskToBack(false) }
         MainContent(mainViewModel, ::handleMainAction, ::navigateTo)
+        RelayUpdateOffer()
     }
 
     @Composable

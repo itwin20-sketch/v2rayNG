@@ -6,5 +6,8 @@ data class CheckUpdateResult(
     val releaseNotes: String? = null,
     val downloadUrl: String? = null,
     val error: String? = null,
-    val isPreRelease: Boolean = false
+    val abi: String? = null,
+    val size: Long = -1,
+    val sha256: String? = null,
+    val checksumUrl: String? = null,
 )

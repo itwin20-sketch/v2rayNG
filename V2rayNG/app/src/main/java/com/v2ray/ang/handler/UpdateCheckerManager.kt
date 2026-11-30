@@ -1,6 +1,7 @@
 package com.v2ray.ang.handler
 
 import android.content.Context
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.os.Build
@@ -8,16 +9,26 @@ import androidx.core.content.pm.PackageInfoCompat
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.dto.CheckUpdateResult
 import com.v2ray.ang.dto.GitHubRelease
-import com.v2ray.ang.dto.UrlContentRequest
-import com.v2ray.ang.util.HttpUtil
 import com.v2ray.ang.util.JsonUtil
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
 import java.io.File
+import java.io.IOException
+import java.security.MessageDigest
+import java.util.concurrent.TimeUnit
 import java.util.zip.ZipFile
 
 object UpdateCheckerManager {
+    const val REPOSITORY = "https://github.com/itwin20-sketch/v2rayNG"
+    private const val MAX_APK = 256L * 1024 * 1024
     private val relayTag = Regex("""relay-v(\d+\.\d+\.\d+)""")
+    private val sha = Regex("[0-9a-fA-F]{64}")
+    private val client = OkHttpClient.Builder().followRedirects(false)
+        .connectTimeout(10, TimeUnit.SECONDS).readTimeout(12, TimeUnit.SECONDS).build()
 
     internal fun relayVersion(tag: String): String? = relayTag.matchEntire(tag)?.groupValues?.get(1)
 
@@ -38,76 +49,200 @@ object UpdateCheckerManager {
             .find(body)?.value
     }
 
-    suspend fun checkForUpdate(context: Context, includePreRelease: Boolean): CheckUpdateResult =
-        withContext(Dispatchers.IO) {
-            // The repository also publishes upstream builds. Inspect only the RELAY tag namespace.
-            val url = AppConfig.APP_API_URL + "?per_page=100"
-            val response = HttpUtil.getUrlContent(UrlContentRequest(url = url, timeout = 5000))
-                ?: HttpUtil.getUrlContent(proxied(url, 5000))
-                ?: error("RELAY release listing unavailable")
-            val releases = JsonUtil.fromJsonSafe(response, Array<GitHubRelease>::class.java)
-                ?: error("Invalid RELAY release listing")
-            val eligible = releases.mapNotNull { release ->
-                val version = relayVersion(release.tagName)
-                if (version == null || release.draft || (!includePreRelease && release.prerelease)) null
-                else version to release
-            }
-            if (eligible.isEmpty()) return@withContext CheckUpdateResult(false, error = "no_releases")
-            val installed = installedPackage(context)
-            val latest = eligible.reduce { best, item ->
-                if (newerVersion(item.first, best.first)) item else best
-            }
-            val (version, release) = latest
-            if (!newerVersion(version, installed.versionName.orEmpty())) return@withContext CheckUpdateResult(false)
+    internal fun isTrustedTransport(url: String): Boolean {
+        val parsed = url.toHttpUrlOrNull() ?: return false
+        return parsed.isHttps && parsed.port == 443 && parsed.username.isEmpty() && parsed.password.isEmpty() &&
+            parsed.host in setOf("api.github.com", "github.com", "raw.githubusercontent.com",
+                "release-assets.githubusercontent.com", "objects.githubusercontent.com")
+    }
 
-            val apk = Build.SUPPORTED_ABIS.firstNotNullOfOrNull { abi ->
-                relayDownload(release.body.orEmpty(), version, abi)?.let { abi to it }
-            } ?: error("No compatible RELAY APK")
-            verifyArtifact(context, installed, version, apk.first, apk.second)
-            CheckUpdateResult(true, version, release.body, apk.second, isPreRelease = release.prerelease)
+    internal fun selectRelease(
+        releases: List<GitHubRelease>, installed: String, abis: List<String>, skipped: String?,
+    ): CheckUpdateResult {
+        val eligible = releases.mapNotNull { release ->
+            val version = relayVersion(release.tagName) ?: return@mapNotNull null
+            if (release.draft || release.prerelease) null else version to release
+        }.sortedWith { a, b ->
+            when {
+                newerVersion(a.first, b.first) -> -1
+                newerVersion(b.first, a.first) -> 1
+                else -> 0
+            }
         }
-
-    private fun proxied(url: String, timeout: Int) = UrlContentRequest(
-        url = url, timeout = timeout, httpPort = SettingsManager.getHttpPort(),
-        proxyUsername = SettingsManager.getSocksUsername(), proxyPassword = SettingsManager.getSocksPassword(),
-    )
-
-    @Suppress("DEPRECATION") // API 24–27 use GET_SIGNATURES; newer versions expose SigningInfo.
-    private fun installedPackage(context: Context) =
-        context.packageManager.getPackageInfo(context.packageName, signerFlags())
-
-    @Suppress("DEPRECATION") // API 24–27 use the legacy flags overload.
-    private fun verifyArtifact(context: Context, installed: PackageInfo, version: String, abi: String, url: String) {
-        val candidate = File.createTempFile("relay-update-", ".apk", context.cacheDir)
-        try {
-            check(HttpUtil.downloadToFile(UrlContentRequest(url = url, timeout = 15000), candidate) ||
-                HttpUtil.downloadToFile(proxied(url, 15000), candidate)) { "Cannot download RELAY APK" }
-            val info = context.packageManager.getPackageArchiveInfo(candidate.absolutePath, signerFlags())
-                ?: error("Cannot read RELAY APK")
-            check(info.packageName == installed.packageName && info.versionName == version &&
-                PackageInfoCompat.getLongVersionCode(info) > PackageInfoCompat.getLongVersionCode(installed)) {
-                "RELAY package or version mismatch"
+        val latest = eligible.firstOrNull()?.first ?: return CheckUpdateResult(false, error = "no_releases")
+        val newer = eligible.filter { newerVersion(it.first, installed) }
+        for ((version, release) in newer) {
+            if (version == skipped) continue
+            val body = release.body.orEmpty()
+            for (abi in abis) {
+                val filename = "RELAY-$version-$abi.apk"
+                val expected = "$REPOSITORY/releases/download/relay-v$version/$filename"
+                val asset = release.assets.orEmpty().firstOrNull {
+                    it.name == filename && it.browserDownloadUrl == expected && it.size <= MAX_APK
+                }
+                val url = asset?.browserDownloadUrl ?: relayDownload(body, version, abi) ?: continue
+                val checksum = release.assets.orEmpty().firstOrNull {
+                    it.name == "$filename.sha256" && it.browserDownloadUrl == "$expected.sha256"
+                }?.browserDownloadUrl
+                val digest = asset?.digest?.takeIf(String::isNotBlank)?.removePrefix("sha256:")
+                    ?: Regex("""(?im)^SHA-256(?: APK)?\s+`?([a-f0-9]{64})`?""").find(body)?.groupValues?.get(1)
+                        ?.takeIf { asset == null || release.assets.orEmpty().count { it.name.endsWith(".apk") } == 1 }
+                return CheckUpdateResult(true, version, releaseNotes(body), url, abi = abi,
+                    size = asset?.size ?: -1, sha256 = digest, checksumUrl = checksum)
             }
-            val currentSigners = signers(installed)
-            check(currentSigners.isNotEmpty() && signers(info) == currentSigners) { "RELAY signing mismatch" }
-            ZipFile(candidate).use { apk ->
-                check(apk.entries().asSequence().any { it.name.startsWith("lib/$abi/") && it.name.endsWith(".so") }) {
-                    "RELAY APK architecture mismatch"
+        }
+        return CheckUpdateResult(false, latest, releaseNotes = releaseNotes(eligible.first().second.body.orEmpty()),
+            error = when {
+                newer.any { it.first != skipped } -> "incompatible"
+                newer.isNotEmpty() -> "skipped"
+                else -> null
+            })
+    }
+
+    private fun releaseNotes(body: String): String = body.lineSequence().filterNot {
+        it.contains("raw.githubusercontent.com") || it.trimStart().startsWith("SHA-256", true)
+    }.joinToString("\n").trim().take(6000)
+
+    internal fun findUpdate(context: Context, skipped: String?): CheckUpdateResult {
+        if (context.packageName != "com.v2ray.ang.glass") return CheckUpdateResult(false, error = "incompatible")
+        val releaseJson = open(AppConfig.APP_API_URL + "?per_page=100").use { response ->
+            readText(response, 4_000_000)
+        }
+        val releases = JsonUtil.fromJsonSafe(releaseJson, Array<GitHubRelease>::class.java)
+            ?: throw IOException("Invalid release listing")
+        val result = selectRelease(releases.toList(), installedPackage(context).versionName.orEmpty(),
+            Build.SUPPORTED_ABIS.toList(), skipped)
+        if (result.downloadUrl == null || result.size > 0) return result
+        val size = try {
+            open(result.downloadUrl, head = true).use { it.header("Content-Length")?.toLongOrNull() ?: -1 }
+        } catch (_: IOException) { -1 }
+        return result.copy(size = size)
+    }
+
+    internal suspend fun download(
+        context: Context, update: CheckUpdateResult, progress: (Long, Long) -> Unit,
+    ): File {
+        val url = requireNotNull(update.downloadUrl)
+        val expected = update.checksumUrl?.let {
+            val declared = open(it).use { response -> readText(response, 4096) }
+                .trim().substringBefore(' ').substringBefore('\t')
+            check(sha.matches(declared) && checksumMatches(update.sha256, declared)) { "Invalid published checksum" }
+            declared
+        } ?: update.sha256
+        val destination = File(context.cacheDir, "relay-ota")
+        check(destination.isDirectory || destination.mkdirs())
+        destination.listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > 86_400_000 }?.forEach(File::delete)
+        if (update.size > 0 && destination.usableSpace < update.size) throw NoSpace()
+        val candidate = File.createTempFile("relay-", ".apk", destination)
+        var verified = false
+        try {
+            val digest = MessageDigest.getInstance("SHA-256")
+            open(url).use { response ->
+                val body = response.body
+                val total = body.contentLength().takeIf { it > 0 } ?: update.size
+                val expectedSize = update.size.takeIf { it > 0 } ?: total
+                if (total > MAX_APK || expectedSize > MAX_APK) throw IOException("APK too large")
+                if (total > 0 && destination.usableSpace < total) throw NoSpace()
+                body.byteStream().use { input ->
+                    candidate.outputStream().use { output ->
+                        val bytes = ByteArray(64 * 1024)
+                        var loaded = 0L
+                        var lastUpdate = 0L
+                        progress(0, total)
+                        while (true) {
+                            currentCoroutineContext().ensureActive()
+                            val count = input.read(bytes)
+                            if (count < 0) break
+                            loaded += count
+                            if (loaded > MAX_APK || (expectedSize > 0 && loaded > expectedSize)) throw IOException("APK size mismatch")
+                            if (destination.usableSpace < count) throw NoSpace()
+                            output.write(bytes, 0, count)
+                            digest.update(bytes, 0, count)
+                            val now = android.os.SystemClock.elapsedRealtime()
+                            if (now - lastUpdate >= 150) {
+                                progress(loaded, total)
+                                lastUpdate = now
+                            }
+                        }
+                        check(expectedSize <= 0 || loaded == expectedSize) { "Incomplete download" }
+                        progress(loaded, if (total > 0) total else loaded)
+                    }
                 }
             }
+            val actual = digest.digest().joinToString("") { "%02x".format(it) }
+            if (!checksumMatches(expected, actual)) throw Rejected()
+            verifyArtifact(context, candidate, update)
+            currentCoroutineContext().ensureActive()
+            verified = true
+            return candidate
         } finally {
-            candidate.delete()
+            if (!verified) candidate.delete()
         }
     }
 
-    @Suppress("DEPRECATION") // GET_SIGNATURES is mandatory for API 24–27.
+    internal fun checksumMatches(expected: String?, actual: String): Boolean =
+        expected == null || (sha.matches(expected) && expected.equals(actual, ignoreCase = true))
+
+    private fun open(address: String, head: Boolean = false): Response {
+        var url = address
+        repeat(6) {
+            if (!isTrustedTransport(url)) throw IOException("Untrusted release host")
+            val request = Request.Builder().url(url).apply { if (head) head() }.build()
+            val response = client.newCall(request).execute()
+            if (response.isSuccessful) return response
+            val location = response.use {
+                if (it.isRedirect) it.header("Location")?.let(it.request.url::resolve)?.toString() else null
+            }
+            url = location ?: throw IOException("GitHub HTTP ${response.code}")
+        }
+        throw IOException("Too many release redirects")
+    }
+
+    private fun readText(response: Response, limit: Int): String {
+        val source = response.body.source()
+        if (source.request((limit + 1).toLong())) throw IOException("Response too large")
+        return source.readUtf8()
+    }
+
+    @Suppress("DEPRECATION") // API 24–27 require the legacy signature flags.
+    private fun installedPackage(context: Context) =
+        context.packageManager.getPackageInfo(context.packageName, signerFlags())
+
+    @Suppress("DEPRECATION") // This overload supports every RELAY Android version.
+    internal fun verifyArtifact(context: Context, apk: File, update: CheckUpdateResult) {
+        val installed = installedPackage(context)
+        val info = context.packageManager.getPackageArchiveInfo(apk.absolutePath, signerFlags()) ?: throw Rejected()
+        val app = info.applicationInfo ?: throw Rejected()
+        val abi = update.abi ?: throw Rejected()
+        val compatible = ZipFile(apk).use { zip ->
+            val packaged = zip.entries().asSequence().mapNotNull {
+                it.name.split('/').takeIf { parts -> parts.size == 3 && parts[0] == "lib" && parts[2].endsWith(".so") }?.get(1)
+            }.toSet()
+            abi in packaged && abi in Build.SUPPORTED_ABIS
+        }
+        if (!isUpgrade(info.packageName, info.versionName, PackageInfoCompat.getLongVersionCode(info),
+                installed.packageName, installed.versionName.orEmpty(), PackageInfoCompat.getLongVersionCode(installed),
+                update.latestVersion, app.minSdkVersion, Build.VERSION.SDK_INT,
+                app.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0, compatible) ||
+            signers(installed).isEmpty() || signers(installed) != signers(info)
+        ) throw Rejected()
+    }
+
+    internal fun isUpgrade(
+        pkg: String?, version: String?, code: Long, installedPkg: String, installedVersion: String, installedCode: Long,
+        expected: String?, minSdk: Int, sdk: Int, debug: Boolean, compatibleAbi: Boolean,
+    ) = pkg == installedPkg && version != null && version == expected && newerVersion(version, installedVersion) &&
+        code > installedCode && minSdk <= sdk && !debug && compatibleAbi
+
+    @Suppress("DEPRECATION") // GET_SIGNATURES is required on API 24–27.
     private fun signerFlags() = if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES
         else PackageManager.GET_SIGNATURES
 
     @Suppress("DEPRECATION") // The legacy signature field is used only on API 24–27.
     private fun signers(info: PackageInfo) = if (Build.VERSION.SDK_INT >= 28) {
         info.signingInfo?.apkContentsSigners.orEmpty().toSet()
-    } else {
-        info.signatures.orEmpty().toSet()
-    }
+    } else info.signatures.orEmpty().toSet()
+
+    internal class NoSpace : IOException()
+    internal class Rejected : IOException()
 }

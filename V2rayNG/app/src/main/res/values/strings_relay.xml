@@ -102,4 +102,27 @@
     <string name="relay_apps_reset_preset">Restore defaults</string>
     <string name="relay_apps_add_selected">Add current selection</string>
     <string name="relay_apps_save">Save</string>
+    <string name="relay_ota_available">RELAY update available</string>
+    <string name="relay_ota_installed">Installed %1$s</string>
+    <string name="relay_ota_latest">Latest version %1$s</string>
+    <string name="relay_ota_size">APK size %1$s</string>
+    <string name="relay_ota_unchecked">Unknown</string>
+    <string name="relay_ota_last_check">Last check %1$s</string>
+    <string name="relay_ota_auto">Check automatically</string>
+    <string name="relay_ota_changes">Release notes</string>
+    <string name="relay_ota_incompatible">No compatible release APK</string>
+    <string name="relay_ota_later">Later</string>
+    <string name="relay_ota_skip">Skip this version</string>
+    <string name="relay_ota_skipped">Version skipped</string>
+    <string name="relay_ota_space">Not enough free storage</string>
+    <string name="relay_ota_rejected">The APK failed verification</string>
+    <string name="relay_ota_download_error">Download failed. Check the connection and try again.</string>
+    <string name="relay_ota_verified">APK verified. Android may stop VPN during installation.</string>
+    <string name="relay_ota_install">Install</string>
+    <string name="relay_ota_progress">%1$d%% · %2$s / %3$s</string>
+    <string name="relay_ota_install_error">Android installer unavailable</string>
+    <string name="relay_ota_repository">Official RELAY repository</string>
+    <string name="relay_ota_permission_title">Allow installation from RELAY</string>
+    <string name="relay_ota_permission">In Android settings, allow installs from this source. Then return to install the verified update.</string>
+    <string name="relay_ota_settings">Open settings</string>
 </resources>
