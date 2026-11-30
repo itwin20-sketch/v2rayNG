@@ -36,17 +36,17 @@ internal data class GlassPalette(
 )
 
 private val lightGlass = GlassPalette(
-    backdropTop = Color(0xFFEDEEF2),
-    backdropBottom = Color(0xFFE8EAF0),
+    backdropTop = Color(0xFFF0EFEB),
+    backdropBottom = Color(0xFFEAE9E5),
     foreground = Color(0xFF30343C),
-    secondary = Color(0xFF5C6572),
+    secondary = Color(0xFF5E646E),
     accent = Color(0xFF346E64),
     traffic = Color(0xFF456E68),
     connected = Color(0xFF31695F),
-    surfaceTop = Color(0xFFF7F7FA),
-    surfaceBottom = Color(0xFFE2E5EA),
-    edgeShadow = Color(0xFFD4D7DE),
-    navigationSurface = Color(0xFFF1F2F6),
+    surfaceTop = Color(0xFFF8F7F4),
+    surfaceBottom = Color(0xFFE5E4E0),
+    edgeShadow = Color(0xFFD7D5D1),
+    navigationSurface = Color(0xFFEEEDE9),
 )
 
 private val darkGlass = GlassPalette(

@@ -142,38 +142,86 @@ private fun PresetEditor(
     var name by remember(preset.id) { mutableStateOf(preset.name) }
     var packages by remember(preset.id) { mutableStateOf(preset.packages) }
     var query by remember(preset.id) { mutableStateOf("") }
+    var addQuery by remember(preset.id) { mutableStateOf("") }
+    var adding by remember(preset.id) { mutableStateOf(false) }
+    var pending by remember(preset.id) { mutableStateOf(emptySet<String>()) }
     val standard = SmartAppPresets.defaults.firstOrNull { it.id == preset.id }
-    val choices = remember(apps, packages, query) {
-        val known = apps.mapTo(hashSetOf(), AppInfo::packageName)
-        val all = apps + (packages - known).map { AppInfo(it, it, false, 0) }
-        all.filter { it.appName.contains(query, true) || it.packageName.contains(query, true) }
+    val installed = remember(apps) { apps.associateBy(AppInfo::packageName) }
+    val search = if (adding) addQuery else query
+    val choices = remember(apps, installed, packages, adding, search) {
+        val source = if (adding) apps.filterNot { it.packageName in packages }
+        else packages.map { installed[it] ?: AppInfo(it, it, false, 0) }
+        source.filter { it.appName.contains(search, true) || it.packageName.contains(search, true) }
+    }
+    fun close() {
+        if (adding) {
+            adding = false
+            pending = emptySet()
+        } else onClose()
     }
     AlertDialog(
-        onDismissRequest = onClose,
-        title = { Text(if (standard != null) presetName(preset) else stringResource(R.string.action_edit)) },
+        onDismissRequest = ::close,
+        title = {
+            Text(when {
+                adding -> stringResource(R.string.relay_apps_apply)
+                standard != null -> presetName(preset)
+                else -> stringResource(R.string.action_edit)
+            })
+        },
         text = {
             Column {
-                if (standard == null) OutlinedTextField(name, { name = it }, singleLine = true,
+                if (!adding && standard == null) OutlinedTextField(name, { name = it }, singleLine = true,
                     label = { Text(stringResource(R.string.relay_apps_preset_name)) })
-                OutlinedTextField(query, { query = it }, singleLine = true,
+                OutlinedTextField(search, { if (adding) addQuery = it else query = it }, singleLine = true,
                     label = { Text(stringResource(R.string.menu_item_search)) })
-                if (standard != null) TextButton(onClick = { packages = standard.packages }) {
-                    Text(stringResource(R.string.relay_apps_reset_preset))
+                Text(
+                    stringResource(R.string.relay_apps_selected, if (adding) pending.size else packages.size),
+                    Modifier.padding(top = 8.dp),
+                    style = MaterialTheme.typography.labelMedium,
+                )
+                if (!adding) {
+                    TextButton(onClick = {
+                        addQuery = ""
+                        pending = emptySet()
+                        adding = true
+                    }) { Text(stringResource(R.string.relay_apps_apply)) }
+                    if (standard != null) TextButton(onClick = { packages = standard.packages }) {
+                        Text(stringResource(R.string.relay_apps_reset_preset))
+                    }
+                    if (preset.id == "mine" || standard == null) TextButton(onClick = { packages = packages + selectedPackages }) {
+                        Text(stringResource(R.string.relay_apps_add_selected))
+                    }
                 }
-                if (preset.id == "mine" || standard == null) TextButton(onClick = { packages = packages + selectedPackages }) {
-                    Text(stringResource(R.string.relay_apps_add_selected))
-                }
-                LazyColumn(Modifier.heightIn(max = 248.dp)) {
-                    items(choices, key = AppInfo::packageName) { app ->
-                        AppListItem(app.appName, app.packageName, null, app.packageName in packages,
-                            onCheckedChange = { enabled -> packages = if (enabled) packages + app.packageName else packages - app.packageName },
-                            showPackageName = false)
+                key(adding) {
+                    LazyColumn(Modifier.heightIn(max = 248.dp)) {
+                        if (choices.isEmpty()) item {
+                            Text(stringResource(R.string.relay_apps_empty),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.bodySmall)
+                        }
+                        items(choices, key = AppInfo::packageName) { app ->
+                            val id = app.packageName
+                            AppListItem(app.appName, id, null, id in (if (adding) pending else packages),
+                                onCheckedChange = { enabled ->
+                                    if (adding) pending = if (enabled) pending + id else pending - id
+                                    else if (!enabled) packages = packages - id
+                                },
+                                showPackageName = false)
+                        }
                     }
                 }
             }
         },
-        confirmButton = { Button(onClick = { onSave(preset.copy(name = name.trim(), packages = packages)) },
-            enabled = standard != null || name.isNotBlank()) { Text(stringResource(R.string.relay_apps_save)) } },
-        dismissButton = { TextButton(onClick = onClose) { Text(stringResource(android.R.string.cancel)) } },
+        confirmButton = {
+            if (adding) {
+                Button(onClick = { packages = packages + pending; close() }, enabled = pending.isNotEmpty()) {
+                    Text(stringResource(R.string.relay_apps_apply))
+                }
+            } else {
+                Button(onClick = { onSave(preset.copy(name = name.trim(), packages = packages)) },
+                    enabled = standard != null || name.isNotBlank()) { Text(stringResource(R.string.relay_apps_save)) }
+            }
+        },
+        dismissButton = { TextButton(onClick = ::close) { Text(stringResource(android.R.string.cancel)) } },
     )
 }

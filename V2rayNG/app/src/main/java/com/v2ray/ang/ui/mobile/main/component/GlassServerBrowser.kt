@@ -9,7 +9,17 @@ import com.v2ray.ang.ui.mobile.compose.relayGesturesEnabled
 import com.v2ray.ang.ui.mobile.compose.relayHaptic
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.progressSemantics
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.alpha
@@ -605,6 +615,24 @@ private fun RelaySubscriptionChoices(
 }
 
 @Composable
+private fun ServerPingSpinner(color: Color) {
+    val transition = rememberInfiniteTransition(label = "server ping")
+    val angle by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(durationMillis = 1050, easing = LinearEasing)),
+        label = "server ping rotation",
+    )
+    Canvas(Modifier.size(13.dp).progressSemantics()) {
+        val stroke = 1.5.dp.toPx()
+        drawArc(color, startAngle = angle - 90f, sweepAngle = 105f, useCenter = false,
+            topLeft = Offset(stroke / 2, stroke / 2),
+            size = Size(size.width - stroke, size.height - stroke),
+            style = Stroke(width = stroke, cap = StrokeCap.Round))
+    }
+}
+
+@Composable
 private fun GlassBrowserServerRow(
     candidate: ServerCandidate,
     row: ServerRowUiModel,
@@ -711,8 +739,7 @@ private fun GlassBrowserServerRow(
                 Box(Modifier.width(76.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.3f)),
                     contentAlignment = Alignment.CenterEnd) {
                     if (ping.second && visible) {
-                        CircularProgressIndicator(Modifier.size(13.dp), color = palette.accent,
-                            strokeWidth = 1.5.dp)
+                        ServerPingSpinner(palette.accent)
                     } else {
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.alpha(alpha.value)) {
                             if (stale && value != 0L) {

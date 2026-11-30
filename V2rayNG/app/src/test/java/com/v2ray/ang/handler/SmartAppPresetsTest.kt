@@ -12,6 +12,18 @@ import org.junit.jupiter.api.Test
 
 class SmartAppPresetsTest {
     @Test
+    fun `built in categories match exact package IDs only`() {
+        val installed = setOf("org.telegram.messenger", "org.telegram.messenger.fake", "com.whatsapp.w4b",
+            "com.google.android.apps.bard", "com.instagram.android", "com.google.android.youtube")
+        val defaults = SmartAppPresets.defaults
+        assertEquals(setOf("org.telegram.messenger", "com.whatsapp.w4b"),
+            SmartAppPresets.installed(defaults, setOf("messengers"), installed))
+        assertEquals(setOf("com.google.android.apps.bard"), SmartAppPresets.installed(defaults, setOf("ai"), installed))
+        assertEquals(setOf("com.instagram.android"), SmartAppPresets.installed(defaults, setOf("social"), installed))
+        assertEquals(setOf("com.google.android.youtube"), SmartAppPresets.installed(defaults, setOf("media"), installed))
+    }
+
+    @Test
     fun `combines installed packages once and preserves manual selections`() {
         val presets = listOf(SmartAppPreset("one", packages = setOf("a", "shared", "absent")),
             SmartAppPreset("two", packages = setOf("b", "shared")))
