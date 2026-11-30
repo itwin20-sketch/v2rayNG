@@ -25,11 +25,15 @@ object AppManagerUtil {
                 LogUtil.w(AppConfig.TAG, "Installed app enumeration unavailable: ${error.javaClass.simpleName}")
                 emptyList()
             }
-            val applications = installed.ifEmpty {
-                val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            val launchable = try {
                 packageManager.queryIntentActivities(launcher, 0).mapNotNull { it.activityInfo?.applicationInfo }
-                    .distinctBy { it.packageName }
+            } catch (error: SecurityException) {
+                LogUtil.w(AppConfig.TAG, "Launcher package enumeration unavailable: ${error.javaClass.simpleName}")
+                emptyList()
             }
+            val applications = (installed + launchable).distinctBy { it.packageName }
+                .filter { it.packageName != context.packageName }
             val apps = ArrayList<AppInfo>(applications.size)
             for (info in applications) {
                 val label = runCatching { info.loadLabel(packageManager).toString() }.getOrElse { error ->

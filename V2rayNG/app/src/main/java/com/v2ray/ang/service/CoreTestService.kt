@@ -11,6 +11,7 @@ import androidx.core.app.NotificationCompat
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.core.CoreNativeManager
+import com.v2ray.ang.dto.PingMeasurement
 import com.v2ray.ang.dto.PingMethod
 import com.v2ray.ang.dto.RealPingEvent
 import com.v2ray.ang.dto.RealPingResult
@@ -147,6 +148,7 @@ class CoreTestService : Service() {
 
     private fun handleWorkerEvent(event: RealPingEvent, message: TestServiceMessage, requestId: String, onWorkerDone: () -> Unit) {
         when (event) {
+            is RealPingEvent.Row -> MessageHelper.sendMsg2UI(this, AppConfig.MSG_MEASURE_CONFIG_ROW, event, requestId)
             is RealPingEvent.Progress -> {
                 NotificationHelper.updateNotification(
                     channelType = NotificationChannelType.CORE_TEST,
@@ -163,7 +165,7 @@ class CoreTestService : Service() {
                 MessageHelper.sendMsg2UI(
                     this,
                     AppConfig.MSG_MEASURE_CONFIG_SUCCESS,
-                    RealPingResult(event.guid, delay),
+                    RealPingResult(event.guid, delay, PingMeasurement.key(event.network, method), event.measuredAt),
                     requestId,
                 )
             }

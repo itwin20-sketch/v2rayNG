@@ -186,6 +186,7 @@ class SubscriptionUpdateService : Service() {
 
     private fun handleWorkerEvent(event: RealPingEvent, remarks: String, onWorkerDone: () -> Unit) {
         when (event) {
+            is RealPingEvent.Row -> Unit
             is RealPingEvent.Progress -> {
                 val notificationText = getString(
                     R.string.subscription_update_progress,

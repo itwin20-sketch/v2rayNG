@@ -1,5 +1,14 @@
 package com.v2ray.ang.ui.mobile.main.component
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.alpha
+import java.text.DateFormat
+import java.util.Date
+
 import androidx.compose.ui.platform.LocalContext
 import com.v2ray.ang.dto.PingMeasurement
 import com.v2ray.ang.dto.PingMethod
@@ -302,6 +311,7 @@ internal fun GlassServerBrowser(
             }
         }
     }
+    val pingRows = viewModel.pingRows.collectAsStateWithLifecycle()
     val busy = uiState.isTesting
     Column(
         modifier.fillMaxSize().imePadding(),
@@ -343,6 +353,11 @@ internal fun GlassServerBrowser(
                 dragHandle = handle,
                 palette = palette,
                 canTest = !busy,
+                measurementKey = measurementKey,
+                pingRows = pingRows,
+                visible = remember(listState, row.guid) {
+                    derivedStateOf { listState.layoutInfo.visibleItemsInfo.any { it.key == row.guid } }
+                }.value,
                 onSelect = {
                     rememberedServer = row.guid
                     onAction(MainAction.SelectServer(row.guid))
@@ -356,7 +371,7 @@ internal fun GlassServerBrowser(
                 onMore = { onMore(row.guid, row.profile) },
             )
         }
-        val listModifier = Modifier.widthIn(max = 560.dp).fillMaxWidth().weight(1f)
+        val listModifier = Modifier.widthIn(max = 560.dp).fillMaxWidth().weight(1f).clipToBounds()
         val listPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 8.dp)
         Column(
             Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(horizontal = 12.dp),
@@ -564,6 +579,9 @@ private fun GlassBrowserServerRow(
     dragHandle: Modifier?,
     palette: GlassPalette,
     canTest: Boolean,
+    measurementKey: String,
+    pingRows: androidx.compose.runtime.State<com.v2ray.ang.vm.PingRows>,
+    visible: Boolean,
     onSelect: () -> Unit,
     onFavorite: () -> Unit,
     onPin: () -> Unit,
@@ -581,17 +599,35 @@ private fun GlassBrowserServerRow(
         val tint = if (selected || dragging) 0.85f else 0.25f
         Brush.verticalGradient(listOf(palette.surfaceTop, lerp(palette.surfaceTop, palette.surfaceBottom, tint)))
     }
+    val ping = remember(row.guid, pingRows) {
+        derivedStateOf {
+            val state = pingRows.value
+            Triple(row.guid in state.waiting, row.guid in state.active, state.results[row.guid])
+        }
+    }.value
+    val previous = row.pingMeasurements[measurementKey]
+    val update = ping.third?.takeIf { it.measurementKey == measurementKey && it.measuredAt > (previous?.measuredAt ?: 0) }
+    val stale = update?.let { it.delayMillis == 0L } ?: candidate.stalePing
+    val value = update?.delayMillis?.takeUnless { it == 0L }
+        ?: previous?.lastValidDelay ?: previous?.delayMillis ?: row.testDelayMillis.takeIf { row.pingMeasurements.isEmpty() } ?: candidate.delay
     val measured = when {
-        candidate.stalePing -> stringResource(R.string.relay_ping_stale)
-        candidate.delay > 0 -> stringResource(R.string.server_test_delay_value, candidate.delay)
-        candidate.delay < 0 -> stringResource(R.string.browser_unavailable)
+        value > 0 -> stringResource(R.string.server_test_delay_value, value)
+        value < 0 -> stringResource(R.string.browser_unavailable)
         else -> stringResource(R.string.browser_unmeasured)
     }
     val delayColor = when {
-        candidate.delay < 0 -> MaterialTheme.colorScheme.error
-        candidate.delay in 1..149 -> palette.connected
-        candidate.delay >= 150 -> palette.foreground
+        stale || ping.first -> palette.secondary
+        value < 0 -> lerp(MaterialTheme.colorScheme.error, palette.secondary, 0.35f)
+        value in 1..149 -> palette.connected
+        value >= 150 -> palette.foreground
         else -> palette.secondary
+    }
+    val alpha = remember { Animatable(1f) }
+    LaunchedEffect(update?.measuredAt, ping.second) {
+        if (visible && !ping.second && update != null) {
+            alpha.snapTo(0f)
+            alpha.animateTo(1f, tween(180))
+        } else alpha.snapTo(1f)
     }
     val excluded = candidate.region?.let(policy.excludedRegions::contains) == true ||
         country?.let(policy.excludedCountries::contains) == true
@@ -630,7 +666,21 @@ private fun GlassBrowserServerRow(
                 }
             }
             Column(horizontalAlignment = Alignment.End) {
-                Text(measured, color = delayColor, style = MaterialTheme.typography.labelSmall)
+                Box(Modifier.width(96.dp), contentAlignment = Alignment.CenterEnd) {
+                    if (ping.second && visible) {
+                        CircularProgressIndicator(Modifier.size(13.dp), color = palette.accent,
+                            strokeWidth = 1.5.dp)
+                    } else {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.alpha(alpha.value)) {
+                            if (stale && value != 0L) {
+                                Icon(painterResource(R.drawable.ic_relay_clock), stringResource(R.string.relay_ping_stale),
+                                    Modifier.size(11.dp), tint = palette.secondary)
+                            }
+                            Text(measured, color = delayColor, style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
                 if (pinned) Text(stringResource(R.string.browser_pinned), color = palette.accent,
                     style = MaterialTheme.typography.labelSmall)
                 if (excluded) Text(stringResource(R.string.browser_excluded), color = palette.secondary,
@@ -657,6 +707,23 @@ private fun GlassBrowserServerRow(
         }
         DropdownMenu(expanded, onDismissRequest = { expanded = false }, shape = GlassCardShape,
             containerColor = palette.surfaceTop, shadowElevation = 3.dp) {
+            if (value != 0L) {
+                val measuredAt = update?.takeIf { it.delayMillis != 0L }?.measuredAt ?: previous?.lastValidAt ?: previous?.takeUnless { it.failedOnce }?.measuredAt
+                val date = measuredAt?.let { DateFormat.getDateTimeInstance().format(Date(it)) }
+                    ?: stringResource(R.string.relay_ping_unknown)
+                val method = stringResource(when (measurementKey.substringAfter(':')) {
+                    "Tcp" -> R.string.relay_ping_tcp
+                    else -> R.string.relay_ping_real
+                })
+                val network = stringResource(when (measurementKey.substringBefore(':')) {
+                    "Wifi" -> R.string.profile_wifi
+                    "Mobile" -> R.string.soft_lte
+                    else -> R.string.relay_ping_unknown
+                })
+                Text(if (previous == null && update == null) date else "$date · $method · $network",
+                    Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                    style = MaterialTheme.typography.labelSmall)
+            }
             val options = listOf(
                 (if (pinned) R.string.browser_unpin else R.string.browser_pin) to onPin,
                 R.string.browser_ping_one to onTest,

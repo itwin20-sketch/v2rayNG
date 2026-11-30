@@ -130,6 +130,7 @@ class RealPingWorkerService(
             publish(guid, null, before, network, total)
             return@coroutineScope
         }
+        onEvent(RealPingEvent.Row(guid, active = true))
         val probe = async(dispatcher) {
             try {
                 if (method == PingMethod.Tcp) startTcping(profile, timeout, before.link)
@@ -156,6 +157,7 @@ class RealPingWorkerService(
             if (delay != null && before == network.value) {
                 onEvent(RealPingEvent.Result(guid, delay, before.link.network.name, System.currentTimeMillis()))
             }
+            onEvent(RealPingEvent.Row(guid, active = false))
             completed++
             onEvent(RealPingEvent.Progress("$completed/$total"))
         }

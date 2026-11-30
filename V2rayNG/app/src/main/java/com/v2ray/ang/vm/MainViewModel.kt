@@ -99,6 +99,8 @@ class MainViewModel(
     // Probe results are finite and must remain lossless until the ViewModel coalesces them.
     private var doctorReply: Pair<String, CompletableDeferred<DoctorProbe?>>? = null
     private var smartHealthReply: Pair<String, CompletableDeferred<Boolean?>>? = null
+    private val _pingRows = MutableStateFlow(PingRows())
+    internal val pingRows = _pingRows.asStateFlow()
     private val mainServiceEventChannel = Channel<MainServiceEvent>(Channel.UNLIMITED)
     private val _vpnResumes = MutableStateFlow(0)
     internal val vpnResumes = _vpnResumes.asStateFlow()
@@ -139,6 +141,9 @@ class MainViewModel(
 
                 AppConfig.MSG_MEASURE_DELAY_CANCEL -> MainServiceEvent.MeasureDelayCancelled(requestId)
 
+                AppConfig.MSG_MEASURE_CONFIG_ROW -> safeIntent
+                    .serializable<com.v2ray.ang.dto.RealPingEvent.Row>("content")
+                    ?.let { MainServiceEvent.MeasureConfigRow(it, requestId) }
                 AppConfig.MSG_MEASURE_CONFIG_SUCCESS -> safeIntent
                     .serializable<RealPingResult>("content")
                     ?.let { MainServiceEvent.MeasureConfigSuccess(it, requestId) }
@@ -309,7 +314,12 @@ class MainViewModel(
                 }
             }
 
-            is MainServiceEvent.MeasureConfigSuccess -> Unit
+            is MainServiceEvent.MeasureConfigRow -> if (event.requestId == testRequests.bulk?.id) {
+                _pingRows.update { it.move(event.row.guid, event.row.active) }
+            }
+            is MainServiceEvent.MeasureConfigSuccess -> if (event.requestId == testRequests.bulk?.id) {
+                _pingRows.update { it.copy(results = it.results + (event.result.guid to event.result)) }
+            }
 
             is MainServiceEvent.MeasureConfigNotify -> {
                 if (event.requestId == testRequests.bulk?.id) {
@@ -1087,6 +1097,7 @@ class MainViewModel(
     }
 
     private fun resetTestStatus() {
+        if (testRequests.bulk == null) _pingRows.update { it.copy(waiting = emptySet(), active = emptySet()) }
         _uiState.update {
             it.copy(
                 isTesting = testRequests.isTesting,
@@ -1117,6 +1128,7 @@ class MainViewModel(
         if (serverGuids.isEmpty() || (rejectIfRunning && testRequests.isTesting)) return
         if (testRequests.isTesting) cancelAllPing()
         val request = testRequests.beginBulk(groupId)
+        _pingRows.update { it.copy(waiting = serverGuids.toSet(), active = emptySet()) }
         val message = TestServiceMessage(
             key = AppConfig.MSG_MEASURE_CONFIG_START,
             subscriptionId = groupId,

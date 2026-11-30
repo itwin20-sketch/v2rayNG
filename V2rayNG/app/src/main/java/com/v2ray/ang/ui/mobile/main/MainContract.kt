@@ -107,6 +107,7 @@ sealed class MainServiceEvent {
     data class ProxyTraffic(val sample: ProxyTrafficSample) : MainServiceEvent()
     data class MeasureDelayResult(val result: ConnectionTestResult, val requestId: String) : MainServiceEvent()
     data class MeasureDelayCancelled(val requestId: String) : MainServiceEvent()
+    data class MeasureConfigRow(val row: com.v2ray.ang.dto.RealPingEvent.Row, val requestId: String) : MainServiceEvent()
     data class MeasureConfigSuccess(val result: RealPingResult, val requestId: String) : MainServiceEvent()
     data class MeasureConfigNotify(val progress: String, val requestId: String) : MainServiceEvent()
     data class MeasureConfigFinish(val requestId: String) : MainServiceEvent()

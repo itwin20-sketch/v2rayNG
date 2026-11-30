@@ -1,6 +1,7 @@
 package com.v2ray.ang.dto
 
-sealed class RealPingEvent {
+sealed class RealPingEvent : java.io.Serializable {
+    data class Row(val guid: String, val active: Boolean) : RealPingEvent()
 
     /** Periodic progress update while the batch is still running. */
     data class Progress(val text: String) : RealPingEvent()
