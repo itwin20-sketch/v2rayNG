@@ -1,7 +1,9 @@
 package com.v2ray.ang.ui.mobile.main.component
 
 import androidx.compose.ui.platform.LocalView
-import com.v2ray.ang.ui.mobile.compose.RelayPullRefresh
+import com.v2ray.ang.ui.mobile.compose.RelayRefreshIndicator
+import androidx.compose.material3.pulltorefresh.pullToRefresh
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import com.v2ray.ang.ui.mobile.compose.RelayServerSwipe
 import com.v2ray.ang.ui.mobile.compose.relayGesturesEnabled
 import com.v2ray.ang.ui.mobile.compose.relayHaptic
@@ -320,7 +322,10 @@ internal fun GlassServerBrowser(
     val pingRows = viewModel.pingRows.collectAsStateWithLifecycle()
     val view = LocalView.current
     val gestures = relayGesturesEnabled()
-    val refreshing by viewModel.subscriptionRefreshing.collectAsStateWithLifecycle()
+    val refreshingGroup by viewModel.subscriptionRefreshing.collectAsStateWithLifecycle()
+    val refreshTarget = subscriptions.firstOrNull { it.id == catalogGroup }?.id
+    val refreshEnabled = gestures && refreshTarget != null && !loading && refreshingGroup == null
+    val refreshing = gestures && refreshTarget != null && refreshingGroup == refreshTarget
     val busy = uiState.isTesting
     Column(
         modifier.fillMaxSize().imePadding(),
@@ -418,12 +423,14 @@ internal fun GlassServerBrowser(
             }
             if (noMatch) Text(stringResource(R.string.browser_no_candidate), color = palette.secondary)
         }
-        RelayPullRefresh(
-            enabled = gestures && !loading && subscriptions.any { it.id == catalogGroup },
-            refreshing = gestures && refreshing, palette = palette,
-            onRefresh = { viewModel.refreshCatalogSubscription(catalogGroup) },
-            modifier = listModifier,
-        ) {
+        val pullState = key(catalogGroup) { rememberPullToRefreshState() }
+        Box(listModifier.pullToRefresh(
+            isRefreshing = refreshing,
+            state = pullState,
+            enabled = refreshEnabled,
+            threshold = 72.dp,
+            onRefresh = { refreshTarget?.let(viewModel::refreshCatalogSubscription) },
+        )) {
             LazyColumn(
                 Modifier.fillMaxSize(),
                 state = listState,
@@ -445,6 +452,10 @@ internal fun GlassServerBrowser(
                         } else rowContent(candidate, false, null)
                     }
                 }
+            }
+            if (refreshEnabled || refreshing) {
+                RelayRefreshIndicator(refreshing, { pullState.distanceFraction }, palette,
+                    Modifier.align(Alignment.TopCenter))
             }
         }
         RelayCatalogDock(

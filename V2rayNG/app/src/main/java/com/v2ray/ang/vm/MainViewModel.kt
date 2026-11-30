@@ -800,16 +800,15 @@ class MainViewModel(
         }
     }
 
-    private val _subscriptionRefreshing = MutableStateFlow(false)
+    private val _subscriptionRefreshing = MutableStateFlow<String?>(null)
     internal val subscriptionRefreshing = _subscriptionRefreshing.asStateFlow()
 
     internal fun refreshCatalogSubscription(subId: String) {
-        if (subId.isNotBlank()) importConfigViaSub(subId)
+        if (subId.isNotBlank() && subId != AppConfig.DEFAULT_SUBSCRIPTION_ID) importConfigViaSub(subId)
     }
 
     private fun importConfigViaSub(subId: String) {
-        if (_subscriptionRefreshing.value || isLoading.value) return
-        _subscriptionRefreshing.value = true
+        if (isLoading.value || !_subscriptionRefreshing.compareAndSet(null, subId)) return
         launchLoading {
             try {
                 withContext(ioDispatcher) {
@@ -852,7 +851,7 @@ class MainViewModel(
                     }
                 }
             } finally {
-                _subscriptionRefreshing.value = false
+                _subscriptionRefreshing.value = null
             }
         }
     }

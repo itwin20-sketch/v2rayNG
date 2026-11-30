@@ -97,15 +97,20 @@ internal fun RelayPullRefresh(
     }
     Box(modifier.then(if (enabled) Modifier.nestedScroll(connection) else Modifier)) {
         content()
-        if (refreshing || pull > 0f) {
-            Surface(Modifier.align(Alignment.TopCenter).padding(top = 5.dp),
-                shape = GlassCardShape, color = palette.surfaceTop, shadowElevation = 2.dp) {
-                val indicator = Modifier.padding(7.dp).size(18.dp)
-                if (refreshing) CircularProgressIndicator(indicator, color = palette.accent, strokeWidth = 2.dp)
-                else CircularProgressIndicator(progress = { (pull / threshold).coerceIn(0f, 1f) },
-                    modifier = indicator, color = palette.accent, strokeWidth = 2.dp)
-            }
-        }
+        RelayRefreshIndicator(refreshing, { pull / threshold }, palette, Modifier.align(Alignment.TopCenter))
+    }
+}
+
+@Composable
+internal fun RelayRefreshIndicator(
+    refreshing: Boolean, progress: () -> Float, palette: GlassPalette, modifier: Modifier = Modifier,
+) {
+    if (!refreshing && progress() <= 0f) return
+    Surface(modifier.padding(top = 5.dp), shape = GlassCardShape, color = palette.surfaceTop, shadowElevation = 2.dp) {
+        val indicator = Modifier.padding(7.dp).size(18.dp)
+        if (refreshing) CircularProgressIndicator(indicator, color = palette.accent, strokeWidth = 2.dp)
+        else CircularProgressIndicator(progress = { progress().coerceIn(0f, 1f) },
+            modifier = indicator, color = palette.accent, strokeWidth = 2.dp)
     }
 }
 
