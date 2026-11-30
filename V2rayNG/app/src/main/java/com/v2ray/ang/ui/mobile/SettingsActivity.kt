@@ -178,11 +178,16 @@ class SettingsActivity : DockedSectionActivity() {
                     } else if (showDiagnosticsTools) {
                         Column(Modifier.fillMaxSize()) {
                             GlassSectionHeader(stringResource(R.string.relay_diagnostics), goBack)
-                            SettingsMenuItem(title = stringResource(R.string.doctor_title),
-                                onClick = { startActivity(Intent(this@SettingsActivity, DiagnosticsActivity::class.java)) })
-                            SettingsMenuItem(title = stringResource(R.string.glass_services), onClick = { showServices = true })
-                            SettingsMenuItem(title = stringResource(R.string.title_logcat),
-                                onClick = { startActivity(Intent(this@SettingsActivity, LogcatActivity::class.java)) })
+                            Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+                                GlassPreferenceGroup(stringResource(R.string.relay_diagnostics)) {
+                                    SettingsMenuItem(title = stringResource(R.string.doctor_title),
+                                        onClick = { startActivity(Intent(this@SettingsActivity, DiagnosticsActivity::class.java)) })
+                                    SettingsMenuItem(title = stringResource(R.string.glass_services), onClick = { showServices = true })
+                                    SettingsMenuItem(title = stringResource(R.string.title_logcat),
+                                        onClick = { startActivity(Intent(this@SettingsActivity, LogcatActivity::class.java)) })
+                                }
+                                NavigationBarsSpacer()
+                            }
                         }
                     } else SettingsScreen(
                         category = selected,
@@ -190,32 +195,25 @@ class SettingsActivity : DockedSectionActivity() {
                         onBackClick = goBack,
                         onModeHelpClicked = { viewModel.openModeHelp(this) },
                         onSystemVpnSettingsClicked = { viewModel.openSystemVpnSettings(this) },
-                        extraSettings = {
-                            if (selected == RelaySettingsCategory.Interface) {
-                                SettingsMenuItem(title = stringResource(R.string.relay_notification_settings), onClick = {
-                                    val intent = if (Build.VERSION.SDK_INT >= 26) {
-                                        Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                                            .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName)
-                                    } else {
-                                        Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                            android.net.Uri.fromParts("package", packageName, null))
-                                    }
-                                    startActivity(intent)
-                                })
+                        onNotifications = {
+                            val intent = if (Build.VERSION.SDK_INT >= 26) {
+                                Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                    .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName)
+                            } else {
+                                Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                    android.net.Uri.fromParts("package", packageName, null))
                             }
-                            if (selected == RelaySettingsCategory.Core) {
-                                SettingsMenuItem(title = stringResource(R.string.title_user_asset_setting),
-                                    onClick = { startActivity(Intent(this, UserAssetActivity::class.java)) })
-                            }
-                            if (selected == RelaySettingsCategory.Advanced) {
-                                SettingsMenuItem(title = stringResource(R.string.relay_subscription_settings),
-                                    onClick = { showSubscriptionOptions = true })
-                                SettingsMenuItem(title = stringResource(R.string.relay_manual_add), onClick = { showManualAdd = true })
-                                SettingsMenuItem(title = stringResource(R.string.title_service_restart), onClick = { returnAction(RESTART) })
-                                SettingsMenuItem(title = stringResource(R.string.title_export_all), onClick = { returnAction(EXPORT) })
-                                SettingsMenuItem(title = stringResource(R.string.relay_diagnostics),
-                                    onClick = { showDiagnosticsTools = true })
-                            }
+                            startActivity(intent)
+                        },
+                        onCoreAssets = { startActivity(Intent(this, UserAssetActivity::class.java)) },
+                        advancedActions = {
+                            SettingsMenuItem(title = stringResource(R.string.relay_subscription_settings),
+                                onClick = { showSubscriptionOptions = true })
+                            SettingsMenuItem(title = stringResource(R.string.relay_manual_add), onClick = { showManualAdd = true })
+                            SettingsMenuItem(title = stringResource(R.string.title_service_restart), onClick = { returnAction(RESTART) })
+                            SettingsMenuItem(title = stringResource(R.string.title_export_all), onClick = { returnAction(EXPORT) })
+                            SettingsMenuItem(title = stringResource(R.string.relay_diagnostics),
+                                onClick = { showDiagnosticsTools = true })
                         },
                     )
                 }
@@ -292,7 +290,9 @@ internal fun SettingsScreen(
     onBackClick: () -> Unit,
     onModeHelpClicked: () -> Unit,
     onSystemVpnSettingsClicked: () -> Unit,
-    extraSettings: @Composable () -> Unit,
+    onNotifications: () -> Unit,
+    onCoreAssets: () -> Unit,
+    advancedActions: @Composable () -> Unit,
 ) {
     val scrollState = rememberScrollState()
     val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
@@ -509,6 +509,7 @@ internal fun SettingsScreen(
                         ThemeManager.setThemeMode(it)
                     }
                 )
+                SettingsMenuItem(title = stringResource(R.string.relay_notification_settings), onClick = onNotifications)
             }
 
             if (category == RelaySettingsCategory.Vpn) GlassPreferenceGroup(
@@ -608,6 +609,7 @@ internal fun SettingsScreen(
             if (category == RelaySettingsCategory.Core) GlassPreferenceGroup(
                 title = stringResource(R.string.title_core_settings)
             ) {
+                SettingsMenuItem(title = stringResource(R.string.title_user_asset_setting), onClick = onCoreAssets)
                 SettingsSwitchItem(
                     title = stringResource(R.string.title_pref_sniffing_enabled),
                     summary = stringResource(R.string.summary_pref_sniffing_enabled),
@@ -869,6 +871,7 @@ internal fun SettingsScreen(
                     value = ipApiUrl,
                     onValueChanged = { ipApiUrl = it }
                 )
+                advancedActions()
             }
 
             if (category == RelaySettingsCategory.Advanced) GlassPreferenceGroup(
@@ -915,7 +918,6 @@ internal fun SettingsScreen(
                 )
             }
 
-            extraSettings()
             Spacer(modifier = Modifier.height(12.dp))
             NavigationBarsSpacer()
         }

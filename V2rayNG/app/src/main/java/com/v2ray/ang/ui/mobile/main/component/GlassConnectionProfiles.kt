@@ -1,8 +1,13 @@
 package com.v2ray.ang.ui.mobile.main.component
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.DropdownMenu
@@ -11,6 +16,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Checkbox
 import androidx.compose.ui.res.painterResource
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import com.v2ray.ang.ui.mobile.compose.reorderableDragHandle
 import com.v2ray.ang.ui.mobile.main.CatalogNetwork
 import com.v2ray.ang.ui.mobile.main.TrustedWifiAction
@@ -59,6 +65,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.v2ray.ang.R
 import com.v2ray.ang.ui.mobile.compose.GlassCardShape
 import com.v2ray.ang.ui.mobile.compose.GlassPalette
+import com.v2ray.ang.ui.mobile.compose.GlassPreferenceGroup
+import com.v2ray.ang.ui.mobile.compose.SettingsMenuItem
+import com.v2ray.ang.ui.mobile.compose.SettingsSwitchItem
 import com.v2ray.ang.ui.mobile.compose.glassSurface
 import com.v2ray.ang.ui.mobile.main.ConnectionProfiles
 import com.v2ray.ang.ui.mobile.main.ConnectionProfilesStorage
@@ -185,23 +194,44 @@ private fun ProfileEditor(
     val scope = rememberCoroutineScope()
     val serverNames = remember(state.servers) { state.servers.associateBy(ProfileServer::guid) }
     val rules = draft.rules(editing)
-    fun normalizedName(guid: String?): String? = guid?.let { serverNames[it]?.title }
+    val measurementNetwork = if (editing == ProfileMode.Wifi) ProfileNetwork.Wifi else ProfileNetwork.Mobile
+    val now = System.currentTimeMillis()
     val content: @Composable ColumnScope.() -> Unit = {
-        if (inlineEditor) SmartProfileOverview(state, palette, serverNames)
         var advanced by rememberSaveable { mutableStateOf(false) }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            for (option in listOf(ProfileMode.Wifi, ProfileMode.Mobile)) {
-                TextButton(onClick = { editing = option }, enabled = !saving,
-                    modifier = Modifier.weight(1f).glassSurface(palette, GlassCardShape)
-                        .background(palette.accent.copy(alpha = if (editing == option) 0.17f else 0f))) {
-                    Text(stringResource(option.title()))
+        LazyColumn(
+            Modifier.fillMaxWidth().then(if (inlineEditor) Modifier.weight(1f) else Modifier.heightIn(max = 410.dp)),
+            contentPadding = PaddingValues(bottom = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            if (inlineEditor) item { SmartProfileOverview(state, palette, serverNames) }
+            item {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    for (option in listOf(ProfileMode.Wifi, ProfileMode.Mobile)) {
+                        val selectedProfile = editing == option
+                        TextButton(
+                            onClick = { editing = option }, enabled = !saving,
+                            modifier = Modifier.weight(1f).glassSurface(palette, GlassCardShape)
+                                .background(palette.accent.copy(alpha = if (selectedProfile) 0.17f else 0f))
+                                .semantics { selected = selectedProfile },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                        ) {
+                            Text(stringResource(option.title()), style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
                 }
             }
-        }
-        LazyColumn(Modifier.fillMaxWidth().then(if (inlineEditor) Modifier.weight(1f) else Modifier.heightIn(max = 410.dp)), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             item {
-                ProfileToggle(R.string.profile_autoconnect, rules.autoConnect, palette) { next ->
-                    draft = draft.edit(editing, rules.copy(autoConnect = next))
+                GlassPreferenceGroup(stringResource(R.string.profile_setup)) {
+                    SettingsSwitchItem(title = stringResource(R.string.profile_autoconnect), checked = rules.autoConnect,
+                        onCheckedChange = { draft = draft.edit(editing, rules.copy(autoConnect = it)) })
+                    SettingsSwitchItem(title = stringResource(R.string.relay_sc_auto_select), checked = rules.autoSelect,
+                        onCheckedChange = { draft = draft.edit(editing, rules.copy(autoSelect = it)) })
+                    SettingsSwitchItem(title = stringResource(R.string.profile_keep_country), checked = rules.keepCountry,
+                        onCheckedChange = { draft = draft.edit(editing, rules.copy(keepCountry = it)) })
+                    if (rules.lastCountry != null) SettingsMenuItem(
+                        title = stringResource(R.string.profile_forget_country, rules.lastCountry),
+                        onClick = { draft = draft.edit(editing, rules.copy(lastCountry = null)) },
+                    )
                 }
             }
             item {
@@ -209,8 +239,9 @@ private fun ProfileEditor(
                 fun updateSmart(next: SmartOptions) {
                     draft = draft.edit(editing, rules.copy(smart = next))
                 }
-                ProfileToggle(R.string.relay_sc_recovery, smart.enabled, palette) { updateSmart(smart.copy(enabled = it)) }
-                run {
+                GlassPreferenceGroup(stringResource(R.string.relay_sc_recovery)) {
+                    SettingsSwitchItem(title = stringResource(R.string.relay_sc_recovery), checked = smart.enabled,
+                        onCheckedChange = { updateSmart(smart.copy(enabled = it)) })
                     val intervals = listOf(15, 30, 45, 60, 90, 120, 180, 240, 300)
                     SmartSetting(
                         stringResource(R.string.smart_interval, smart.intervalSeconds), palette,
@@ -221,98 +252,67 @@ private fun ProfileEditor(
                         stringResource(R.string.smart_attempts, smart.maxAttempts), palette,
                         (smart.maxAttempts - 1).takeIf { it >= 1 }, (smart.maxAttempts + 1).takeIf { it <= 8 },
                     ) { updateSmart(smart.copy(maxAttempts = it)) }
-
                 }
             }
             item {
-                ProfileToggle(R.string.relay_sc_auto_select, rules.autoSelect, palette) { enabled ->
-                    draft = draft.edit(editing, rules.copy(autoSelect = enabled))
-                }
-                ProfileToggle(R.string.profile_keep_country, rules.keepCountry, palette) { next ->
-                    draft = draft.edit(editing, rules.copy(keepCountry = next))
-                }
-                if (rules.lastCountry != null) {
-                    TextButton(onClick = { draft = draft.edit(editing, rules.copy(lastCountry = null)) }) {
-                        Text(stringResource(R.string.profile_forget_country, rules.lastCountry))
-                    }
-                }
-            }
-            item {
-                Text(stringResource(R.string.profile_primary), color = palette.foreground,
-                    style = MaterialTheme.typography.titleSmall)
-                TextButton(onClick = { picker = "primary" }) {
-                    Text(normalizedName(rules.primary) ?: stringResource(if (rules.primary == null) R.string.profile_choose_server else R.string.profile_missing_server))
-                }
-                if (rules.primary != null) TextButton(onClick = { draft = draft.edit(editing, rules.copy(primary = null)) }) {
-                    Text(stringResource(R.string.acc_delete))
-                }
-            }
-            item {
-                Text(stringResource(R.string.profile_reserve), color = palette.foreground,
-                    style = MaterialTheme.typography.titleSmall)
-                TextButton(onClick = { picker = "reserve" }) {
-                    Text(stringResource(R.string.profile_add_server))
-                }
-            }
-            items(rules.reserves, key = { "reserve-$it" }) { guid ->
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(normalizedName(guid) ?: stringResource(R.string.profile_missing_server),
-                        Modifier.weight(1f), color = palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    TextButton(onClick = { draft = draft.edit(editing, rules.copy(reserves = rules.reserves - guid)) }) {
-                        Text(stringResource(R.string.acc_delete))
-                    }
-                }
-            }
-            item {
-                TextButton(onClick = { picker = "regions" }) { Text(stringResource(R.string.profile_excluded_regions)) }
-                if (rules.excludedRegions.isNotEmpty()) Text(rules.excludedRegions.map { stringResource(it.label()) }.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = palette.secondary)
-                TextButton(onClick = { advanced = !advanced }) { Text(stringResource(R.string.title_advanced)) }
-                if (advanced) {
-                    if (inlineEditor) ProfileModes(draft.mode, palette) { mode -> draft = draft.copy(mode = mode) }
-                    TextButton(onClick = { picker = "countries" }) { Text(stringResource(R.string.profile_excluded_countries)) }
-                    ProfileToggle(R.string.smart_battery, rules.smart.saveBattery, palette) {
-                        draft = draft.edit(editing, rules.copy(smart = rules.smart.copy(saveBattery = it)))
-                    }
-                }
-                if (rules.excludedCountries.isNotEmpty()) {
-                    Text(rules.excludedCountries.sorted().joinToString(" · ") { serverCountryFlag(it) + " " + it },
-                        color = palette.secondary, style = MaterialTheme.typography.bodySmall)
-                }
-            }
-            if (editing == ProfileMode.Wifi && advanced) {
-                item {
-                    ProfileToggle(R.string.profile_trusted, draft.trustedEnabled, palette) { enabled ->
-                        draft = draft.copy(trustedEnabled = enabled)
-                    }
-                    Text(stringResource(R.string.profile_trusted_hint), color = palette.secondary,
-                        style = MaterialTheme.typography.bodySmall)
-                    if (draft.trustedEnabled) {
-                    OutlinedTextField(
-                        trustedInput, { trustedInput = it.take(32) }, label = { Text(stringResource(R.string.profile_ssid)) },
-                        singleLine = true, modifier = Modifier.fillMaxWidth(),
-                    )
-                    val entered = ConnectionProfilesStorage.normalizedSsid(trustedInput)
-                    val current = state.link.ssid
-                    val room = draft.trustedWifi.size < ConnectionProfilesStorage.MAX_TRUSTED
-                    TextButton(enabled = entered != null && room, onClick = {
-                        if (entered != null) {
-                            draft = draft.copy(trustedWifi = draft.trustedWifi + entered)
-                            trustedInput = ""
-                        }
-                    }) { Text(stringResource(R.string.svc_add_action)) }
-                    if (current != null) {
-                        TextButton(enabled = room, onClick = { draft = draft.copy(trustedWifi = draft.trustedWifi + current) }) {
-                            Text(stringResource(R.string.profile_use_wifi, current))
-                        }
+                GlassPreferenceGroup(stringResource(R.string.profile_primary)) {
+                    val primary = rules.primary
+                    if (primary == null) {
+                        SettingsMenuItem(title = stringResource(R.string.profile_choose_server), onClick = { picker = "primary" })
                     } else {
-                        TextButton(onClick = onWifiPermission) { Text(stringResource(R.string.profile_wifi_permission)) }
+                        AssignedProfileServer(serverNames[primary], measurementNetwork, now, palette,
+                            onSelect = { picker = "primary" },
+                            onRemove = { draft = draft.edit(editing, rules.copy(primary = null)) })
                     }
+                }
+            }
+            item {
+                GlassPreferenceGroup(stringResource(R.string.profile_reserve)) {
+                    rules.reserves.forEach { guid ->
+                        AssignedProfileServer(serverNames[guid], measurementNetwork, now, palette,
+                            onRemove = { draft = draft.edit(editing, rules.copy(reserves = rules.reserves - guid)) })
+                    }
+                    SettingsMenuItem(title = stringResource(if (rules.reserves.isEmpty())
+                        R.string.profile_add_server else R.string.profile_choose_server),
+                        onClick = { picker = "reserve" })
+                }
+            }
+            if (editing == ProfileMode.Wifi) {
+                item {
+                    GlassPreferenceGroup(stringResource(R.string.profile_wifi)) {
+                        SettingsSwitchItem(title = stringResource(R.string.profile_trusted), checked = draft.trustedEnabled,
+                            onCheckedChange = { draft = draft.copy(trustedEnabled = it) })
+                        Text(stringResource(R.string.profile_trusted_hint), color = palette.secondary,
+                            style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 12.dp))
+                        if (draft.trustedEnabled) {
+                            OutlinedTextField(
+                                trustedInput, { trustedInput = it.take(32) }, label = { Text(stringResource(R.string.profile_ssid)) },
+                                singleLine = true, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                            )
+                            val entered = ConnectionProfilesStorage.normalizedSsid(trustedInput)
+                            val current = state.link.ssid
+                            val room = draft.trustedWifi.size < ConnectionProfilesStorage.MAX_TRUSTED
+                            TextButton(enabled = entered != null && room, onClick = {
+                                if (entered != null) {
+                                    draft = draft.copy(trustedWifi = draft.trustedWifi + entered)
+                                    trustedInput = ""
+                                }
+                            }) { Text(stringResource(R.string.svc_add_action)) }
+                            if (current != null) {
+                                TextButton(enabled = room, onClick = { draft = draft.copy(trustedWifi = draft.trustedWifi + current) }) {
+                                    Text(stringResource(R.string.profile_use_wifi, current))
+                                }
+                            } else {
+                                TextButton(onClick = onWifiPermission) { Text(stringResource(R.string.profile_wifi_permission)) }
+                            }
+                        }
                     }
                 }
                 if (draft.trustedEnabled) items(draft.trustedWifi.sorted(), key = { "wifi-$it" }) { name ->
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().glassSurface(palette, GlassCardShape).padding(start = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text(name, color = palette.foreground)
+                            Text(name, color = palette.foreground, style = MaterialTheme.typography.bodyMedium)
                             var actions by remember { mutableStateOf(false) }
                             val action = draft.trustedActions[name] ?: TrustedWifiAction.NoAutoConnect
                             TextButton(onClick = { actions = true }) { Text(stringResource(action.label())) }
@@ -332,12 +332,29 @@ private fun ProfileEditor(
                 }
             }
             item {
-                Text(stringResource(if (state.lockdown == true) R.string.profile_protected else R.string.profile_protection_hint),
-                    color = palette.secondary, style = MaterialTheme.typography.bodySmall)
-                TextButton(onClick = onAndroidSettings) { Text(stringResource(R.string.title_system_vpn_settings)) }
+                GlassPreferenceGroup(stringResource(R.string.title_advanced)) {
+                    SettingsMenuItem(title = stringResource(R.string.profile_excluded_regions),
+                        subtitle = rules.excludedRegions.takeIf { it.isNotEmpty() }
+                            ?.map { stringResource(it.label()) }?.joinToString(" · "),
+                        onClick = { picker = "regions" })
+                    SettingsMenuItem(title = stringResource(R.string.title_advanced), onClick = { advanced = !advanced })
+                    if (advanced) {
+                        if (inlineEditor) ProfileModes(draft.mode, palette) { mode -> draft = draft.copy(mode = mode) }
+                        SettingsMenuItem(title = stringResource(R.string.profile_excluded_countries),
+                            subtitle = rules.excludedCountries.takeIf { it.isNotEmpty() }
+                                ?.sorted()?.joinToString(" · ") { serverCountryFlag(it) + " " + it },
+                            onClick = { picker = "countries" })
+                        SettingsSwitchItem(title = stringResource(R.string.smart_battery), checked = rules.smart.saveBattery,
+                            onCheckedChange = { draft = draft.edit(editing, rules.copy(smart = rules.smart.copy(saveBattery = it))) })
+                    }
+                    SettingsMenuItem(title = stringResource(R.string.title_system_vpn_settings),
+                        subtitle = stringResource(if (state.lockdown == true) R.string.profile_protected else R.string.profile_protection_hint),
+                        onClick = onAndroidSettings)
+                }
             }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+        Row(Modifier.fillMaxWidth().then(if (inlineEditor) Modifier.navigationBarsPadding() else Modifier),
+            horizontalArrangement = Arrangement.End) {
             TextButton(onClick = onClose, enabled = !saving) { Text(stringResource(android.R.string.cancel)) }
             TextButton(onClick = {
                 saving = true
@@ -358,14 +375,14 @@ private fun ProfileEditor(
         }
     }
     if (inlineEditor) {
-        Column(Modifier.fillMaxHeight().fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp), content = content)
+        Column(Modifier.fillMaxHeight().fillMaxWidth().imePadding(), verticalArrangement = Arrangement.spacedBy(4.dp), content = content)
     } else {
         ProfileDialog(stringResource(R.string.profile_setup), palette, { if (!saving) onClose() }, content)
     }
     when (picker) {
         "primary", "reserve" -> ProfileServerPicker(
             state.servers.filter { picker != "reserve" || it.guid != rules.primary },
-            if (editing == ProfileMode.Wifi) ProfileNetwork.Wifi else ProfileNetwork.Mobile,
+            measurementNetwork,
             rules.reserves.takeIf { picker == "reserve" },
             palette, { picker = null },
         ) { selection ->
@@ -392,6 +409,62 @@ private fun ProfileEditor(
             val updated = if (code in rules.excludedCountries) rules.excludedCountries - code else rules.excludedCountries + code
             draft = draft.edit(editing, rules.copy(excludedCountries = updated))
         }
+    }
+}
+
+@Composable
+private fun AssignedProfileServer(
+    server: ProfileServer?,
+    network: ProfileNetwork,
+    now: Long,
+    palette: GlassPalette,
+    onRemove: () -> Unit,
+    onSelect: (() -> Unit)? = null,
+) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 3.dp)
+            .glassSurface(palette, GlassCardShape),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(
+            Modifier.weight(1f).then(if (onSelect != null) Modifier.clickable(onClick = onSelect) else Modifier)
+                .heightIn(min = 48.dp).padding(horizontal = 8.dp, vertical = 5.dp),
+            verticalArrangement = Arrangement.Center,
+        ) {
+            if (server == null) {
+                Text(stringResource(R.string.profile_missing_server), color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall)
+            } else {
+                ProfileServerDetails(server, network, now, palette)
+            }
+        }
+        IconButton(onClick = onRemove) {
+            Icon(painterResource(R.drawable.ic_delete_24dp), stringResource(R.string.acc_delete),
+                Modifier.size(18.dp), tint = palette.secondary)
+        }
+    }
+}
+
+@Composable
+private fun ProfileServerDetails(server: ProfileServer, network: ProfileNetwork, now: Long, palette: GlassPalette) {
+    val sample = server.measurement(network)
+    val delay = sample?.lastValidDelay ?: sample?.delayMillis ?: 0L
+    val stale = sample?.isStale(now) == true
+    val flag = server.country?.let(::serverCountryFlag).orEmpty()
+    val labelFlag = com.v2ray.ang.ui.mobile.main.countryFromProfileFlag(server.title)?.let(::serverCountryFlag).orEmpty()
+    val title = server.title.trimStart().removePrefix(labelFlag).trimStart()
+    Text(listOf(flag.ifBlank { labelFlag }, title).filter(String::isNotBlank).joinToString(" "),
+        color = palette.foreground, style = MaterialTheme.typography.bodyMedium)
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        Text(server.subscriptionName ?: stringResource(R.string.relay_sc_ungrouped),
+            Modifier.weight(1f), color = palette.secondary, style = MaterialTheme.typography.labelSmall)
+        if (stale && delay > 0) Icon(painterResource(R.drawable.ic_relay_clock),
+            stringResource(R.string.relay_ping_stale), Modifier.size(12.dp), tint = palette.secondary)
+        Text(when {
+            delay > 0 -> stringResource(R.string.server_test_delay_value, delay)
+            delay < 0 -> stringResource(R.string.browser_unavailable)
+            else -> "—"
+        }, color = palette.secondary, style = MaterialTheme.typography.labelSmall)
     }
 }
 
@@ -485,34 +558,26 @@ private fun ProfileServerPicker(
                             verticalAlignment = Alignment.CenterVertically) {
                             Icon(painterResource(R.drawable.ic_menu_24dp), stringResource(R.string.browser_reorder),
                                 reorderableDragHandle().padding(8.dp), tint = if (dragging) palette.accent else palette.secondary)
-                            Text(names[guid]?.title ?: stringResource(R.string.profile_missing_server),
-                                Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Column(Modifier.weight(1f).padding(vertical = 5.dp)) {
+                                val server = names[guid]
+                                if (server != null) ProfileServerDetails(server, measurementNetwork, now, palette)
+                                else Text(stringResource(R.string.profile_missing_server),
+                                    color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                            }
                             Checkbox(true, onCheckedChange = { selected = selected - guid })
                         }
                     }
                 }
             }
             items(shown.filter { reserves == null || it.guid !in selected }, key = { "candidate-${it.guid}" }) { server ->
-                val sample = server.measurement(measurementNetwork)
-                val delay = sample?.lastValidDelay ?: sample?.delayMillis ?: 0L
-                val old = sample?.isStale(now) == true
-                val flag = server.country?.let(::serverCountryFlag).orEmpty()
-                val labelFlag = com.v2ray.ang.ui.mobile.main.countryFromProfileFlag(server.title)?.let(::serverCountryFlag).orEmpty()
-                val title = server.title.trimStart().removePrefix(labelFlag).trimStart()
                 TextButton(onClick = {
                     if (reserves == null) onSelect(listOf(server.guid))
                     else if (selected.size < ConnectionProfilesStorage.MAX_RESERVES) selected = selected + server.guid
                 }, enabled = reserves == null || selected.size < ConnectionProfilesStorage.MAX_RESERVES,
                     modifier = Modifier.fillMaxWidth().glassSurface(palette, GlassCardShape)) {
-                    Text(listOf(flag, title).filter(String::isNotBlank).joinToString(" "),
-                        Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    if (old && delay > 0) Icon(painterResource(R.drawable.ic_relay_clock),
-                        stringResource(R.string.relay_ping_stale), Modifier.padding(horizontal = 4.dp), tint = palette.secondary)
-                    Text(stringResource(when {
-                        delay > 0 -> R.string.server_test_delay_value
-                        delay < 0 -> R.string.browser_unavailable
-                        else -> R.string.browser_unmeasured
-                    }, delay), color = if (old) palette.secondary else palette.foreground)
+                    Column(Modifier.fillMaxWidth()) {
+                        ProfileServerDetails(server, measurementNetwork, now, palette)
+                    }
                 }
             }
         }
@@ -532,23 +597,23 @@ private fun SmartProfileOverview(
         val entries = SmartJournal.read()
         value = entries.firstOrNull { it.reason != null } ?: entries.firstOrNull()
     }
-    Column(Modifier.fillMaxWidth().glassSurface(palette, GlassCardShape).padding(8.dp)) {
-        Text(stringResource(R.string.profile_current_network, stringResource(state.link.network.title())))
+    Column(Modifier.fillMaxWidth().glassSurface(palette, GlassCardShape).padding(horizontal = 10.dp, vertical = 6.dp)) {
+        Text(stringResource(R.string.profile_current_network, stringResource(state.link.network.title())),
+            color = palette.foreground, style = MaterialTheme.typography.labelLarge)
         Text(stringResource(R.string.profile_active, state.applied?.let { stringResource(it.title()) }
-            ?: stringResource(R.string.profile_no_active)), color = palette.secondary)
+            ?: stringResource(R.string.profile_no_active)), color = palette.secondary, style = MaterialTheme.typography.labelSmall)
         Text(stringResource(if (state.paused) R.string.relay_vpn_paused else when (phase) {
             com.v2ray.ang.ui.mobile.main.SmartPhase.Unstable -> R.string.smart_event_outage
             com.v2ray.ang.ui.mobile.main.SmartPhase.Recovering, com.v2ray.ang.ui.mobile.main.SmartPhase.Reserve -> R.string.dock_reconnecting
             com.v2ray.ang.ui.mobile.main.SmartPhase.NoInternet -> R.string.smart_no_internet
             com.v2ray.ang.ui.mobile.main.SmartPhase.Error -> R.string.profile_failed
             null -> R.string.relay_sc_waiting
-        }), color = palette.secondary)
+        }), color = palette.secondary, style = MaterialTheme.typography.labelSmall)
         val rules = state.settings?.let { profiles ->
             profiles.effectiveProfile(state.link.network, state.link.ssid)?.let(profiles::rules)
         }
         if (rules?.hasAssignedServers == true && rules.candidates(names).isEmpty() && names.isNotEmpty()) {
-            Text(stringResource(R.string.profile_no_server), color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.labelSmall)
+            Text(stringResource(R.string.profile_no_server), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
         }
         last?.let { entry ->
             val reason = when (entry.reason) {
@@ -558,11 +623,11 @@ private fun SmartProfileOverview(
                 else -> entry.event.label()
             }
             Text(stringResource(entry.event.label()) + " · " + DateFormat.getDateTimeInstance().format(Date(entry.time)),
-                style = MaterialTheme.typography.labelSmall)
+                color = palette.secondary, style = MaterialTheme.typography.labelSmall)
             if (entry.reason != null) {
                 val previous = entry.from?.let(names::get)?.title ?: stringResource(R.string.profile_missing_server)
                 val next = entry.to?.let(names::get)?.title ?: stringResource(R.string.profile_missing_server)
-                Text(stringResource(reason) + " · $previous → $next", style = MaterialTheme.typography.labelSmall, maxLines = 2)
+                Text(stringResource(reason) + " · $previous → $next", color = palette.secondary, style = MaterialTheme.typography.labelSmall, maxLines = 2)
             }
         }
     }
@@ -621,7 +686,8 @@ private fun ProfileDialog(title: String, palette: GlassPalette, onClose: () -> U
 @Composable
 private fun SmartSetting(label: String, palette: GlassPalette, previous: Int?, next: Int?, onSet: (Int) -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.weight(1f), color = palette.foreground)
+        Text(label, Modifier.weight(1f).padding(start = 12.dp), color = palette.foreground,
+            style = MaterialTheme.typography.bodyMedium)
         TextButton(enabled = previous != null, onClick = { previous?.let(onSet) }) { Text("−") }
         TextButton(enabled = next != null, onClick = { next?.let(onSet) }) { Text("+") }
     }
