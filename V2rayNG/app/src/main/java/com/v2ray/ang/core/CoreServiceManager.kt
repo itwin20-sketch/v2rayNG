@@ -31,6 +31,7 @@ import com.v2ray.ang.handler.ServiceIssue
 import com.v2ray.ang.handler.ServiceLayoutStorage
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.enums.BrowserDialerMode
+import com.v2ray.ang.extension.delay
 import com.v2ray.ang.extension.isNotNullEmpty
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.NotificationManager
@@ -49,7 +50,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelChildren
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -73,6 +73,7 @@ object CoreServiceManager {
     private val coreController: CoreController = CoreNativeManager.newCoreController(CoreCallback())
     private val mMsgReceive = ReceiveMessageHandler()
     private var currentConfig: ProfileItem? = null
+    private var currentProfileGuid: String? = null
     private var processFinder: XrayProcessFinder? = null
     private var browserDialer: IDialerService? = null
     @Volatile
@@ -197,6 +198,7 @@ object CoreServiceManager {
         }
 
         currentConfig = config
+        currentProfileGuid = guid
         var tunFd = vpnInterface?.fd ?: 0
         val dialerMode = BrowserDialerMode.from(config.browserDialerMode)
         val dialerAddr = if (dialerMode != null) {
@@ -258,23 +260,29 @@ object CoreServiceManager {
     ): Job? {
         pendingCoreStop()?.let { return it }
         val service = getService() ?: return null
-        val profile = MmkvManager.getSelectServer()
+        val profile = currentProfileGuid
+        NotificationManager.stopSpeedNotification()
+        smartHealthScope.coroutineContext.cancelChildren()
+        connectionTestScope.coroutineContext.cancelChildren()
         networkMonitor?.unregister()
         networkMonitor = null
 
         // Run the entire transition off Main. Waiting for the mutex also drains any reload
         // that already passed the monitor ownership check.
         return shutdownScope.launch(start = CoroutineStart.LAZY) {
-            val nativeFailure = withContext(Dispatchers.IO) {
+            val error = withContext(Dispatchers.IO) {
                 coreTransition.stop {
                     try {
                         beforeStop()
                     } catch (e: Exception) {
                         LogUtil.e(AppConfig.TAG, "${service.javaClass.simpleName}: failed to release tunnel resources, profile=$profile", e)
                     }
-                    runCatching {
+                    try {
                         coreController.stopLoop()
                         CoreNativeManager.reconcileBrowserDialer("")
+                        null
+                    } catch (e: Exception) {
+                        e
                     }
                 }
             }
@@ -296,7 +304,6 @@ object CoreServiceManager {
             }
             NotificationManager.cancelNotification()
             afterStop()
-            val error = nativeFailure.exceptionOrNull()
             if (error == null) {
                 MessageHelper.sendMsg2UI(service, AppConfig.MSG_STATE_STOP_SUCCESS, "")
             } else {
@@ -557,7 +564,7 @@ object CoreServiceManager {
      */
     private fun measureV2rayDelay(requestId: String) {
         val service = getService() ?: return
-        if (!isRunning() || isReloading) {
+        if (!isRunning() || isReloading || pendingCoreStop() != null) {
             MessageHelper.sendMsg2UI(service, AppConfig.MSG_MEASURE_DELAY_CANCEL, "", requestId)
             return
         }
@@ -802,7 +809,9 @@ object CoreServiceManager {
                 }
 
                 AppConfig.MSG_SMART_HEALTH -> {
-                    checkSmartHealth(serviceControl.getService(), intent.getStringExtra("content").orEmpty())
+                    if (pendingCoreStop() == null) {
+                        checkSmartHealth(serviceControl.getService(), intent.getStringExtra("content").orEmpty())
+                    }
                 }
 
                 AppConfig.MSG_MEASURE_DELAY -> {
