@@ -46,6 +46,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import com.v2ray.ang.handler.SubscriptionCatalogState
 import com.v2ray.ang.AppConfig
+import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.ui.mobile.main.relayCatalogNetwork
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -104,6 +105,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.core.os.ConfigurationCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.v2ray.ang.R
 import com.v2ray.ang.dto.entities.ProfileItem
@@ -179,6 +182,13 @@ internal fun GlassServerBrowser(
     onClear: (MainMoreMenuAction) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val runningGuid = uiState.runningServerGuid.takeIf { uiState.isRunning }
+    var locateActive by remember(runningGuid) { mutableStateOf(false) }
+    var revealedGroup by remember(runningGuid) { mutableStateOf<String?>(null) }
+    var compactDensity by remember { mutableStateOf(MmkvManager.decodeSettingsBool(AppConfig.PREF_RELAY_COMPACT_CATALOG, false)) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        compactDensity = MmkvManager.decodeSettingsBool(AppConfig.PREF_RELAY_COMPACT_CATALOG, false)
+    }
     var favoritesOnly by rememberSaveable { mutableStateOf(false) }
     var profileFilter by rememberSaveable { mutableStateOf(ProfileMode.Auto) }
     var searchOpen by rememberSaveable { mutableStateOf(false) }
@@ -268,7 +278,12 @@ internal fun GlassServerBrowser(
         }
     }
     val currentResults = filtered?.takeIf { it.key == filterKey }
-    val shown = currentResults?.shown.orEmpty()
+    val filteredRows = currentResults?.shown.orEmpty()
+    val shown = remember(currentResults, catalogGroup, index, revealedGroup, runningGuid) {
+        val revealed = if (currentResults != null && revealedGroup == catalogGroup && runningGuid != null &&
+            filteredRows.none { it.guid == runningGuid }) index.candidates.firstOrNull { it.guid == runningGuid } else null
+        if (revealed == null) filteredRows else listOf(revealed) + filteredRows
+    }
     val listState = key(catalogGroup) { rememberLazyListState() }
     val visibleCandidates by rememberUpdatedState(shown)
     LaunchedEffect(catalogGroup, catalogReady, storedCatalog, currentResults) {
@@ -303,7 +318,16 @@ internal fun GlassServerBrowser(
             }
         }
     }
-    val canReorder = policy != null && query.isBlank() && region == null && profileFilter == ProfileMode.Auto &&
+    LaunchedEffect(locateActive, runningGuid, currentResults, catalogRestored, shown) {
+        if (locateActive && runningGuid != null && currentResults != null && catalogRestored) {
+            val position = shown.indexOfFirst { it.guid == runningGuid }
+            locateActive = false
+            if (position >= 0) listState.scrollToItem(position)
+            else if (revealedGroup == null) dialog = "reveal-active"
+            else noMatch = true
+        }
+    }
+    val canReorder = revealedGroup != catalogGroup && policy != null && query.isBlank() && region == null && profileFilter == ProfileMode.Auto &&
         !currentPolicy.hideUnavailable && !currentPolicy.sortByDelay && !unavailableLast && (favoritesOnly || catalogGroup.isNotEmpty())
     fun move(from: Any?, to: Any?) {
         if (!canReorder || from !is String || to !is String) return
@@ -378,7 +402,8 @@ internal fun GlassServerBrowser(
                 favorite = row.guid in favorites,
                 selected = uiState.selectedGuid == row.guid ||
                     (uiState.selectedGuid?.let(index.rows::containsKey) != true && row.guid == rememberedServer),
-                connected = uiState.isRunning && uiState.runningServerGuid == row.guid,
+                connected = runningGuid == row.guid,
+                compactDensity = compactDensity,
                 dragging = dragging,
                 dragHandle = handle,
                 palette = palette,
@@ -416,7 +441,10 @@ internal fun GlassServerBrowser(
             val displayCountry = countryName?.takeUnless { country ->
                 hasCountryInTitle(selectedServer?.remarks.orEmpty(), activeCountry, country)
             }
-            SoftVpnSummary(uiState, selectedServer, palette, onConnectionDetails, displayCountry)
+            SoftVpnSummary(uiState, selectedServer, palette, onConnectionDetails, displayCountry,
+                onLocateServer = if (runningGuid != null && selectedServer?.guid == runningGuid) {
+                    { locateActive = true }
+                } else null)
             Row(
                 Modifier.fillMaxWidth().selectableGroup(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -451,7 +479,7 @@ internal fun GlassServerBrowser(
                 Modifier.fillMaxSize(),
                 state = listState,
                 contentPadding = listPadding,
-                verticalArrangement = Arrangement.spacedBy(3.dp),
+                verticalArrangement = Arrangement.spacedBy(if (compactDensity) 2.dp else 3.dp),
             ) {
                 if (shown.isEmpty()) {
                     item {
@@ -475,12 +503,12 @@ internal fun GlassServerBrowser(
             }
         }
         RelayCatalogDock(
-            dark = dark, state = uiState, canPing = shown.isNotEmpty() && !busy,
+            dark = dark, state = uiState, canPing = filteredRows.isNotEmpty() && !busy,
             subscriptionName = subscriptions.firstOrNull { it.id == catalogGroup }?.remarks?.takeIf(String::isNotBlank),
             onSubscriptions = { dialog = "subscriptions" }, onToggle = { relayHaptic(view); onAction(MainAction.ToggleService) },
             onPing = {
                 if (uiState.bulkPingProgress != null) onAction(MainAction.CancelTesting)
-                else viewModel.testServerDelays(catalogGroup, shown.map(ServerCandidate::guid), onlyTcp = pingMethod == PingMethod.Tcp, rejectIfRunning = true)
+                else viewModel.testServerDelays(catalogGroup, filteredRows.map(ServerCandidate::guid), onlyTcp = pingMethod == PingMethod.Tcp, rejectIfRunning = true)
             },
             onPingMethod = { dialog = "ping-method" },
             onNavigate = { section ->
@@ -498,6 +526,20 @@ internal fun GlassServerBrowser(
         dialog = null
     }
     when (dialog) {
+        "reveal-active" -> BrowserDialog(R.string.relay_locate_active, palette, { dialog = null }) {
+            Text(stringResource(R.string.relay_locate_active_hidden), color = palette.foreground)
+            TextButton(onClick = {
+                if (runningGuid != null) {
+                    val subscription = selectedServer?.takeIf { it.guid == runningGuid }?.profile?.subscriptionId
+                    val destination = if (index.rows.containsKey(runningGuid)) catalogGroup
+                        else groups.firstOrNull { it.id == subscription }?.id.orEmpty()
+                    revealedGroup = destination
+                    groupId = destination
+                    locateActive = true
+                }
+                dialog = null
+            }) { Text(stringResource(R.string.relay_reveal_active)) }
+        }
         "subscriptions" -> RelaySubscriptionPicker(subscriptions, catalogGroup, palette, { dialog = null }, selectGroup)
         "groups" -> BrowserDialog(R.string.browser_groups, palette, { dialog = null }) {
             RelaySubscriptionChoices(groups, catalogGroup, palette, selectGroup)
@@ -644,6 +686,7 @@ private fun GlassBrowserServerRow(
     favorite: Boolean,
     selected: Boolean,
     connected: Boolean,
+    compactDensity: Boolean,
     dragging: Boolean,
     dragHandle: Modifier?,
     palette: GlassPalette,
@@ -727,8 +770,9 @@ private fun GlassBrowserServerRow(
                 }
                 .combinedClickable(onLongClickLabel = stringResource(R.string.acc_more),
                     onLongClick = { expanded = true }, onClick = onSelect)
-                .heightIn(min = if (policy.compact) 50.dp else 52.dp)
-                .padding(start = 7.dp, end = 2.dp, top = 1.dp, bottom = 1.dp),
+                .heightIn(min = if (compactDensity) 48.dp else if (policy.compact) 50.dp else 52.dp)
+                .padding(start = if (compactDensity) 5.dp else 7.dp, end = 2.dp,
+                    top = if (compactDensity) 0.dp else 1.dp, bottom = if (compactDensity) 0.dp else 1.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {

@@ -498,6 +498,7 @@ internal fun SoftVpnSummary(
     palette: GlassPalette,
     onDetails: (() -> Unit)? = null,
     countryName: String? = null,
+    onLocateServer: (() -> Unit)? = null,
 ) {
     val smart by SmartConnectStatus.phase.collectAsStateWithLifecycle()
     val status = stringResource(vpnStatusLabel(state, smart))
@@ -517,7 +518,10 @@ internal fun SoftVpnSummary(
             val name = server?.remarks?.takeIf { it.isNotBlank() } ?: stringResource(R.string.glass_choose_server)
             val serverLabel = countryName?.takeUnless { name.contains(it, ignoreCase = true) }
                 ?.let { "$name · $it" } ?: name
-            Text(serverLabel, color = palette.secondary, style = MaterialTheme.typography.labelMedium,
+            val locateModifier = if (onLocateServer == null) Modifier else Modifier.clickable(
+                role = Role.Button, onClickLabel = stringResource(R.string.relay_locate_active), onClick = onLocateServer,
+            )
+            Text(serverLabel, modifier = locateModifier, color = palette.secondary, style = MaterialTheme.typography.labelMedium,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (state.isRunning) {

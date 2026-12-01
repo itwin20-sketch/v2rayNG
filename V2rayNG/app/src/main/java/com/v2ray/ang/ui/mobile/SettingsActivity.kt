@@ -507,6 +507,14 @@ internal fun SettingsScreen(
             if (category == RelaySettingsCategory.Interface) GlassPreferenceGroup(
                 title = stringResource(R.string.title_ui_settings)
             ) {
+                var compactCatalog by rememberMmkvBool(AppConfig.PREF_RELAY_COMPACT_CATALOG)
+                SettingsListItem(
+                    title = stringResource(R.string.relay_catalog_density),
+                    entries = listOf(stringResource(R.string.relay_density_standard), stringResource(R.string.relay_density_compact)),
+                    values = listOf("standard", "compact"),
+                    selectedValue = if (compactCatalog) "compact" else "standard",
+                    onSelected = { compactCatalog = it == "compact" },
+                )
                 var gestures by rememberMmkvBool(AppConfig.PREF_RELAY_GESTURES, true)
                 SettingsSwitchItem(title = stringResource(R.string.relay_gestures), checked = gestures,
                     onCheckedChange = { gestures = it })

@@ -230,4 +230,10 @@
     <string name="relay_journal_block_manual_restart">Выполняется ручной перезапуск</string>
     <string name="relay_journal_block_no_eligible_server">Нет назначенного сервера, подходящего под ограничения профиля</string>
     <string name="relay_journal_block_trusted_wifi">Доверенная сеть сохраняет текущее подключение</string>
+    <string name="relay_catalog_density">Плотность каталога</string>
+    <string name="relay_density_standard">Стандартная</string>
+    <string name="relay_density_compact">Компактная</string>
+    <string name="relay_locate_active">Найти подключённый сервер</string>
+    <string name="relay_locate_active_hidden">Подключённый сервер скрыт фильтром или находится в другой подписке.</string>
+    <string name="relay_reveal_active">Показать сервер</string>
 </resources>

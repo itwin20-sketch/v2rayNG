@@ -230,4 +230,10 @@
     <string name="relay_journal_block_manual_restart">A manual restart is in progress</string>
     <string name="relay_journal_block_no_eligible_server">No assigned server meets the profile restrictions</string>
     <string name="relay_journal_block_trusted_wifi">Trusted Wi-Fi keeps the current connection</string>
+    <string name="relay_catalog_density">Catalog density</string>
+    <string name="relay_density_standard">Standard</string>
+    <string name="relay_density_compact">Compact</string>
+    <string name="relay_locate_active">Find connected server</string>
+    <string name="relay_locate_active_hidden">The connected server is hidden by a filter or belongs to another subscription.</string>
+    <string name="relay_reveal_active">Show server</string>
 </resources>
