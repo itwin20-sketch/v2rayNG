@@ -33,11 +33,14 @@ internal data class SmartJournalEntry(
     val network: ProfileNetwork? = null, val profile: ProfileMode? = null,
     val mode: ProfileMode? = null, val actual: String? = null,
     val verified: Boolean? = null, val failure: SmartJournalFailure? = null,
+    val previousNetwork: ProfileNetwork? = null, val observedNetwork: ProfileNetwork? = null,
+    val validated: Boolean? = null, val durationMs: Long? = null,
 )
 
 internal enum class SmartJournalFailure { Protection, Exhausted, NoNetwork, Cancelled, Launch, Dns, Server, Request }
 
 internal object SmartJournal {
+    private const val MAX_ENTRIES = 60
     private val version = MutableStateFlow(0)
     private val storage = Mutex()
     val revision = version.asStateFlow()
@@ -48,11 +51,35 @@ internal object SmartJournal {
     suspend fun append(event: SmartEvent, reason: SmartProbe? = null, from: String? = null, to: String? = null,
         network: ProfileNetwork? = null, profile: ProfileMode? = null,
         mode: ProfileMode? = null, actual: String? = null, verified: Boolean? = null,
-        failure: SmartJournalFailure? = null) = withContext(Dispatchers.IO) {
+        failure: SmartJournalFailure? = null, previousNetwork: ProfileNetwork? = null,
+        observedNetwork: ProfileNetwork? = null, validated: Boolean? = null, durationMs: Long? = null,
+        time: Long = System.currentTimeMillis(),
+    ) = withContext(Dispatchers.IO) {
         storage.withLock {
-            val entry = SmartJournalEntry(System.currentTimeMillis(), event, reason, from, to, network, profile, mode, actual, verified, failure)
-            write { raw -> (listOf(entry) + readStored(raw)).take(60).joinToString("\n") { listOf(it.time, it.event.name, it.reason?.name.orEmpty(), it.from.orEmpty(), it.to.orEmpty(), it.network?.name.orEmpty(), it.profile?.name.orEmpty(), it.mode?.name.orEmpty(), it.actual.orEmpty(), it.verified?.toString().orEmpty(), it.failure?.name.orEmpty()).joinToString("|") } }
+            val entry = SmartJournalEntry(time, event, reason, from, to, network, profile, mode, actual,
+                verified, failure, previousNetwork, observedNetwork, validated, durationMs)
+            write { raw -> (listOf(entry) + readStored(raw)).take(MAX_ENTRIES).joinToString("\n", transform = ::encodeEntry) }
         }
+    }
+
+    internal fun encodeEntry(entry: SmartJournalEntry): String = with(entry) {
+        listOf(time, event.name, reason?.name, from, to, network?.name, profile?.name, mode?.name,
+            actual, verified, failure?.name, previousNetwork?.name, observedNetwork?.name, validated, durationMs)
+            .joinToString("|") { it?.toString().orEmpty() }
+    }
+
+    internal fun decodeEntry(row: String): SmartJournalEntry? {
+        val fields = row.split('|')
+        val time = fields[0].toLongOrNull() ?: return null
+        val event = SmartEvent.entries.find { it.name == fields.getOrNull(1) } ?: return null
+        fun network(index: Int) = ProfileNetwork.entries.firstOrNull { it.name == fields.getOrNull(index) }
+        return SmartJournalEntry(time, event, SmartProbe.entries.find { it.name == fields.getOrNull(2) },
+            fields.getOrNull(3)?.takeIf(String::isNotBlank), fields.getOrNull(4)?.takeIf(String::isNotBlank),
+            network(5), ProfileMode.entries.firstOrNull { it.name == fields.getOrNull(6) },
+            ProfileMode.entries.firstOrNull { it.name == fields.getOrNull(7) },
+            fields.getOrNull(8)?.takeIf(String::isNotBlank), fields.getOrNull(9)?.toBooleanStrictOrNull(),
+            SmartJournalFailure.entries.firstOrNull { it.name == fields.getOrNull(10) }, network(11), network(12),
+            fields.getOrNull(13)?.toBooleanStrictOrNull(), fields.getOrNull(14)?.toLongOrNull())
     }
 
     suspend fun clear() = withContext(Dispatchers.IO) { storage.withLock { write { "" } } }
@@ -66,20 +93,8 @@ internal object SmartJournal {
     }
 
     private fun readStored(raw: String = MmkvManager.decodeSettingsString(AppConfig.PREF_SMART_JOURNAL).orEmpty()) = raw
-        .lineSequence().take(60).mapNotNull { row ->
-            val time = row.substringBefore('|').toLongOrNull() ?: return@mapNotNull null
-            val fields = row.split('|')
-            val event = SmartEvent.entries.find { it.name == fields.getOrNull(1) } ?: return@mapNotNull null
-            val reason = SmartProbe.entries.find { it.name == fields.getOrNull(2) }
-            SmartJournalEntry(time, event, reason,
-                fields.getOrNull(3)?.takeIf(String::isNotBlank), fields.getOrNull(4)?.takeIf(String::isNotBlank),
-                ProfileNetwork.entries.firstOrNull { it.name == fields.getOrNull(5) },
-                ProfileMode.entries.firstOrNull { it.name == fields.getOrNull(6) },
-                ProfileMode.entries.firstOrNull { it.name == fields.getOrNull(7) },
-                fields.getOrNull(8)?.takeIf(String::isNotBlank),
-                fields.getOrNull(9)?.toBooleanStrictOrNull(),
-                SmartJournalFailure.entries.firstOrNull { it.name == fields.getOrNull(10) })
-        }.filter { it.time >= System.currentTimeMillis() - com.v2ray.ang.ui.mobile.doctor.DOCTOR_RETENTION_MS }.toList()
+        .lineSequence().take(MAX_ENTRIES).mapNotNull(::decodeEntry)
+        .filter { it.time >= System.currentTimeMillis() - com.v2ray.ang.ui.mobile.doctor.DOCTOR_RETENTION_MS }.toList()
 }
 
 internal fun SmartEvent.label(): Int = when (this) {
@@ -98,4 +113,8 @@ internal fun SmartEvent.label(): Int = when (this) {
     SmartEvent.SwitchedWifi -> R.string.relay_sc_switched_wifi
     SmartEvent.SwitchedMobile -> R.string.relay_sc_switched_mobile
     SmartEvent.ReserveConnected -> R.string.smart_event_reserve
+    SmartEvent.NetworkAvailable -> R.string.relay_journal_network_available
+    SmartEvent.NetworkLost -> R.string.relay_journal_network_lost
+    SmartEvent.NetworkCapabilities -> R.string.relay_journal_network_capabilities
+    SmartEvent.NetworkMonitorFailed -> R.string.relay_journal_monitor_failed
 }

@@ -118,6 +118,9 @@ internal fun GlassConnectionProfiles(
     val settings = state.settings
     if (inlineEditor) {
         LaunchedEffect(viewModel) { viewModel.refreshServers() }
+        var showJournal by rememberSaveable { mutableStateOf(false) }
+        SettingsMenuItem(title = stringResource(R.string.relay_switch_journal), onClick = { showJournal = true })
+        if (showJournal) SwitchJournalDialog(palette) { showJournal = false }
         if (settings != null) {
             ProfileEditor(settings, state, palette, viewModel, onAndroidSettings, onRequestWifiPermission,
                 inlineEditor = true, onClose = onClose)
@@ -198,7 +201,6 @@ private fun ProfileEditor(
     var trustedInput by rememberSaveable { mutableStateOf("") }
     var renamingWifi by rememberSaveable { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
-    var showJournal by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val serverNames = remember(state.servers) { state.servers.associateBy(ProfileServer::guid) }
     val rules = draft.rules(editing)
@@ -215,7 +217,6 @@ private fun ProfileEditor(
         ) {
             if (inlineEditor) item {
                 SmartProfileOverview(state, palette, serverNames, onAndroidSettings)
-                SettingsMenuItem(title = stringResource(R.string.relay_switch_journal), onClick = { showJournal = true })
                 GlassPreferenceGroup(stringResource(R.string.relay_sc_safety)) {
                     SettingsSwitchItem(title = stringResource(R.string.relay_sc_protected_switch), checked = draft.requireLockdown,
                         onCheckedChange = { draft = draft.copy(requireLockdown = it) })
@@ -437,7 +438,6 @@ private fun ProfileEditor(
     } else {
         ProfileDialog(stringResource(R.string.profile_setup), palette, { if (!saving) onClose() }, content)
     }
-    if (showJournal) SwitchJournalDialog(palette) { showJournal = false }
     when (picker) {
         "primary", "reserve" -> ProfileServerPicker(
             state.servers.filter { picker != "reserve" || it.guid != rules.primary },
@@ -691,7 +691,7 @@ private fun SmartProfileOverview(
                 else -> R.string.smart_recovering
             }
             phase == SmartPhase.Unstable -> R.string.smart_unstable
-            state.link.network == ProfileNetwork.Offline || phase == SmartPhase.NoInternet || (!state.link.validated && state.applied == null) -> R.string.relay_sc_wait_network
+            state.link.network == ProfileNetwork.Offline || phase == SmartPhase.NoInternet || (!state.link.validated && state.applied == null && rules?.hasAssignedServers != true) -> R.string.relay_sc_wait_network
             rules?.hasAssignedServers == true && rules.candidates(names).isEmpty() && names.isNotEmpty() ->
                 R.string.profile_no_server
             state.running -> R.string.relay_sc_active
@@ -797,16 +797,24 @@ private fun SwitchJournalDialog(palette: GlassPalette, onClose: () -> Unit) {
         }
         val result = when {
             entry.verified == true -> R.string.relay_journal_verified
+            entry.verified == false -> R.string.relay_journal_check_failed
             entry.failure == null && entry.actual != null && entry.actual == entry.to &&
                 entry.event in setOf(SmartEvent.SwitchedWifi, SmartEvent.SwitchedMobile, SmartEvent.ReserveConnected, SmartEvent.StartedUnverified) ->
                 R.string.relay_journal_unverified
             else -> entry.event.label()
         }
+        fun network(value: ProfileNetwork?) = value?.let { resources.getString(it.title()) } ?: "—"
+        val validated = when (entry.validated) {
+            true -> resources.getString(R.string.relay_journal_validated)
+            false -> resources.getString(R.string.relay_journal_not_validated)
+            null -> "—"
+        }
         resources.getString(R.string.relay_journal_entry, formatter.format(Date(entry.time)),
-            entry.network?.let { resources.getString(it.title()) } ?: "—",
+            network(entry.previousNetwork), network(entry.network), network(entry.observedNetwork), validated,
             entry.mode?.let { resources.getString(it.title()) } ?: "—",
             server(entry.from), server(entry.to), server(entry.actual), resources.getString(reason),
-            resources.getString(result), refusal?.let(resources::getString) ?: "—")
+            resources.getString(result), refusal?.let(resources::getString) ?: "—",
+            entry.durationMs?.let { resources.getString(R.string.relay_journal_duration_ms, it) } ?: "—")
     }
     ProfileDialog(stringResource(R.string.relay_switch_journal), palette, onClose) {
         Text(body.ifEmpty { stringResource(R.string.smart_history_empty) },

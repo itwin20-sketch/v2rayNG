@@ -44,6 +44,7 @@ import com.v2ray.ang.helper.MessageHelper
 import com.v2ray.ang.service.DialerNativeService
 import com.v2ray.ang.service.DialerWebviewService
 import com.v2ray.ang.service.NetworkMonitor
+import com.v2ray.ang.service.PhysicalNetworkEvent
 import com.v2ray.ang.service.SmartConnectEngine
 import com.v2ray.ang.service.SmartSwitchResult
 import com.v2ray.ang.service.smartSwitchAllowed
@@ -65,6 +66,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -98,6 +101,7 @@ object CoreServiceManager {
         val engine: SmartConnectEngine,
         val link: MutableStateFlow<ProfileLink> = MutableStateFlow(ProfileLink()),
         val settings: MutableStateFlow<Int> = MutableStateFlow(0),
+        val physicalEvents: Channel<PhysicalNetworkEvent> = Channel(60, BufferOverflow.DROP_OLDEST),
     )
     @Volatile
     private var smartSession: SmartSession? = null
@@ -410,6 +414,9 @@ object CoreServiceManager {
                 if (networkMonitor === monitor) serviceControl?.get()?.setUnderlyingNetworks(networks)
             },
             onHandover = { reloadCore(monitor) },
+            onPhysicalEvent = { event ->
+                if (session != null && smartSession === session) session.physicalEvents.trySend(event)
+            },
             physicalLink = session?.let { owner ->
                 { network, capabilities ->
                     if (smartSession === owner) {
@@ -429,6 +436,9 @@ object CoreServiceManager {
         networkMonitor = monitor
         if (session != null) {
             smartEngineJob = smartEngineScope.launch {
+                launch {
+                    for (event in session.physicalEvents) session.engine.recordNetwork(event)
+                }
                 combine(session.link, session.settings) { link, revision -> link to revision }
                     .collectLatest { (link, revision) ->
                         delay(1_000L)

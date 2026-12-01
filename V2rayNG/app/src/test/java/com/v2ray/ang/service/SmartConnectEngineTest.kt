@@ -20,6 +20,43 @@ import org.junit.jupiter.api.Test
 
 class SmartConnectEngineTest {
     @Test
+    fun `loss of wifi uses already observed unvalidated LTE and return to wifi takes priority`() {
+        val upstreams = PhysicalUpstreams<String, Unit>()
+        upstreams.update("wifi", PhysicalCandidate(ProfileNetwork.Wifi, true, Unit))
+        upstreams.update("lte", PhysicalCandidate(ProfileNetwork.Mobile, false, Unit))
+        assertEquals("wifi", upstreams.selected)
+
+        upstreams.remove("wifi")
+        assertEquals("lte", upstreams.selected)
+        assertFalse(requireNotNull(upstreams.current).validated)
+        assertTrue(canEvaluateHandover(ProfileNetwork.Mobile, true, false, assigned = true))
+        assertTrue(smartSwitchAllowed(false, false, false, false, true))
+
+        upstreams.update("wifi-return", PhysicalCandidate(ProfileNetwork.Wifi, false, Unit))
+        assertEquals("wifi-return", upstreams.selected)
+        upstreams.remove("lte")
+        assertEquals("wifi-return", upstreams.selected)
+    }
+
+    @Test
+    fun `loss leaves no upstream until LTE appears and capabilities update its state`() {
+        val upstreams = PhysicalUpstreams<String, Unit>()
+        upstreams.update("wifi", PhysicalCandidate(ProfileNetwork.Wifi, true, Unit))
+        upstreams.remove("wifi")
+        assertNull(upstreams.selected)
+        assertNull(upstreams.current)
+        assertFalse(canEvaluateHandover(ProfileNetwork.Offline, false, false, assigned = true))
+
+        assertNull(upstreams.update("lte", PhysicalCandidate(ProfileNetwork.Mobile, false, Unit)))
+        assertEquals("lte", upstreams.selected)
+        assertFalse(canEvaluateHandover(ProfileNetwork.Mobile, true, false, assigned = false))
+        val before = upstreams.update("lte", PhysicalCandidate(ProfileNetwork.Mobile, true, Unit))
+        assertFalse(requireNotNull(before).validated)
+        assertEquals("lte", upstreams.selected)
+        assertTrue(canEvaluateHandover(ProfileNetwork.Mobile, true, requireNotNull(upstreams.current).validated, assigned = false))
+    }
+
+    @Test
     fun `auto follows wifi and mobile while fixed mode keeps its profile`() {
         val profiles = ConnectionProfiles()
         assertEquals(ProfileMode.Wifi, profiles.profile(ProfileNetwork.Wifi))
