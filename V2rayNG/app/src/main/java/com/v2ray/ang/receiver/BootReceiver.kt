@@ -8,6 +8,7 @@ import com.v2ray.ang.AppConfig
 import com.v2ray.ang.core.LauncherManager
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.SubscriptionUpdater
+import com.v2ray.ang.service.SmartConnectEngine
 import com.v2ray.ang.service.VpnPause
 import com.v2ray.ang.util.LogUtil
 
@@ -27,10 +28,8 @@ class BootReceiver : BroadcastReceiver() {
         LogUtil.i(AppConfig.TAG, "BootReceiver received: $action")
 
         when (action) {
-            Intent.ACTION_BOOT_COMPLETED,
-            Intent.ACTION_MY_PACKAGE_REPLACED -> {
-                // Continue
-            }
+            Intent.ACTION_BOOT_COMPLETED -> Unit
+            Intent.ACTION_MY_PACKAGE_REPLACED -> SmartConnectEngine.migrateActiveNotification(context)
 
             Intent.ACTION_LOCKED_BOOT_COMPLETED -> {
                 val userManager = context.getSystemService(Context.USER_SERVICE) as? UserManager

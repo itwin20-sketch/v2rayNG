@@ -111,7 +111,8 @@ internal object VpnPause {
         val localized = AppLocaleManager.localizedContext(context)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationHelper.ensureNotificationChannel(localized, AppConfig.RAY_NG_CHANNEL_ID,
-                R.string.notification_channel_service, NotificationManager.IMPORTANCE_LOW)
+                R.string.notification_channel_service, NotificationManager.IMPORTANCE_LOW,
+                previousChannelId = AppConfig.LEGACY_RAY_NG_CHANNEL_ID) { setShowBadge(false) }
         }
         val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         val open = PendingIntent.getActivity(context, NOTIFICATION_ID, Intent(context, MainActivity::class.java), flags)

@@ -1,12 +1,13 @@
 package com.v2ray.ang.service
 
-import android.app.NotificationChannel
+import android.app.Notification
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings
+import androidx.annotation.RequiresApi
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import android.os.PowerManager
@@ -15,6 +16,7 @@ import com.v2ray.ang.R
 import com.v2ray.ang.core.LauncherManager
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.helper.MessageHelper
+import com.v2ray.ang.helper.NotificationHelper
 import com.v2ray.ang.ui.mobile.main.ConnectionProfilesStorage
 import com.v2ray.ang.ui.mobile.main.ProfileMode
 import com.v2ray.ang.ui.mobile.main.ProfileNetwork
@@ -300,16 +302,43 @@ internal class SmartConnectEngine(
         }
     }
 
+    companion object {
+        private const val EVENT_NOTIFICATION_ID = 626
+        private const val LEGACY_EVENT_CHANNEL = "smart_connection_events"
+        private const val EVENT_CHANNEL = "smart_connection_events_v2"
+
+        @RequiresApi(Build.VERSION_CODES.O)
+        private fun ensureEventChannel(context: Context) {
+            NotificationHelper.ensureNotificationChannel(context, EVENT_CHANNEL,
+                R.string.smart_title, NotificationManager.IMPORTANCE_LOW,
+                previousChannelId = LEGACY_EVENT_CHANNEL) { setShowBadge(false) }
+        }
+
+        fun migrateActiveNotification(context: Context) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+            val manager = context.getSystemService(NotificationManager::class.java) ?: return
+            if (!manager.areNotificationsEnabled()) return
+            val active = manager.activeNotifications.firstOrNull {
+                it.id == EVENT_NOTIFICATION_ID && it.tag == null && it.notification.channelId == LEGACY_EVENT_CHANNEL
+            } ?: return
+            ensureEventChannel(context)
+            val notification = Notification.Builder.recoverBuilder(context, active.notification)
+                .setChannelId(EVENT_CHANNEL)
+                .setOnlyAlertOnce(true)
+                .build()
+            try {
+                manager.notify(EVENT_NOTIFICATION_ID, notification)
+            } catch (error: SecurityException) {
+                LogUtil.w(AppConfig.TAG, "Smart Connect notification migration permission unavailable", error)
+            }
+        }
+    }
+
     private fun notify(event: SmartEvent) {
         val manager = NotificationManagerCompat.from(context)
         if (!manager.areNotificationsEnabled()) return
-        val channel = "smart_connection_events"
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            manager.createNotificationChannel(NotificationChannel(
-                channel, context.getString(R.string.smart_title), NotificationManager.IMPORTANCE_LOW,
-            ))
-        }
-        val notification = NotificationCompat.Builder(context, channel)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) ensureEventChannel(context)
+        val notification = NotificationCompat.Builder(context, EVENT_CHANNEL)
             .setSmallIcon(R.drawable.ic_relay_status)
             .setContentTitle(context.getString(R.string.smart_title))
             .setContentText(context.getString(event.label()))
@@ -320,7 +349,7 @@ internal class SmartConnectEngine(
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
         }
         try {
-            manager.notify(626, notification.build())
+            manager.notify(EVENT_NOTIFICATION_ID, notification.build())
         } catch (error: SecurityException) {
             LogUtil.w(AppConfig.TAG, "Smart Connect notification permission unavailable", error)
         }

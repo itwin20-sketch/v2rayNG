@@ -65,8 +65,9 @@ internal data class BatteryStatus(
                         notification == null -> null
                         !notification.areNotificationsEnabled() -> false
                         Build.VERSION.SDK_INT >= Build.VERSION_CODES.O ->
-                            notification.getNotificationChannel(AppConfig.RAY_NG_CHANNEL_ID)?.importance !=
-                                NotificationManager.IMPORTANCE_NONE
+                            (notification.getNotificationChannel(AppConfig.RAY_NG_CHANNEL_ID)
+                                ?: notification.getNotificationChannel(AppConfig.LEGACY_RAY_NG_CHANNEL_ID))
+                                ?.importance != NotificationManager.IMPORTANCE_NONE
                         else -> true
                     }
                 },

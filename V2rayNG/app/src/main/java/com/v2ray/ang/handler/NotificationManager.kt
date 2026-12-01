@@ -198,7 +198,9 @@ object NotificationManager {
             channelNameRes = R.string.notification_channel_service,
             // Foreground-service notifications must remain visible; LOW is silent but valid.
             importance = NotificationManager.IMPORTANCE_LOW,
+            previousChannelId = AppConfig.LEGACY_RAY_NG_CHANNEL_ID,
         ) {
+            setShowBadge(false)
             lightColor = Color.DKGRAY
             lockscreenVisibility = Notification.VISIBILITY_PRIVATE
         }
