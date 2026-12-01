@@ -326,4 +326,13 @@
     <string name="relay_auto_backup_retention_error">The new copy is verified. Some older automatic copies could not be removed.</string>
     <string name="relay_auto_backup_busy">Backup is busy. Try again after the current operation finishes.</string>
     <string name="relay_auto_backup_schedule_error">Could not change the backup schedule. Try again.</string>
+    <string name="relay_auto_backup_create_error">The document provider could not create the backup file.</string>
+    <string name="relay_auto_backup_space_error">Not enough space to save this backup. Existing copies were kept.</string>
+    <string name="relay_auto_backup_keystore_error">Android Keystore could not protect or open the saved password. Set the backup password again.</string>
+    <string name="relay_auto_backup_snapshot_error">The exported data did not pass the restore check. No file was created.</string>
+    <string name="relay_auto_backup_integrity_error">The backup could not be read back and verified. Existing copies were kept.</string>
+    <string name="relay_backup_password_empty">Enter a password.</string>
+    <string name="relay_backup_password_long">Use no more than 256 UTF-16 units. Some emoji take more than one unit.</string>
+    <string name="relay_backup_password_confirm_required">Enter the same password again.</string>
+    <string name="relay_backup_password_mismatch">Passwords differ. Check the keyboard layout, case, and spaces.</string>
 </resources>

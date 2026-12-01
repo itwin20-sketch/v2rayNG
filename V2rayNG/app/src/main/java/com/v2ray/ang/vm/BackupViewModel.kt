@@ -48,12 +48,12 @@ class BackupViewModel(application: Application) : BaseViewModel(application) {
         _automatic.value = withContext(Dispatchers.IO) { RelayAutomaticBackup.read() }
     }
 
-    internal fun setAutomaticFolder(uri: Uri) = automaticAction(RelayAutoBackupResult.FolderUnavailable) {
-        RelayAutomaticBackup.setFolder(app, uri)
+    internal fun setAutomaticFolder(uri: Uri, flags: Int) = automaticAction(RelayAutoBackupResult.FolderUnavailable) {
+        RelayAutomaticBackup.setFolder(app, uri, flags)
     }
 
     internal fun setAutomaticPassword(password: CharArray) {
-        automaticAction(RelayAutoBackupResult.CryptoFailed, onComplete = { password.fill('\u0000') }) {
+        automaticAction(RelayAutoBackupResult.KeystoreFailed, onComplete = { password.fill('\u0000') }) {
             RelayAutomaticBackup.setPassword(app, password)
         }
     }

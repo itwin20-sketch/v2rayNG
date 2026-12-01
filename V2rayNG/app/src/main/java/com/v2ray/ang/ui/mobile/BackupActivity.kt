@@ -1,6 +1,8 @@
 package com.v2ray.ang.ui.mobile
 
 import android.content.Intent
+import android.app.Activity
+import android.provider.DocumentsContract
 import android.os.Bundle
 import android.net.Uri
 import androidx.activity.result.contract.ActivityResultContracts
@@ -21,7 +23,7 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.TextObfuscationMode
-import androidx.compose.foundation.text.input.maxLength
+import androidx.compose.foundation.text.input.maxLengthTrim
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -82,8 +84,20 @@ class BackupActivity : HelperBaseComponentActivity() {
         viewModel.finishRelayDocument(uri)
     }
 
-    private val chooseAutomaticFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        uri?.let(viewModel::setAutomaticFolder)
+    private val automaticFolderPicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val data = result.data
+        val uri = data?.data
+        if (result.resultCode == Activity.RESULT_OK && data != null && uri != null) viewModel.setAutomaticFolder(uri, data.flags)
+    }
+
+    private fun chooseAutomaticFolder(initial: Uri? = null) {
+        automaticFolderPicker.launch(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or Intent.FLAG_GRANT_PREFIX_URI_PERMISSION)
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O && initial != null) {
+                putExtra(DocumentsContract.EXTRA_INITIAL_URI, initial)
+            }
+        })
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -211,6 +225,7 @@ class BackupActivity : HelperBaseComponentActivity() {
         var chooseRetention by remember { mutableStateOf(false) }
         var choosePassword by remember { mutableStateOf(false) }
         val empty = stringResource(R.string.relay_auto_backup_unset)
+        val palette = glassPalette(LocalDarkTheme.current)
         GlassPreferenceGroup(stringResource(R.string.relay_auto_backup_title)) {
             SettingsSwitchItem(
                 title = stringResource(R.string.relay_auto_backup_enable),
@@ -218,7 +233,7 @@ class BackupActivity : HelperBaseComponentActivity() {
                 enabled = !busy,
                 onCheckedChange = { enabled ->
                     when {
-                        enabled && state.tree == null -> chooseAutomaticFolder.launch(null)
+                        enabled && state.tree == null -> chooseAutomaticFolder()
                         enabled && !state.configured -> choosePassword = true
                         else -> viewModel.setAutomaticEnabled(enabled)
                     }
@@ -227,7 +242,7 @@ class BackupActivity : HelperBaseComponentActivity() {
             SettingsMenuItem(
                 title = stringResource(R.string.relay_auto_backup_folder),
                 subtitle = state.folderName ?: if (state.tree != null) stringResource(R.string.relay_auto_backup_folder_set) else empty,
-                onClick = { if (!busy) chooseAutomaticFolder.launch(state.tree?.let(Uri::parse)) },
+                onClick = { if (!busy) chooseAutomaticFolder(state.tree?.let(Uri::parse)) },
             )
             SettingsMenuItem(
                 title = stringResource(R.string.relay_backup_password),
@@ -248,7 +263,7 @@ class BackupActivity : HelperBaseComponentActivity() {
                 title = stringResource(R.string.relay_auto_backup_now),
                 onClick = {
                     if (!busy) when {
-                        state.tree == null -> chooseAutomaticFolder.launch(null)
+                        state.tree == null -> chooseAutomaticFolder()
                         !state.configured -> choosePassword = true
                         else -> viewModel.createAutomaticFolderBackup()
                     }
@@ -259,10 +274,10 @@ class BackupActivity : HelperBaseComponentActivity() {
                 verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
                 Text(stringResource(R.string.relay_auto_backup_last,
-                    state.lastSuccess.takeIf { it > 0 }?.let { Utils.formatTimestamp(it) } ?: empty))
+                    state.lastSuccess.takeIf { it > 0 }?.let { Utils.formatTimestamp(it) } ?: empty), color = palette.secondary)
                 Text(stringResource(R.string.relay_auto_backup_next,
-                    state.nextEstimated?.let { Utils.formatTimestamp(it) } ?: empty))
-                state.result.message?.let { Text(stringResource(it)) }
+                    state.nextEstimated?.let { Utils.formatTimestamp(it) } ?: empty), color = palette.secondary)
+                state.result.message?.let { Text(stringResource(it), color = palette.foreground) }
             }
         }
         if (chooseInterval) {
@@ -525,6 +540,7 @@ private fun RelayBackupPasswordDialog(
     val confirmation = remember { TextFieldState() }
     var visible by remember { mutableStateOf(false) }
     var warnPlain by remember { mutableStateOf(false) }
+    val issue = if (confirmPassword) backupPasswordIssue(password.text, confirmation.text) else null
     if (warnPlain) {
         AlertDialog(
             onDismissRequest = { warnPlain = false },
@@ -545,14 +561,27 @@ private fun RelayBackupPasswordDialog(
                     state = password,
                     label = { Text(stringResource(R.string.relay_backup_password)) },
                     textObfuscationMode = obfuscation,
-                    inputTransformation = InputTransformation.maxLength(256),
+                    inputTransformation = InputTransformation.maxLengthTrim(257),
+                    isError = issue == BackupPasswordIssue.TooLong,
+                    supportingText = when (issue) {
+                        BackupPasswordIssue.Empty -> ({ Text(stringResource(R.string.relay_backup_password_empty)) })
+                        BackupPasswordIssue.TooLong -> ({ Text(stringResource(R.string.relay_backup_password_long)) })
+                        else -> null
+                    },
                 )
                 if (confirmPassword) {
                     OutlinedSecureTextField(
                         state = confirmation,
                         label = { Text(stringResource(R.string.relay_backup_confirm_password)) },
                         textObfuscationMode = obfuscation,
-                        inputTransformation = InputTransformation.maxLength(256),
+                        inputTransformation = InputTransformation.maxLengthTrim(257),
+                        isError = issue == BackupPasswordIssue.Mismatch || issue == BackupPasswordIssue.ConfirmTooLong,
+                        supportingText = when (issue) {
+                            BackupPasswordIssue.Confirm -> ({ Text(stringResource(R.string.relay_backup_password_confirm_required)) })
+                            BackupPasswordIssue.ConfirmTooLong -> ({ Text(stringResource(R.string.relay_backup_password_long)) })
+                            BackupPasswordIssue.Mismatch -> ({ Text(stringResource(R.string.relay_backup_password_mismatch)) })
+                            else -> null
+                        },
                     )
                 }
                 TextButton(onClick = { visible = !visible }) {
@@ -570,10 +599,22 @@ private fun RelayBackupPasswordDialog(
         },
         confirmButton = {
             TextButton(
-                enabled = !confirmPassword || (password.text.isNotEmpty() && password.text.contentEquals(confirmation.text)),
+                enabled = issue == null,
                 onClick = { onSubmit(password.text.takeIf { it.isNotEmpty() }?.let { text -> CharArray(text.length) { text[it] } }) },
             ) { Text(stringResource(android.R.string.ok)) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) } },
     )
+}
+
+
+internal enum class BackupPasswordIssue { Empty, TooLong, Confirm, ConfirmTooLong, Mismatch }
+
+internal fun backupPasswordIssue(password: CharSequence, confirmation: CharSequence): BackupPasswordIssue? = when {
+    password.isEmpty() -> BackupPasswordIssue.Empty
+    password.length > 256 -> BackupPasswordIssue.TooLong
+    confirmation.isEmpty() -> BackupPasswordIssue.Confirm
+    confirmation.length > 256 -> BackupPasswordIssue.ConfirmTooLong
+    password.length != confirmation.length || password.indices.any { password[it] != confirmation[it] } -> BackupPasswordIssue.Mismatch
+    else -> null
 }

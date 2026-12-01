@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
+import android.system.ErrnoException
+import android.system.OsConstants
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -26,7 +28,7 @@ internal enum class RelayBackupInterval(val days: Long) {
     fun next(after: Long): Long = after + TimeUnit.DAYS.toMillis(days)
 }
 
-internal enum class RelayAutoBackupResult { None, Saved, FolderUnavailable, CryptoFailed, WriteFailed, RetentionFailed, Busy, ScheduleFailed }
+internal enum class RelayAutoBackupResult { None, Saved, FolderUnavailable, CreateFailed, NoSpace, KeystoreFailed, CryptoFailed, InvalidSnapshot, IntegrityFailed, WriteFailed, RetentionFailed, Busy, ScheduleFailed }
 
 internal data class RelayOwnedBackup(
     val tree: String,
@@ -74,10 +76,11 @@ internal object RelayAutomaticBackup {
     private fun <T : Any> locked(context: Context, operation: () -> T): T? =
         SubscriptionRefreshLock.tryRun(context.noBackupFilesDir.resolve("relay-auto-backup"), WORK, operation)
 
-    fun setFolder(context: Context, tree: Uri): RelayAutoBackupResult = change(context) { state ->
+    fun setFolder(context: Context, tree: Uri, grantedFlags: Int): RelayAutoBackupResult = change(context) { state ->
         require(DocumentsContract.isTreeUri(tree))
         val resolver = context.contentResolver
-        resolver.takePersistableUriPermission(tree, READ_WRITE)
+        require(grantedFlags and READ_WRITE == READ_WRITE)
+        resolver.takePersistableUriPermission(tree, grantedFlags and READ_WRITE)
         check(hasAccess(resolver, tree))
         val parent = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
         val label = runCatching {
@@ -157,7 +160,7 @@ internal object RelayAutomaticBackup {
         val password = try {
             RelayBackupPassword.open(checkNotNull(state.passwordCiphertext))
         } catch (_: Exception) {
-            return@locked record(attempt, RelayAutoBackupResult.CryptoFailed)
+            return@locked record(attempt, RelayAutoBackupResult.KeystoreFailed)
         }
         try {
             val snapshot = RelayBackupRestore.enterBackground(context) ?: return@locked RelayAutoBackupResult.Busy
@@ -167,15 +170,22 @@ internal object RelayAutomaticBackup {
                 return@locked record(attempt, RelayAutoBackupResult.CryptoFailed)
             }
             try {
-                RelayPortableBackup.preview(bytes.inputStream(), password)
+                try {
+                    RelayPortableBackup.preview(bytes.inputStream(), password)
+                } catch (_: java.security.GeneralSecurityException) {
+                    return@locked record(attempt, RelayAutoBackupResult.IntegrityFailed)
+                } catch (_: Exception) {
+                    return@locked record(attempt, RelayAutoBackupResult.InvalidSnapshot)
+                }
                 writeVerified(resolver, folder, bytes, attempt, now, scheduled = generation != null)
             } finally {
                 bytes.fill(0)
             }
         } catch (_: SecurityException) {
             record(attempt, RelayAutoBackupResult.FolderUnavailable)
-        } catch (_: Exception) {
-            record(attempt, RelayAutoBackupResult.WriteFailed)
+        } catch (error: Exception) {
+            val stage = (error as? BackupFailure)?.result ?: RelayAutoBackupResult.WriteFailed
+            record(attempt, classifyBackupFailure(stage, error))
         } finally {
             password.fill('\u0000')
         }
@@ -196,9 +206,15 @@ internal object RelayAutomaticBackup {
     ): RelayAutoBackupResult {
         val parent = DocumentsContract.buildDocumentUriUsingTree(folder, DocumentsContract.getTreeDocumentId(folder))
         val prefix = if (scheduled) "RELAY-auto" else "RELAY"
-        val file = checkNotNull(DocumentsContract.createDocument(
-            resolver, parent, "application/octet-stream", "$prefix-$now-${UUID.randomUUID()}.relay",
-        ))
+        val file = backupStage(RelayAutoBackupResult.CreateFailed) {
+            val created = checkNotNull(DocumentsContract.createDocument(
+                resolver, parent, "application/octet-stream", "$prefix-$now-${UUID.randomUUID()}.relay",
+            ))
+            check(created.authority == folder.authority)
+            val id = DocumentsContract.getDocumentId(created)
+            check(id != DocumentsContract.getTreeDocumentId(folder))
+            DocumentsContract.buildDocumentUriUsingTree(folder, id)
+        }
         val digest = MessageDigest.getInstance("SHA-256").digest(bytes).hex()
         val entry = RelayOwnedBackup(folder.toString(), file.toString(), digest, now)
         val verified = state.copy(
@@ -207,8 +223,13 @@ internal object RelayAutomaticBackup {
             owned = state.owned + if (scheduled) listOf(entry) else emptyList(),
         )
         try {
-            checkNotNull(resolver.openOutputStream(file, "wt")).use { it.write(bytes) }
-            check(documentDigest(resolver, file) == digest)
+            backupStage(RelayAutoBackupResult.WriteFailed) {
+                // A fresh SAF document has no previous data to truncate.
+                checkNotNull(resolver.openOutputStream(file, "w")).use { it.write(bytes) }
+            }
+            backupStage(RelayAutoBackupResult.IntegrityFailed) {
+                check(documentDigest(resolver, file) == digest)
+            }
             persist(verified)
         } catch (error: Exception) {
             runCatching { DocumentsContract.deleteDocument(resolver, file) }
@@ -265,12 +286,37 @@ internal object RelayAutomaticBackup {
     }
 }
 
+private class BackupFailure(val result: RelayAutoBackupResult, cause: Exception) : Exception(cause)
+
+private inline fun <T> backupStage(result: RelayAutoBackupResult, action: () -> T): T = try {
+    action()
+} catch (error: Exception) {
+    throw BackupFailure(result, error)
+}
+
+internal fun classifyBackupFailure(stage: RelayAutoBackupResult, error: Throwable): RelayAutoBackupResult {
+    val causes = generateSequence(error) { it.cause?.takeUnless { cause -> cause === it } }.take(12).toList()
+    return when {
+        causes.any { it is SecurityException } -> RelayAutoBackupResult.FolderUnavailable
+        causes.any { cause ->
+            (cause is ErrnoException && cause.errno == OsConstants.ENOSPC) ||
+                cause.message?.let { it.contains("ENOSPC", true) || it.contains("No space left on device", true) } == true
+        } -> RelayAutoBackupResult.NoSpace
+        else -> stage
+    }
+}
+
 internal val RelayAutoBackupResult.message: Int?
     get() = when (this) {
         RelayAutoBackupResult.None -> null
         RelayAutoBackupResult.Saved -> com.v2ray.ang.R.string.relay_auto_backup_saved
         RelayAutoBackupResult.FolderUnavailable -> com.v2ray.ang.R.string.relay_auto_backup_folder_error
         RelayAutoBackupResult.CryptoFailed -> com.v2ray.ang.R.string.relay_auto_backup_crypto_error
+        RelayAutoBackupResult.CreateFailed -> com.v2ray.ang.R.string.relay_auto_backup_create_error
+        RelayAutoBackupResult.NoSpace -> com.v2ray.ang.R.string.relay_auto_backup_space_error
+        RelayAutoBackupResult.KeystoreFailed -> com.v2ray.ang.R.string.relay_auto_backup_keystore_error
+        RelayAutoBackupResult.InvalidSnapshot -> com.v2ray.ang.R.string.relay_auto_backup_snapshot_error
+        RelayAutoBackupResult.IntegrityFailed -> com.v2ray.ang.R.string.relay_auto_backup_integrity_error
         RelayAutoBackupResult.WriteFailed -> com.v2ray.ang.R.string.relay_auto_backup_write_error
         RelayAutoBackupResult.RetentionFailed -> com.v2ray.ang.R.string.relay_auto_backup_retention_error
         RelayAutoBackupResult.Busy -> com.v2ray.ang.R.string.relay_auto_backup_busy

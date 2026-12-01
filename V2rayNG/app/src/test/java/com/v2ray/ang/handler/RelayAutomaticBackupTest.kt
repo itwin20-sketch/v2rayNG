@@ -1,10 +1,13 @@
 package com.v2ray.ang.handler
 
 import com.v2ray.ang.util.JsonUtil
+import com.v2ray.ang.ui.mobile.BackupPasswordIssue
+import com.v2ray.ang.ui.mobile.backupPasswordIssue
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
 import java.util.concurrent.TimeUnit
 
@@ -61,6 +64,41 @@ class RelayAutomaticBackupTest {
             assertEquals(0, prepared.preview.servers)
         } finally {
             password.fill('\u0000')
+        }
+    }
+
+    @Test
+    fun distinguishesProviderFailureFromStorageAndIntegrityFailures() {
+        val create = RelayAutoBackupResult.CreateFailed
+        val verify = RelayAutoBackupResult.IntegrityFailed
+        assertEquals(create, classifyBackupFailure(create, java.io.IOException()))
+        assertEquals(verify, classifyBackupFailure(verify, IllegalStateException()))
+        assertEquals(RelayAutoBackupResult.NoSpace, classifyBackupFailure(create,
+            java.io.IOException("provider rejected write", java.io.IOException("ENOSPC"))))
+        assertEquals(RelayAutoBackupResult.FolderUnavailable, classifyBackupFailure(verify,
+            java.io.IOException(SecurityException())))
+    }
+
+    @Test
+    fun passwordFeedbackDistinguishesEmptyFieldsFromDifferentUnicodeText() {
+        assertEquals(BackupPasswordIssue.Empty, backupPasswordIssue("", ""))
+        assertEquals(BackupPasswordIssue.Confirm, backupPasswordIssue("секрет", ""))
+        assertEquals(BackupPasswordIssue.Mismatch, backupPasswordIssue("секрет ", "секрет"))
+        assertEquals(BackupPasswordIssue.TooLong, backupPasswordIssue("x".repeat(257), ""))
+        assertEquals(BackupPasswordIssue.ConfirmTooLong, backupPasswordIssue("x", "x".repeat(257)))
+        assertNull(backupPasswordIssue(StringBuilder("секрет🔐"), StringBuilder("секрет🔐")))
+    }
+
+    @Test
+    fun aDanglingChainFailsPreflightBeforeAnyStorageAccess() {
+        val payload = """
+            {"createdAt":1000,"appVersion":"1.8.9","subscriptions":[],
+             "servers":{"chain":{"profile":{"configType":"PROXYCHAIN","proxyChainProfileList":["removed"]}}},
+             "serverOrder":{"__default_subscription__":["chain"]},"assetSources":[],"settings":{}}
+        """.trimIndent()
+        val archive = RelayBackupEnvelope.encode(payload.encodeToByteArray(), null)
+        assertThrows(IllegalArgumentException::class.java) {
+            RelayPortableBackup.preview(archive.inputStream(), null)
         }
     }
 

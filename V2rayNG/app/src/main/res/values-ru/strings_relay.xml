@@ -326,4 +326,13 @@
     <string name="relay_auto_backup_retention_error">Новая копия проверена. Некоторые старые автоматические копии не удалось удалить.</string>
     <string name="relay_auto_backup_busy">Дождитесь завершения текущей операции с резервными копиями.</string>
     <string name="relay_auto_backup_schedule_error">Не удалось изменить расписание. Повторите попытку.</string>
+    <string name="relay_auto_backup_create_error">Системный поставщик файлов не смог создать файл резервной копии.</string>
+    <string name="relay_auto_backup_space_error">Недостаточно места для записи копии. Существующие копии сохранены.</string>
+    <string name="relay_auto_backup_keystore_error">Android Keystore не смог защитить или открыть пароль. Задайте пароль копии заново.</string>
+    <string name="relay_auto_backup_snapshot_error">Экспортированные данные не прошли проверку восстановления. Файл не создан.</string>
+    <string name="relay_auto_backup_integrity_error">Не удалось прочитать и проверить целостность копии. Существующие копии сохранены.</string>
+    <string name="relay_backup_password_empty">Введите пароль.</string>
+    <string name="relay_backup_password_long">Максимум 256 единиц UTF‑16. Некоторые эмодзи занимают несколько единиц.</string>
+    <string name="relay_backup_password_confirm_required">Введите тот же пароль ещё раз.</string>
+    <string name="relay_backup_password_mismatch">Пароли различаются. Проверьте раскладку, регистр и пробелы.</string>
 </resources>
