@@ -88,3 +88,10 @@ internal fun Modifier.softAccentSurface(palette: GlassPalette, shape: Shape = Gl
     clip(shape)
         .background(Brush.horizontalGradient(listOf(palette.surfaceBottom, palette.surfaceTop)))
         .border(1.dp, palette.edgeShadow, shape)
+
+
+internal fun subscriptionMarkerColor(index: Int?, dark: Boolean): Color? {
+    val light = listOf(0xFF397B70, 0xFF5F689D, 0xFF80638B, 0xFF936468, 0xFF8C693D, 0xFF58764D, 0xFF527582, 0xFF666E79)
+    val night = listOf(0xFF79AA9F, 0xFF9AA5CF, 0xFFB098BB, 0xFFC09497, 0xFFBCA27E, 0xFF9AAF90, 0xFF87AEBD, 0xFFA3AAB5)
+    return index?.let { (if (dark) night else light).getOrNull(it) }?.let(::Color)
+}

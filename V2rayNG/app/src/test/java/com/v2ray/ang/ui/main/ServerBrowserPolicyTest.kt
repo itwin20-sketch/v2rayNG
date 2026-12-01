@@ -21,6 +21,17 @@ import org.junit.jupiter.params.provider.ValueSource
 
 class ServerBrowserPolicyTest {
     @Test
+    fun `manual favorite order survives storage and can return to automatic order`() {
+        val rows = listOf(ServerCandidate("fast", "Fast", "TCP", 10, null),
+            ServerCandidate("slow", "Slow", "TCP", 500, null))
+        val manual = ServerBrowserPolicy(favorites = listOf("fast", "slow"), sortByDelay = true, manualFavorites = true)
+            .moveFavorite("slow", "fast")
+        val restored = ServerBrowserPolicy.decode(manual.encode())
+        assertEquals(listOf("slow", "fast"), restored.filtered(rows, true, null, "").map { it.guid })
+        assertEquals(listOf("fast", "slow"), restored.copy(manualFavorites = false).filtered(rows, true, null, "").map { it.guid })
+    }
+
+    @Test
     fun `hide unavailable keeps active stale and unchecked servers`() {
         val candidates = listOf(
             ServerCandidate("active", "active", "TCP", -1, null),
@@ -75,8 +86,8 @@ class ServerBrowserPolicyTest {
     @Test
     fun catalogCategoryStorageReadsExistingUserPreferences() {
         val original = ServerBrowserPolicy(favorites = listOf("wifi"), pinned = setOf("wifi"))
-        val versionOne = original.encode().substringBeforeLast('|').replaceFirst("2|", "1|")
-        assertEquals(original, ServerBrowserPolicy.decode(versionOne))
+        assertEquals(original, ServerBrowserPolicy.decode("1|wifi|wifi|||||0|0|1"))
+        assertEquals(original, ServerBrowserPolicy.decode("2|wifi|wifi|||||0|0|1|"))
         val changed = original.copy(networks = mapOf("wifi" to CatalogNetwork.Both))
         assertEquals(changed, ServerBrowserPolicy.decode(changed.encode()))
     }

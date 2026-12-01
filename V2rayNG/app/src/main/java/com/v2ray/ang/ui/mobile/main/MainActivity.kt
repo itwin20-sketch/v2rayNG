@@ -2,6 +2,7 @@ package com.v2ray.ang.ui.mobile.main
 
 import android.Manifest
 import android.content.Intent
+import androidx.core.app.ActivityOptionsCompat
 import android.os.Bundle
 import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
@@ -202,7 +203,9 @@ open class MainActivity : VpnConnectionActivity() {
                 return
             }
         }
-        settingsActivityLauncher.launch(intent)
+        val options = if (destination == MainDestination.Settings || destination == MainDestination.Subscriptions)
+            ActivityOptionsCompat.makeCustomAnimation(this, android.R.anim.fade_in, android.R.anim.fade_out) else null
+        settingsActivityLauncher.launch(intent, options)
     }
 
     private fun handleFabAction() {

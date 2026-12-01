@@ -1,6 +1,11 @@
 package com.v2ray.ang
 
 import android.app.Application
+import android.app.Activity
+import android.os.Build
+import android.os.Bundle
+import android.view.WindowManager
+import java.util.WeakHashMap
 import android.content.Context
 import androidx.work.Configuration
 import androidx.work.WorkManager
@@ -25,6 +30,21 @@ class AngApplication : Application() {
         application = this
     }
 
+    private val activityWindows = WeakHashMap<Activity, Unit>()
+
+    internal fun setScreenProtection(enabled: Boolean) {
+        if (MmkvManager.encodeSettings(AppConfig.PREF_RELAY_SECURE_SCREEN, enabled)) {
+            activityWindows.keys.toList().forEach { applyScreenProtection(it, enabled) }
+        }
+    }
+
+    private fun applyScreenProtection(activity: Activity, enabled: Boolean) {
+        val window = activity.window ?: return
+        val flag = WindowManager.LayoutParams.FLAG_SECURE
+        if (enabled) window.addFlags(flag) else window.clearFlags(flag)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) activity.setRecentsScreenshotEnabled(!enabled)
+    }
+
     private val workManagerConfiguration: Configuration = Configuration.Builder()
         .setDefaultProcessName("${ANG_PACKAGE}:bg")
         .build()
@@ -36,6 +56,18 @@ class AngApplication : Application() {
         super.onCreate()
 
         MmkvManager.initialize(this)
+        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+            override fun onActivityCreated(activity: Activity, state: Bundle?) {
+                activityWindows[activity] = Unit
+                applyScreenProtection(activity, MmkvManager.decodeSettingsBool(AppConfig.PREF_RELAY_SECURE_SCREEN, false))
+            }
+            override fun onActivityDestroyed(activity: Activity) { activityWindows.remove(activity) }
+            override fun onActivityStarted(activity: Activity) = Unit
+            override fun onActivityResumed(activity: Activity) = Unit
+            override fun onActivityPaused(activity: Activity) = Unit
+            override fun onActivityStopped(activity: Activity) = Unit
+            override fun onActivitySaveInstanceState(activity: Activity, state: Bundle) = Unit
+        })
 
         AppLocaleManager.initialize(this)
 

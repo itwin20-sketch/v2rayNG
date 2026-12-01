@@ -2,12 +2,21 @@ package com.v2ray.ang.handler
 
 import com.v2ray.ang.AppConfig
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * Manages global flags for actions triggered by setting changes.
  * Uses AtomicBoolean for thread-safe consume operations.
  */
 object SettingsChangeManager {
+
+    private val tabSwipeState = MutableStateFlow<Boolean?>(null)
+    val tabSwipes = tabSwipeState.asStateFlow()
+
+    fun setTabSwipes(enabled: Boolean) {
+        if (MmkvManager.encodeSettings(AppConfig.PREF_RELAY_TAB_SWIPES, enabled)) tabSwipeState.value = enabled
+    }
 
     private val restartService = AtomicBoolean(false)
     private val setupGroupTab = AtomicBoolean(false)

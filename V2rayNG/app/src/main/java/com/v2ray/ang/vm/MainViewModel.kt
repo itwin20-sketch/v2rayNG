@@ -704,6 +704,8 @@ class MainViewModel(
                         id = it.guid,
                         remarks = subscriptionDisplayName(it.subscription) ?: getString(R.string.soft_subscription),
                         subscriptionTitle = it.subscription.usageInfo?.title,
+                        enabled = it.subscription.enabled,
+                        catalogColor = it.subscription.catalogColor,
                     )
                 }
                 val selectedGroup = resolveSelectedGroup(groups)

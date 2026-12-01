@@ -78,6 +78,30 @@ class SubscriptionsViewModel(application: Application) : BaseViewModel(applicati
         _subsFlow.value = subscriptions.toList()
     }
 
+    internal fun setSubscriptionEnabled(id: String, enabled: Boolean) =
+        updateSubscriptionPresentation(id, reschedule = true) { it.copy(enabled = enabled) }
+
+    internal fun setSubscriptionColor(id: String, color: Int?) =
+        updateSubscriptionPresentation(id, reschedule = false) { it.copy(catalogColor = color) }
+
+    private fun updateSubscriptionPresentation(id: String, reschedule: Boolean, edit: (SubscriptionItem) -> SubscriptionItem) {
+        viewModelScope.launch {
+            val saved = withContext(Dispatchers.IO) {
+                val changed = MmkvManager.updateSubscriptionPresentation(id, edit)
+                if (changed && reschedule) SubscriptionUpdater.syncOne(app, id)
+                changed
+            }
+            if (saved) {
+                reload()
+                SettingsChangeManager.makeSetupGroupTab()
+            }
+        }
+    }
+
+    internal suspend fun usesSmartConnect(id: String): Boolean = withContext(Dispatchers.IO) {
+        MmkvManager.subscriptionUsedBySmartConnect(id)
+    }
+
     internal fun shareQRCode(url: String) {
         dismissQRCode()
         qrCodeJob = viewModelScope.launch {

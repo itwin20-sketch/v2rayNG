@@ -250,4 +250,17 @@
     <string name="relay_recent_servers">Недавние серверы</string>
     <string name="relay_recent_empty">Недавних подключений нет</string>
     <string name="relay_recent_clear">Очистить историю серверов?</string>
+    <string name="relay_tab_swipes">Свайпы по нижней панели между вкладками</string>
+    <string name="relay_privacy">Конфиденциальность</string>
+    <string name="relay_secure_screen">Запрет скриншотов и записи экрана</string>
+    <string name="relay_manual_favorites">Ручная сортировка избранного</string>
+    <string name="relay_rename_server">Переименовать</string>
+    <string name="relay_restore_server_name">Восстановить оригинальное название</string>
+    <string name="relay_sub_disable">Отключить подписку</string>
+    <string name="relay_sub_enable">Включить подписку</string>
+    <string name="relay_sub_assigned">В этой подписке есть серверы, назначенные в Smart Connect. Они останутся доступны автоматике. Активное VPN-соединение сохранится.</string>
+    <string name="relay_sub_disable_hint">Подписка исчезнет из каталога. Её серверы и настройки сохранятся.</string>
+    <string name="relay_sub_color">Цвет подписки</string>
+    <string name="relay_sub_color_option">Цвет %1$d</string>
+    <string name="relay_sub_color_reset">Сбросить цвет</string>
 </resources>

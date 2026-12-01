@@ -124,6 +124,7 @@ internal data class ServerBrowserPolicy(
     val hideUnavailable: Boolean = false,
     val compact: Boolean = true,
     val networks: Map<String, CatalogNetwork> = emptyMap(),
+    val manualFavorites: Boolean = false,
 ) {
     fun toggleFavorite(guid: String): ServerBrowserPolicy =
         if (guid in favorites) copy(favorites = favorites - guid, pinned = pinned - guid)
@@ -175,6 +176,7 @@ internal data class ServerBrowserPolicy(
             favoritesOnly -> {
                 val byPin = compareBy<ServerCandidate> { it.guid !in pinned }
                 val byPinAndDelay = when {
+                    manualFavorites -> byPin
                     unavailableLast -> byAvailability.then(byPin).let { if (sortByDelay) it.then(byDelay) else it }
                     sortByDelay -> byPin.then(byDelay)
                     else -> byPin
@@ -199,7 +201,7 @@ internal data class ServerBrowserPolicy(
 
     fun encode(): String =
         listOf(
-            "2",
+            "3",
             favorites.joinToString(","),
             pinned.joinToString(","),
             countries.entries.joinToString(",") { "${it.key}:${it.value}" },
@@ -210,12 +212,13 @@ internal data class ServerBrowserPolicy(
             if (hideUnavailable) "1" else "0",
             if (compact) "1" else "0",
             networks.entries.joinToString(",") { "${it.key}:${it.value.id}" },
+            if (manualFavorites) "1" else "0",
         ).joinToString("|")
 
     companion object {
         fun decode(stored: String?, legacyFavorites: Set<String> = emptySet()): ServerBrowserPolicy {
             val values = stored.orEmpty().split('|')
-            if ((values.size != 10 || values[0] != "1") && (values.size != 11 || values[0] != "2")) {
+            if ((values.size != 10 || values[0] != "1") && (values.size != 11 || values[0] != "2") && (values.size != 12 || values[0] != "3")) {
                 return ServerBrowserPolicy(favorites = legacyFavorites.sorted())
             }
             fun list(index: Int) = values[index].split(',').filter(String::isNotEmpty).distinct()
@@ -237,7 +240,8 @@ internal data class ServerBrowserPolicy(
                 sortByDelay = values[7] == "1",
                 hideUnavailable = values[8] == "1",
                 compact = values[9] != "0",
-                networks = if (values.size == 11) list(10).mapNotNull { entry ->
+                manualFavorites = values.getOrNull(11) == "1",
+                networks = if (values.size >= 11) list(10).mapNotNull { entry ->
                     val guid = entry.substringBeforeLast(':', "")
                     val category = CatalogNetwork.entries.find { it.id == entry.substringAfterLast(':') }
                     if (guid.isNotBlank() && category != null) guid to category else null

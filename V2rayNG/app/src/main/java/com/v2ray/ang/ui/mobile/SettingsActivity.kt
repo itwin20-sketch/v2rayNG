@@ -504,6 +504,14 @@ internal fun SettingsScreen(
                         checked = browser.hideUnavailable, onCheckedChange = { storedPolicy = browser.copy(hideUnavailable = it).encode() })
                 }
             }
+            if (category == RelaySettingsCategory.Interface) GlassPreferenceGroup(stringResource(R.string.relay_privacy)) {
+                var secure by remember { mutableStateOf(MmkvManager.decodeSettingsBool(AppConfig.PREF_RELAY_SECURE_SCREEN, false)) }
+                SettingsSwitchItem(title = stringResource(R.string.relay_secure_screen), checked = secure,
+                    onCheckedChange = {
+                        com.v2ray.ang.AngApplication.application.setScreenProtection(it)
+                        secure = MmkvManager.decodeSettingsBool(AppConfig.PREF_RELAY_SECURE_SCREEN, false)
+                    })
+            }
             if (category == RelaySettingsCategory.Interface) GlassPreferenceGroup(
                 title = stringResource(R.string.title_ui_settings)
             ) {
@@ -515,6 +523,9 @@ internal fun SettingsScreen(
                     selectedValue = if (compactCatalog) "compact" else "standard",
                     onSelected = { compactCatalog = it == "compact" },
                 )
+                val tabSwipes by SettingsChangeManager.tabSwipes.collectAsStateWithLifecycle()
+                SettingsSwitchItem(title = stringResource(R.string.relay_tab_swipes), checked = tabSwipes ?: MmkvManager.decodeSettingsBool(AppConfig.PREF_RELAY_TAB_SWIPES, true),
+                    onCheckedChange = SettingsChangeManager::setTabSwipes)
                 var gestures by rememberMmkvBool(AppConfig.PREF_RELAY_GESTURES, true)
                 SettingsSwitchItem(title = stringResource(R.string.relay_gestures), checked = gestures,
                     onCheckedChange = { gestures = it })

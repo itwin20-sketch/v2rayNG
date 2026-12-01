@@ -53,6 +53,8 @@ object AppConfig {
     const val SUBSCRIPTION_UPDATE_TASK_NAME = "subscription_updater"
     const val SUBSCRIPTION_MIN_INTERVAL_MINUTES = 15L
     const val PREF_RELAY_COMPACT_CATALOG = "relay_compact_catalog"
+    const val PREF_RELAY_TAB_SWIPES = "relay_tab_swipes"
+    const val PREF_RELAY_SECURE_SCREEN = "relay_secure_screen"
     const val PREF_RELAY_GESTURES = "relay_gestures"
     const val PREF_RELAY_HAPTICS = "relay_haptics"
     const val PREF_SPEED_ENABLED = "pref_speed_enabled"

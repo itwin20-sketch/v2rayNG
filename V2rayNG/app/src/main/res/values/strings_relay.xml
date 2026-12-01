@@ -250,4 +250,17 @@
     <string name="relay_recent_servers">Recent servers</string>
     <string name="relay_recent_empty">No recent connections</string>
     <string name="relay_recent_clear">Clear recent servers?</string>
+    <string name="relay_tab_swipes">Swipe the bottom bar to switch tabs</string>
+    <string name="relay_privacy">Privacy</string>
+    <string name="relay_secure_screen">Block screenshots and screen recording</string>
+    <string name="relay_manual_favorites">Manual favorites order</string>
+    <string name="relay_rename_server">Rename server</string>
+    <string name="relay_restore_server_name">Restore original name</string>
+    <string name="relay_sub_disable">Disable subscription</string>
+    <string name="relay_sub_enable">Enable subscription</string>
+    <string name="relay_sub_assigned">Some servers in this subscription are assigned in Smart Connect and will remain available to it. The active VPN will stay connected.</string>
+    <string name="relay_sub_disable_hint">The subscription will be hidden in the catalog. Its servers and settings will be kept.</string>
+    <string name="relay_sub_color">Subscription color</string>
+    <string name="relay_sub_color_option">Color %1$d</string>
+    <string name="relay_sub_color_reset">Reset color</string>
 </resources>

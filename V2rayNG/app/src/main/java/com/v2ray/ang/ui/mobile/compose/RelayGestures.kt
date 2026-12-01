@@ -117,7 +117,7 @@ internal fun RelayRefreshIndicator(
 @Composable
 internal fun RelayRowSwipe(
     enabled: Boolean, canSwipeRight: Boolean, palette: GlassPalette,
-    onSwipeLeft: () -> Unit, onSwipeRight: () -> Unit, leftIcon: Int, rightIcon: Int, content: @Composable () -> Unit,
+    onSwipeLeft: () -> Unit, onSwipeRight: () -> Unit, leftIcon: Int, rightIcon: Int, canSwipeLeft: Boolean = true, content: @Composable () -> Unit,
 ) {
     if (!enabled) {
         content()
@@ -135,6 +135,7 @@ internal fun RelayRowSwipe(
     var offset by remember { mutableFloatStateOf(0f) }
     val leftAction by rememberUpdatedState(onSwipeLeft)
     val rightAction by rememberUpdatedState(onSwipeRight)
+    val leftAllowed by rememberUpdatedState(canSwipeLeft)
     val rightAllowed by rememberUpdatedState(canSwipeRight)
     val settling by animateFloatAsState(if (offset == 0f) 0f else offset,
         animationSpec = tween(if (offset == 0f) 180 else 0), label = "relay row swipe")
@@ -145,7 +146,7 @@ internal fun RelayRowSwipe(
                 val x = origin + down.position.x
                 if (x <= left || x >= view.width - right) return@awaitEachGesture
                 val start = awaitHorizontalTouchSlopOrCancellation(down.id) { change, delta ->
-                    if (delta < 0 || rightAllowed) {
+                    if (if (delta < 0) leftAllowed else rightAllowed) {
                         offset = delta
                         change.consume()
                     }
@@ -153,10 +154,10 @@ internal fun RelayRowSwipe(
                 try {
                     val completed = horizontalDrag(start.id) { change ->
                         offset = (offset + change.position.x - change.previousPosition.x)
-                            .coerceIn(-limit, if (rightAllowed) limit else 0f)
+                            .coerceIn(if (leftAllowed) -limit else 0f, if (rightAllowed) limit else 0f)
                         change.consume()
                     }
-                    if (completed && abs(offset) >= threshold && (offset < 0 || rightAllowed)) {
+                    if (completed && abs(offset) >= threshold && (if (offset < 0) leftAllowed else rightAllowed)) {
                         relayHaptic(view)
                         if (offset < 0) leftAction() else rightAction()
                     }

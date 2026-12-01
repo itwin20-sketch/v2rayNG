@@ -35,6 +35,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import com.v2ray.ang.ui.mobile.compose.RelayRowSwipe
+import com.v2ray.ang.ui.mobile.compose.subscriptionMarkerColor
+import androidx.compose.runtime.produceState
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Icon
@@ -153,6 +155,9 @@ fun SubSettingScreen(
     onShareQRCode: (String) -> Unit,
     onShareClipboard: (String) -> Unit
 ) {
+    var disabling by remember { mutableStateOf<String?>(null) }
+    var coloring by remember { mutableStateOf<String?>(null) }
+    val dark = LocalDarkTheme.current
     val allSubscriptions by viewModel.subsFlow.collectAsStateWithLifecycle()
     val subscriptions = remember(allSubscriptions) {
         allSubscriptions.filter { it.guid != AppConfig.DEFAULT_SUBSCRIPTION_ID }
@@ -259,7 +264,7 @@ fun SubSettingScreen(
                             R.drawable.ic_menu_24dp, R.drawable.ic_refresh_24dp) {
                         Row(Modifier.fillMaxWidth().glassSurface(cardPalette, GlassCardShape)
                             .combinedClickable(
-                                onClick = { onOpenSub(cache.guid) },
+                                onClick = { if (subscription.enabled) onOpenSub(cache.guid) else showCardActions = true },
                                 onLongClickLabel = stringResource(R.string.acc_more),
                                 onLongClick = { showCardActions = true },
                             )
@@ -267,7 +272,7 @@ fun SubSettingScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Icon(painterResource(R.drawable.ic_subscriptions_24dp), null, tint = palette.accent)
+                            Icon(painterResource(R.drawable.ic_subscriptions_24dp), null, tint = subscriptionMarkerColor(subscription.catalogColor, dark) ?: palette.accent)
                             Column(Modifier.weight(1f)) {
                                 val label = remember(subscription) { subscriptionDisplayName(subscription) }
                                 Text(label ?: stringResource(R.string.soft_subscription), color = palette.foreground,
@@ -321,6 +326,14 @@ fun SubSettingScreen(
                                         color = palette.secondary, style = MaterialTheme.typography.labelSmall)
                                 })
                             }
+                            DropdownMenuItem(text = { Text(stringResource(if (subscription.enabled) R.string.relay_sub_disable else R.string.relay_sub_enable)) },
+                                onClick = {
+                                    showCardActions = false
+                                    if (subscription.enabled) disabling = cache.guid
+                                    else viewModel.setSubscriptionEnabled(cache.guid, true)
+                                })
+                            DropdownMenuItem(text = { Text(stringResource(R.string.relay_sub_color)) },
+                                onClick = { showCardActions = false; coloring = cache.guid })
                             DropdownMenuItem(text = { Text(stringResource(R.string.acc_edit)) },
                                 onClick = { showCardActions = false; onEditSub(cache.guid) })
                             if (subscription.url.isNotBlank()) {
@@ -339,6 +352,40 @@ fun SubSettingScreen(
         }
     }
 
+    disabling?.let { id ->
+        val assigned by produceState<Boolean?>(null, id) { value = viewModel.usesSmartConnect(id) }
+        AlertDialog(onDismissRequest = { disabling = null },
+            title = { Text(stringResource(R.string.relay_sub_disable)) },
+            text = { Text(stringResource(if (assigned == true) R.string.relay_sub_assigned else R.string.relay_sub_disable_hint)) },
+            confirmButton = { TextButton(enabled = assigned != null, onClick = {
+                viewModel.setSubscriptionEnabled(id, false); disabling = null
+            }) { Text(stringResource(android.R.string.ok)) } },
+            dismissButton = { TextButton(onClick = { disabling = null }) { Text(stringResource(android.R.string.cancel)) } })
+    }
+    coloring?.let { id ->
+        AlertDialog(onDismissRequest = { coloring = null },
+            title = { Text(stringResource(R.string.relay_sub_color)) },
+            text = {
+                Column {
+                    repeat(2) { row ->
+                        Row {
+                            repeat(4) { column ->
+                                val index = row * 4 + column
+                                IconButton(onClick = { viewModel.setSubscriptionColor(id, index); coloring = null }) {
+                                    Icon(painterResource(R.drawable.ic_subscriptions_24dp),
+                                        stringResource(R.string.relay_sub_color_option, index + 1),
+                                        tint = subscriptionMarkerColor(index, dark) ?: palette.accent)
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { viewModel.setSubscriptionColor(id, null); coloring = null }) {
+                Text(stringResource(R.string.relay_sub_color_reset))
+            } },
+            dismissButton = { TextButton(onClick = { coloring = null }) { Text(stringResource(android.R.string.cancel)) } })
+    }
     if (shareTarget != null) {
         val (_, url) = shareTarget!!
         SelectListDialog(

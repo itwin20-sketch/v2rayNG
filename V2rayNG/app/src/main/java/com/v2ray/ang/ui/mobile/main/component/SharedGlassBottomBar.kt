@@ -184,6 +184,15 @@ private fun RelayDockIcon(
 
 @Composable
 internal fun RelayNavigation(section: MainSection, dark: Boolean, onNavigate: (MainSection) -> Unit) {
+    val sections = listOf(MainSection.Servers, MainSection.Subscriptions, MainSection.Settings)
+    val index = sections.indexOf(section)
+    val next = sections.getOrNull(index + 1).takeIf { index >= 0 }
+    val previous = sections.getOrNull(index - 1)
+    val tabSwipes by com.v2ray.ang.handler.SettingsChangeManager.tabSwipes.collectAsStateWithLifecycle()
+    val enabled = tabSwipes ?: com.v2ray.ang.handler.MmkvManager.decodeSettingsBool(com.v2ray.ang.AppConfig.PREF_RELAY_TAB_SWIPES, true)
+    com.v2ray.ang.ui.mobile.compose.RelayRowSwipe(enabled && index >= 0, previous != null, glassPalette(dark),
+        { next?.let(onNavigate) }, { previous?.let(onNavigate) },
+        R.drawable.ic_nav_servers_24dp, R.drawable.ic_nav_servers_24dp, canSwipeLeft = next != null) {
     GlassHomeNavigation(
         section = section,
         dark = dark,
@@ -191,4 +200,5 @@ internal fun RelayNavigation(section: MainSection, dark: Boolean, onNavigate: (M
         onSubscriptions = { onNavigate(MainSection.Subscriptions) },
         onSettings = { onNavigate(MainSection.Settings) },
     )
+    }
 }

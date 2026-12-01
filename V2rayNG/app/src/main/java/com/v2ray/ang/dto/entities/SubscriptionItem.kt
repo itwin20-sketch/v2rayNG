@@ -17,5 +17,6 @@ data class SubscriptionItem(
     var usageInfo: SubscriptionUsageInfo? = null,
     var autoUpdateWifiOnly: Boolean = false,
     var expiryReminders: Boolean? = null,
+    val catalogColor: Int? = null,
 )
 

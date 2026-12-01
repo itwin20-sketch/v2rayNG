@@ -22,6 +22,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -126,6 +129,12 @@ fun SubEditScreen(
     var prevProfile by rememberSaveable { mutableStateOf(initial.prevProfile ?: "") }
     var nextProfile by rememberSaveable { mutableStateOf(initial.nextProfile ?: "") }
 
+    val disabling = initial.enabled && !enabled && editSubId.isNotBlank()
+    val assigned by produceState<Boolean?>(null, editSubId) {
+        value = if (editSubId.isBlank()) false else withContext(Dispatchers.IO) {
+            MmkvManager.subscriptionUsedBySmartConnect(editSubId)
+        }
+    }
     var showDeleteConfirm by rememberSaveable { mutableStateOf(false) }
     var showPrevProfileDialog by rememberSaveable { mutableStateOf(false) }
     var showNextProfileDialog by rememberSaveable { mutableStateOf(false) }
@@ -168,7 +177,7 @@ fun SubEditScreen(
                                 Icon(painterResource(R.drawable.ic_delete_24dp), contentDescription = stringResource(R.string.acc_delete))
                             }
                         }
-                        IconButton(onClick = {
+                        IconButton(enabled = !disabling || assigned != null, onClick = {
                             val remarksErr = remarks.isBlank()
                             val urlErr = url.isNotEmpty() && (
                                     !Utils.isValidUrl(url) || (!Utils.isValidSubUrl(url) && !allowInsecureUrl)
@@ -222,6 +231,10 @@ fun SubEditScreen(
                         checked = enabled,
                         onCheckedChange = { enabled = it }
                     )
+                    if (disabling && assigned == true) {
+                        Text(stringResource(R.string.relay_sub_assigned), Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                            color = palette.secondary, style = MaterialTheme.typography.bodySmall)
+                    }
 
                     val presets = SubscriptionUpdater.intervalChoices
                     val intervals = if (updateInterval in presets) presets else presets + updateInterval

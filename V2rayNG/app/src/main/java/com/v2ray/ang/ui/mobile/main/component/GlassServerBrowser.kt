@@ -5,6 +5,7 @@ import com.v2ray.ang.ui.mobile.compose.RelayRefreshIndicator
 import androidx.compose.material3.pulltorefresh.pullToRefresh
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import com.v2ray.ang.ui.mobile.compose.RelayRowSwipe
+import com.v2ray.ang.ui.mobile.compose.subscriptionMarkerColor
 import com.v2ray.ang.ui.mobile.compose.relayGesturesEnabled
 import com.v2ray.ang.ui.mobile.compose.relayHaptic
 import androidx.compose.animation.core.Animatable
@@ -221,11 +222,15 @@ internal fun GlassServerBrowser(
     val measurementKey = PingMeasurement.key(physicalLink.network.name, pingMethod)
     val currentPolicy = policy ?: ServerBrowserPolicy()
     val favorites = remember(currentPolicy.favorites) { currentPolicy.favorites.toHashSet() }
-    val groups = uiState.groups.filter { it.id.isNotEmpty() }
+    val disabledGroups = remember(uiState.groups) { uiState.groups.filterNot { it.enabled }.map { it.id }.toSet() }
+    val groups = uiState.groups.filter { it.id.isNotEmpty() && it.enabled }
+    var renameGuid by rememberSaveable { mutableStateOf<String?>(null) }
+    var aliasesRevision by remember { mutableStateOf(0) }
+    val aliasScope = rememberCoroutineScope()
     val subscriptions = groups.filter { it.id != AppConfig.DEFAULT_SUBSCRIPTION_ID }
     LaunchedEffect(uiState.groups) {
         if (groupId.isNotEmpty() && groups.none { it.id == groupId }) {
-            groupId = viewModel.availableBrowserGroup(groupId)
+            groupId = if (groupId in disabledGroups) "" else viewModel.availableBrowserGroup(groupId)
         }
     }
     val catalogGroup = groupId
@@ -245,9 +250,13 @@ internal fun GlassServerBrowser(
         viewModel.loadBrowserCatalog(catalogGroup)
         catalogReady = true
     }
-    val index by produceState(BrowserIndex(), available.rows, currentPolicy.countries, currentPolicy.networks, locale, catalogGroup, uiState.isTesting, measurementKey, now) {
+    val index by produceState(BrowserIndex(), available.rows, currentPolicy.countries, currentPolicy.networks, locale, catalogGroup, uiState.isTesting, measurementKey, now, disabledGroups, aliasesRevision) {
         if (uiState.isTesting && value.group == catalogGroup && value.rows.isNotEmpty()) return@produceState
-        val rows = available.rows
+        val rawRows = available.rows.filterNot { it.profile.subscriptionId in disabledGroups }
+        val aliases = withContext(Dispatchers.IO) {
+            rawRows.mapNotNull { row -> MmkvManager.serverAlias(row.guid)?.let { row.guid to it } }.toMap()
+        }
+        val rows = rawRows
         val countries = currentPolicy.countries
         value = withContext(Dispatchers.Default) {
             val displayNames = mutableMapOf<String, String>()
@@ -262,7 +271,7 @@ internal fun GlassServerBrowser(
                 val stale = sample?.isStale(asOf) ?: (pingMethod == PingMethod.Real && row.pingMeasurements.isEmpty() && row.testDelayMillis != 0L)
                 val measuredDelay = sample?.takeUnless { stale || pingMethod == PingMethod.Tcp && !row.profile.supportsTcpPing() }
                     ?.delayMillis ?: 0L
-                ServerCandidate(row.guid, row.remarks, row.typeDescription, measuredDelay, country, displayName, network, stale)
+                ServerCandidate(row.guid, aliases[row.guid] ?: row.remarks, row.typeDescription, measuredDelay, country, displayName, network, stale)
             }
             BrowserIndex(
                 catalogGroup, rows.associateBy(ServerRowUiModel::guid), candidates,
@@ -330,7 +339,8 @@ internal fun GlassServerBrowser(
         }
     }
     val canReorder = revealedGroup != catalogGroup && policy != null && query.isBlank() && region == null && profileFilter == ProfileMode.Auto &&
-        !currentPolicy.hideUnavailable && !currentPolicy.sortByDelay && !unavailableLast && (favoritesOnly || catalogGroup.isNotEmpty())
+        (if (favoritesOnly) currentPolicy.manualFavorites
+        else !currentPolicy.hideUnavailable && !currentPolicy.sortByDelay && !unavailableLast && catalogGroup.isNotEmpty())
     fun move(from: Any?, to: Any?) {
         if (!canReorder || from !is String || to !is String) return
         if (favoritesOnly) {
@@ -427,6 +437,7 @@ internal fun GlassServerBrowser(
                 onTest = { viewModel.testServerDelays(catalogGroup, listOf(row.guid), onlyTcp = pingMethod == PingMethod.Tcp, rejectIfRunning = true) },
                 onCountry = { countryTarget = row.guid },
                 onNetwork = { networkTarget = row.guid },
+                onRename = { renameGuid = row.guid },
                 onEdit = { onAction(MainAction.EditServer(row.guid, row.profile)) },
                 onMore = { onMore(row.guid, row.profile) },
             )
@@ -603,6 +614,28 @@ internal fun GlassServerBrowser(
             dialog = "filters"
         }
     }
+    renameGuid?.let { guid ->
+        val row = index.rows[guid]
+        if (row != null) {
+            var name by rememberSaveable(guid) {
+                mutableStateOf(index.candidates.firstOrNull { it.guid == guid }?.name ?: row.remarks)
+            }
+            fun saveAlias(value: String?) {
+                aliasScope.launch {
+                    if (withContext(Dispatchers.IO) { MmkvManager.setServerAlias(guid, value) }) {
+                        aliasesRevision++
+                        renameGuid = null
+                    }
+                }
+            }
+            BrowserDialog(R.string.relay_rename_server, palette, { renameGuid = null }) {
+                OutlinedTextField(name, { name = it.take(100) }, singleLine = true,
+                    label = { Text(stringResource(R.string.relay_rename_server)) })
+                TextButton(onClick = { saveAlias(name) }, enabled = name.isNotBlank()) { Text(stringResource(R.string.glass_home_save)) }
+                TextButton(onClick = { saveAlias(null) }) { Text(stringResource(R.string.relay_restore_server_name)) }
+            }
+        }
+    }
     networkTarget?.let { guid ->
         BrowserDialog(R.string.catalog_network, palette, onClose = { networkTarget = null }) {
             (listOf(null) + CatalogNetwork.entries).forEach { option ->
@@ -680,6 +713,10 @@ private fun RelaySubscriptionChoices(
         items(entries, key = { it.first }) { (id, label) ->
             DropdownMenuItem(
                 text = { Text(label, color = if (id == selected) palette.accent else palette.foreground) },
+                leadingIcon = groups.firstOrNull { it.id == id }?.catalogColor?.let { index ->
+                    { Icon(painterResource(R.drawable.ic_subscriptions_24dp), null,
+                        tint = subscriptionMarkerColor(index, com.v2ray.ang.ui.mobile.compose.LocalDarkTheme.current) ?: palette.accent) }
+                },
                 trailingIcon = if (id == selected) {
                     { Icon(painterResource(R.drawable.ic_action_done), null, tint = palette.accent) }
                 } else null,
@@ -731,6 +768,7 @@ private fun GlassBrowserServerRow(
     onTest: () -> Unit,
     onCountry: () -> Unit,
     onNetwork: () -> Unit,
+    onRename: () -> Unit,
     onEdit: () -> Unit,
     onMore: () -> Unit,
 ) {
@@ -814,7 +852,7 @@ private fun GlassBrowserServerRow(
             Column(Modifier.weight(1f)) {
                 val declaredFlag = row.countryFromLabel?.let(::serverCountryFlag)
                 val title = declaredFlag?.let { row.remarks.trimStart().removePrefix(it).trimStart() } ?: row.remarks
-                Text(title, color = palette.foreground, fontWeight = FontWeight.SemiBold,
+                Text(candidate.name.takeIf { it != row.remarks } ?: title, color = palette.foreground, fontWeight = FontWeight.SemiBold,
                     style = MaterialTheme.typography.bodyMedium,
                     maxLines = if (policy.compact) 1 else 2, overflow = TextOverflow.Ellipsis)
                 val includesCountry = remember(title, country, candidate.countryName) {
@@ -904,6 +942,7 @@ private fun GlassBrowserServerRow(
                 R.string.browser_ping_one to onTest,
                 R.string.browser_country to onCountry,
                 R.string.catalog_network to onNetwork,
+                R.string.relay_rename_server to onRename,
                 R.string.acc_edit to onEdit,
                 R.string.acc_more to onMore,
             )
@@ -982,6 +1021,9 @@ private fun BrowserFilterDialog(
         }
         BrowserOption(R.string.browser_hide_unavailable, policy.hideUnavailable, ready, palette) { checked ->
             onChange { it.copy(hideUnavailable = checked) }
+        }
+        BrowserOption(R.string.relay_manual_favorites, policy.manualFavorites, ready, palette) { checked ->
+            onChange { it.copy(manualFavorites = checked) }
         }
         BrowserOption(R.string.glass_home_compact, policy.compact, ready, palette) { checked ->
             onChange { it.copy(compact = checked) }

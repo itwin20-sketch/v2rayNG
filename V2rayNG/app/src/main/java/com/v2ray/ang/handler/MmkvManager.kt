@@ -120,6 +120,12 @@ object MmkvManager {
 
     internal suspend fun recentServers(): List<String> = withContext(recentServerDispatcher) { readRecentServers() }
 
+    internal fun serverAlias(guid: String): String? =
+        decodeSettingsString("relay_server_alias_$guid")?.takeIf(String::isNotBlank)
+
+    internal fun setServerAlias(guid: String, alias: String?): Boolean =
+        encodeSettings("relay_server_alias_$guid", alias?.trim()?.take(100)?.takeIf(String::isNotBlank))
+
     internal fun recordRecentServer(guid: String) {
         recentServerWrites.launch { updateRecentServers(guid) }
     }
@@ -778,6 +784,20 @@ object MmkvManager {
                 null
             }
         }
+
+    internal fun updateSubscriptionPresentation(id: String, edit: (SubscriptionItem) -> SubscriptionItem): Boolean =
+        withSubscriptionLock {
+            val current = decodeSubscription(id) ?: return@withSubscriptionLock false
+            storeSubscription(id, edit(current))
+            true
+        }
+
+    internal fun subscriptionUsedBySmartConnect(id: String): Boolean {
+        val profiles = com.v2ray.ang.ui.mobile.main.ConnectionProfilesStorage.decode(decodeSettingsString(PREF_CONNECTION_PROFILES))
+        val assigned = setOfNotNull(profiles.wifi.primary, profiles.mobile.primary) +
+            profiles.wifi.reserves + profiles.mobile.reserves
+        return decodeServerList(id).any(assigned::contains)
+    }
 
     internal fun saveSubscriptionSettings(id: String, settings: SubscriptionItem) = withSubscriptionLock {
         val previous = decodeSubscription(id)?.takeIf { it.url == settings.url }

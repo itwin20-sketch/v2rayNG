@@ -1,5 +1,6 @@
 package com.v2ray.ang.ui.mobile.base
 
+import android.app.ActivityOptions
 import android.content.Intent
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Box
@@ -56,6 +57,7 @@ abstract class DockedSectionActivity : VpnConnectionActivity() {
     protected abstract fun SectionContent()
 
     private fun openMainSection(section: MainSection) {
-        startActivity(Intent(this, MainActivity::class.java).putExtra(MainSection.EXTRA, section.name))
+        val options = ActivityOptions.makeCustomAnimation(this, android.R.anim.fade_in, android.R.anim.fade_out)
+        startActivity(Intent(this, MainActivity::class.java).putExtra(MainSection.EXTRA, section.name), options.toBundle())
     }
 }
