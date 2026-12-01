@@ -304,4 +304,26 @@
     <string name="relay_restore_space">Восстановление не началось. Не хватает места для проверенной страховочной копии.</string>
     <string name="relay_restore_rolled_back">Восстановление прервано. Возвращены прежние данные из страховочной копии.</string>
     <string name="relay_restore_not_applied">Не удалось завершить восстановление. Откройте RELAY заново перед повторной попыткой.</string>
+    <string name="relay_auto_backup_title">Автоматические копии</string>
+    <string name="relay_auto_backup_enable">Резервирование по расписанию</string>
+    <string name="relay_auto_backup_folder">Папка резервных копий</string>
+    <string name="relay_auto_backup_folder_set">Папка выбрана</string>
+    <string name="relay_auto_backup_password_set">Пароль задан</string>
+    <string name="relay_auto_backup_password_hint">Сохраните этот пароль. Он понадобится для открытия этих копий на другом телефоне.</string>
+    <string name="relay_auto_backup_interval">Периодичность</string>
+    <string name="relay_auto_backup_daily">Ежедневно</string>
+    <string name="relay_auto_backup_weekly">Еженедельно</string>
+    <string name="relay_auto_backup_monthly">Ежемесячно (каждые 30 дней)</string>
+    <string name="relay_auto_backup_retention">Сколько автоматических копий хранить</string>
+    <string name="relay_auto_backup_now">Создать копию сейчас</string>
+    <string name="relay_auto_backup_last">Последняя успешная копия: %1$s</string>
+    <string name="relay_auto_backup_next">Следующая копия, ориентировочно: %1$s</string>
+    <string name="relay_auto_backup_unset">—</string>
+    <string name="relay_auto_backup_saved">Зашифрованная копия создана и проверена.</string>
+    <string name="relay_auto_backup_folder_error">Папка недоступна. Выберите её заново, чтобы восстановить доступ.</string>
+    <string name="relay_auto_backup_crypto_error">Не удалось зашифровать копию. Проверьте настройки пароля резервных копий.</string>
+    <string name="relay_auto_backup_write_error">Не удалось записать или проверить новую копию. Проверьте свободное место и доступ к папке.</string>
+    <string name="relay_auto_backup_retention_error">Новая копия проверена. Некоторые старые автоматические копии не удалось удалить.</string>
+    <string name="relay_auto_backup_busy">Дождитесь завершения текущей операции с резервными копиями.</string>
+    <string name="relay_auto_backup_schedule_error">Не удалось изменить расписание. Повторите попытку.</string>
 </resources>

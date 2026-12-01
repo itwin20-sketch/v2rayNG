@@ -11,6 +11,10 @@ import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import com.v2ray.ang.handler.RelayBackupEnvelope
+import com.v2ray.ang.handler.RelayBackupInterval
+import com.v2ray.ang.handler.message
+import com.v2ray.ang.ui.mobile.compose.SettingsSwitchItem
+import kotlinx.coroutines.delay
 import com.v2ray.ang.util.Utils
 import androidx.activity.viewModels
 import androidx.annotation.StringRes
@@ -78,9 +82,21 @@ class BackupActivity : HelperBaseComponentActivity() {
         viewModel.finishRelayDocument(uri)
     }
 
+    private val chooseAutomaticFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        uri?.let(viewModel::setAutomaticFolder)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         observeViewModel()
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                while (true) {
+                    viewModel.refreshAutomatic()
+                    delay(5_000)
+                }
+            }
+        }
     }
 
     private fun observeViewModel() {
@@ -107,6 +123,7 @@ class BackupActivity : HelperBaseComponentActivity() {
         val restoring by viewModel.restoring.collectAsState()
         val busy by viewModel.isLoading.collectAsState()
         BackupScreen(
+            automaticSection = { AutomaticBackupSection(busy) },
             onRelayExport = { if (!busy) export = false },
             onRelayShare = { if (!busy) export = true },
             onRelayPreview = { if (!busy) launchFileChooser { previewUri = it } },
@@ -187,6 +204,99 @@ class BackupActivity : HelperBaseComponentActivity() {
         }
     }
 
+    @Composable
+    private fun AutomaticBackupSection(busy: Boolean) {
+        val state by viewModel.automatic.collectAsState()
+        var chooseInterval by remember { mutableStateOf(false) }
+        var chooseRetention by remember { mutableStateOf(false) }
+        var choosePassword by remember { mutableStateOf(false) }
+        val empty = stringResource(R.string.relay_auto_backup_unset)
+        GlassPreferenceGroup(stringResource(R.string.relay_auto_backup_title)) {
+            SettingsSwitchItem(
+                title = stringResource(R.string.relay_auto_backup_enable),
+                checked = state.enabled,
+                enabled = !busy,
+                onCheckedChange = { enabled ->
+                    when {
+                        enabled && state.tree == null -> chooseAutomaticFolder.launch(null)
+                        enabled && !state.configured -> choosePassword = true
+                        else -> viewModel.setAutomaticEnabled(enabled)
+                    }
+                },
+            )
+            SettingsMenuItem(
+                title = stringResource(R.string.relay_auto_backup_folder),
+                subtitle = state.folderName ?: if (state.tree != null) stringResource(R.string.relay_auto_backup_folder_set) else empty,
+                onClick = { if (!busy) chooseAutomaticFolder.launch(state.tree?.let(Uri::parse)) },
+            )
+            SettingsMenuItem(
+                title = stringResource(R.string.relay_backup_password),
+                subtitle = if (state.passwordCiphertext != null) stringResource(R.string.relay_auto_backup_password_set) else empty,
+                onClick = { if (!busy) choosePassword = true },
+            )
+            SettingsMenuItem(
+                title = stringResource(R.string.relay_auto_backup_interval),
+                subtitle = stringResource(state.interval.label()),
+                onClick = { if (!busy) chooseInterval = true },
+            )
+            SettingsMenuItem(
+                title = stringResource(R.string.relay_auto_backup_retention),
+                subtitle = state.keep.toString(),
+                onClick = { if (!busy) chooseRetention = true },
+            )
+            SettingsMenuItem(
+                title = stringResource(R.string.relay_auto_backup_now),
+                onClick = {
+                    if (!busy) when {
+                        state.tree == null -> chooseAutomaticFolder.launch(null)
+                        !state.configured -> choosePassword = true
+                        else -> viewModel.createAutomaticFolderBackup()
+                    }
+                },
+            )
+            Column(
+                Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                Text(stringResource(R.string.relay_auto_backup_last,
+                    state.lastSuccess.takeIf { it > 0 }?.let { Utils.formatTimestamp(it) } ?: empty))
+                Text(stringResource(R.string.relay_auto_backup_next,
+                    state.nextEstimated?.let { Utils.formatTimestamp(it) } ?: empty))
+                state.result.message?.let { Text(stringResource(it)) }
+            }
+        }
+        if (chooseInterval) {
+            SelectListDialog(
+                title = stringResource(R.string.relay_auto_backup_interval),
+                options = RelayBackupInterval.entries,
+                optionText = { stringResource(it.label()) },
+                onSelected = { chooseInterval = false; viewModel.setAutomaticInterval(it) },
+                onDismiss = { chooseInterval = false },
+            )
+        }
+        if (chooseRetention) {
+            SelectListDialog(
+                title = stringResource(R.string.relay_auto_backup_retention),
+                options = listOf(3, 5, 10),
+                optionText = { it.toString() },
+                onSelected = { chooseRetention = false; viewModel.setAutomaticRetention(it) },
+                onDismiss = { chooseRetention = false },
+            )
+        }
+        if (choosePassword) {
+            RelayBackupPasswordDialog(confirmPassword = true, allowUnencrypted = false, onDismiss = { choosePassword = false }) {
+                choosePassword = false
+                it?.let(viewModel::setAutomaticPassword)
+            }
+        }
+    }
+
+    private fun RelayBackupInterval.label(): Int = when (this) {
+        RelayBackupInterval.Daily -> R.string.relay_auto_backup_daily
+        RelayBackupInterval.Weekly -> R.string.relay_auto_backup_weekly
+        RelayBackupInterval.Monthly -> R.string.relay_auto_backup_monthly
+    }
+
     private fun handleShareFile(filePath: String) {
         startActivity(
             Intent.createChooser(
@@ -221,6 +331,7 @@ class BackupActivity : HelperBaseComponentActivity() {
 
 @Composable
 fun BackupScreen(
+    automaticSection: @Composable () -> Unit,
     isLoadingState: StateFlow<Boolean>,
     webDavConfigState: StateFlow<WebDavConfig?>,
     onBackupOptionSelected: (BackupLocation) -> Unit,
@@ -266,6 +377,7 @@ fun BackupScreen(
                     SettingsMenuItem(title = stringResource(R.string.relay_backup_share), onClick = onRelayShare)
                     SettingsMenuItem(title = stringResource(R.string.relay_backup_preview), onClick = onRelayPreview)
                 }
+                automaticSection()
                 GlassPreferenceGroup(stringResource(R.string.title_configuration_backup_restore)) {
                     SettingsMenuItem(
                         icon = painterResource(R.drawable.ic_backup_24dp),
@@ -405,6 +517,7 @@ private fun WebDavInputDialog(
 @Composable
 private fun RelayBackupPasswordDialog(
     confirmPassword: Boolean,
+    allowUnencrypted: Boolean = true,
     onDismiss: () -> Unit,
     onSubmit: (CharArray?) -> Unit,
 ) {
@@ -447,7 +560,11 @@ private fun RelayBackupPasswordDialog(
                 }
                 if (confirmPassword) {
                     Text(stringResource(R.string.relay_backup_resource_warning))
-                    TextButton(onClick = { warnPlain = true }) { Text(stringResource(R.string.relay_backup_plain)) }
+                    if (allowUnencrypted) {
+                        TextButton(onClick = { warnPlain = true }) { Text(stringResource(R.string.relay_backup_plain)) }
+                    } else {
+                        Text(stringResource(R.string.relay_auto_backup_password_hint))
+                    }
                 }
             }
         },

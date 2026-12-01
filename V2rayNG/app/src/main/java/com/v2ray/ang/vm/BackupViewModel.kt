@@ -7,6 +7,11 @@ import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.dto.entities.WebDavConfig
 import com.v2ray.ang.handler.RelayPortableBackup
+import com.v2ray.ang.handler.RelayAutomaticBackup
+import com.v2ray.ang.handler.RelayAutoBackupResult
+import com.v2ray.ang.handler.RelayAutoBackupState
+import com.v2ray.ang.handler.RelayBackupInterval
+import com.v2ray.ang.handler.message
 import com.v2ray.ang.handler.RelayBackupRestore
 import com.v2ray.ang.handler.RelayRestoreTransaction
 import com.v2ray.ang.handler.SettingsChangeManager
@@ -35,6 +40,63 @@ class BackupViewModel(application: Application) : BaseViewModel(application) {
 
     private val _webDavConfig = MutableStateFlow(MmkvManager.decodeWebDavConfig())
     val webDavConfig: StateFlow<WebDavConfig?> = _webDavConfig.asStateFlow()
+
+    private val _automatic = MutableStateFlow(RelayAutoBackupState())
+    internal val automatic = _automatic.asStateFlow()
+
+    internal suspend fun refreshAutomatic() {
+        _automatic.value = withContext(Dispatchers.IO) { RelayAutomaticBackup.read() }
+    }
+
+    internal fun setAutomaticFolder(uri: Uri) = automaticAction(RelayAutoBackupResult.FolderUnavailable) {
+        RelayAutomaticBackup.setFolder(app, uri)
+    }
+
+    internal fun setAutomaticPassword(password: CharArray) {
+        automaticAction(RelayAutoBackupResult.CryptoFailed, onComplete = { password.fill('\u0000') }) {
+            RelayAutomaticBackup.setPassword(app, password)
+        }
+    }
+
+    internal fun setAutomaticEnabled(enabled: Boolean) = automaticAction {
+        RelayAutomaticBackup.setEnabled(app, enabled)
+    }
+
+    internal fun setAutomaticInterval(interval: RelayBackupInterval) = automaticAction {
+        RelayAutomaticBackup.setInterval(app, interval)
+    }
+
+    internal fun setAutomaticRetention(keep: Int) = automaticAction {
+        RelayAutomaticBackup.setRetention(app, keep)
+    }
+
+    internal fun createAutomaticFolderBackup() = automaticAction(RelayAutoBackupResult.WriteFailed) {
+        RelayAutomaticBackup.create(app)
+    }
+
+    private fun automaticAction(
+        fallback: RelayAutoBackupResult = RelayAutoBackupResult.ScheduleFailed,
+        onComplete: () -> Unit = {},
+        action: () -> RelayAutoBackupResult,
+    ) {
+        launchLoading {
+            try {
+                val result = try {
+                    withContext(Dispatchers.IO) { action() }
+                } catch (error: kotlinx.coroutines.CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    fallback
+                }
+                refreshAutomatic()
+                result.message?.let { message ->
+                    if (result == RelayAutoBackupResult.Saved) toastSuccess(message) else toastError(message)
+                }
+            } finally {
+                onComplete()
+            }
+        }
+    }
 
     sealed interface BackupViewModelEvent : ViewModelEvent {
         data class ShareFile(val filePath: String) : BackupViewModelEvent

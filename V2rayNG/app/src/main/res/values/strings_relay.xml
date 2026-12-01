@@ -304,4 +304,26 @@
     <string name="relay_restore_space">Restore did not start. There is not enough space for a verified safety copy.</string>
     <string name="relay_restore_rolled_back">Restore failed. Your previous data was restored from the safety copy.</string>
     <string name="relay_restore_not_applied">Restore could not be completed. Reopen RELAY before trying again.</string>
+    <string name="relay_auto_backup_title">Automatic backups</string>
+    <string name="relay_auto_backup_enable">Back up on a schedule</string>
+    <string name="relay_auto_backup_folder">Backup folder</string>
+    <string name="relay_auto_backup_folder_set">Folder selected</string>
+    <string name="relay_auto_backup_password_set">Password set</string>
+    <string name="relay_auto_backup_password_hint">Keep this password. You will need it to open these backups on another phone.</string>
+    <string name="relay_auto_backup_interval">Frequency</string>
+    <string name="relay_auto_backup_daily">Daily</string>
+    <string name="relay_auto_backup_weekly">Weekly</string>
+    <string name="relay_auto_backup_monthly">Monthly (every 30 days)</string>
+    <string name="relay_auto_backup_retention">Scheduled copies to keep</string>
+    <string name="relay_auto_backup_now">Create a backup now</string>
+    <string name="relay_auto_backup_last">Last successful backup: %1$s</string>
+    <string name="relay_auto_backup_next">Next scheduled backup (approx.): %1$s</string>
+    <string name="relay_auto_backup_unset">—</string>
+    <string name="relay_auto_backup_saved">Encrypted backup created and verified.</string>
+    <string name="relay_auto_backup_folder_error">Backup folder is unavailable. Select it again to restore access.</string>
+    <string name="relay_auto_backup_crypto_error">Could not encrypt the backup. Check the backup password settings.</string>
+    <string name="relay_auto_backup_write_error">Could not write or verify the new copy. Check available space and folder access.</string>
+    <string name="relay_auto_backup_retention_error">The new copy is verified. Some older automatic copies could not be removed.</string>
+    <string name="relay_auto_backup_busy">Backup is busy. Try again after the current operation finishes.</string>
+    <string name="relay_auto_backup_schedule_error">Could not change the backup schedule. Try again.</string>
 </resources>
