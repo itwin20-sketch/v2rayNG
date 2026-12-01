@@ -50,6 +50,7 @@ import com.v2ray.ang.service.SmartConnectEngine
 import com.v2ray.ang.service.SmartSwitchResult
 import com.v2ray.ang.service.VpnProtection
 import com.v2ray.ang.service.smartSwitchBlock
+import com.v2ray.ang.ui.mobile.main.ConnectionProfilesStorage
 import com.v2ray.ang.ui.mobile.main.ProfileNetwork
 import com.v2ray.ang.ui.mobile.main.SmartProbe
 import com.v2ray.ang.vm.ProfileLink
@@ -479,6 +480,9 @@ object CoreServiceManager {
             stopping = pendingCoreStop() != null,
             hasTunnel = currentVpnInterface != null,
             restarting = restartJob?.isActive == true,
+            savedProtectionMode = ConnectionProfilesStorage.decode(
+                MmkvManager.decodeSettingsString(AppConfig.PREF_CONNECTION_PROFILES)
+            ).requireLockdown,
         )
         return healthLock.withLock {
             try {
@@ -980,7 +984,23 @@ object CoreServiceManager {
                 }
 
                 AppConfig.MSG_PROFILE_SETTINGS_CHANGED -> {
-                    smartSession?.settings?.update { it + 1 }
+                    val session = smartSession ?: return
+                    val expectedProtection = intent.getStringExtra("content")?.toBooleanStrictOrNull()
+                    if (!isOrderedBroadcast || expectedProtection == null) {
+                        session.settings.update { it + 1 }
+                    } else {
+                        val owner = smartEngineJob ?: return
+                        val pending = goAsync()
+                        smartEngineScope.launch(owner) {
+                            if (session.engine.settingsSaved(expectedProtection, session.link.value) {
+                                    if (smartSession !== session || pendingCoreStop() != null) false
+                                    else {
+                                        session.settings.update { it + 1 }
+                                        true
+                                    }
+                                }) pending.resultCode = Activity.RESULT_OK
+                        }.invokeOnCompletion { pending.finish() }
+                    }
                 }
 
                 AppConfig.MSG_PROFILE_PROTECTION -> {

@@ -36,7 +36,7 @@ class SmartHandoverIntegrationTest {
         val mobile = rig.log.first { it.event == SmartEvent.ReserveConnected }
         assertEquals("reserve", mobile.to)
         assertEquals("reserve", mobile.actual)
-        assertEquals(SmartSwitchAudit(false, true, false, true), mobile.audit)
+        assertEquals(SmartSwitchAudit(false, true, false, true, false), mobile.audit)
         assertEquals(mobile, SmartJournal.decodeEntry(SmartJournal.encodeEntry(mobile)))
     }
 
@@ -50,7 +50,7 @@ class SmartHandoverIntegrationTest {
         assertEquals("mobile", blocked.to)
         assertEquals("wifi", blocked.actual)
         assertEquals(SmartJournalFailure.Protection, blocked.failure)
-        assertEquals(SmartSwitchAudit(true, true, false, false), blocked.audit)
+        assertEquals(SmartSwitchAudit(true, true, false, false, true), blocked.audit)
         rig.protection = VpnProtection(true, true)
         rig.reevaluate()
         rig.connect(ProfileNetwork.Wifi)
@@ -81,14 +81,77 @@ class SmartHandoverIntegrationTest {
         assertEquals(SmartJournalFailure.Paused, rig.log.last().failure)
     }
 
-    private class Rig(lockdown: Boolean, protected: Boolean, rejectMobilePrimary: Boolean = false) {
+    @Test
+    fun `saving normal mode while VPN is active acknowledges and re-evaluates the same network`() = runBlocking {
+        val rig = Rig(lockdown = false, protected = true)
+        rig.connect(ProfileNetwork.Wifi)
+        rig.connect(ProfileNetwork.Mobile)
+        assertEquals(SmartJournalFailure.Protection, rig.log.last().failure)
+
+        assertTrue(rig.saveProtection(false))
+        val received = rig.log.last()
+        assertEquals(SmartEvent.SettingsReceived, received.event)
+        assertEquals(SmartSwitchAudit(true, true, false, null, false), received.audit)
+        rig.reevaluate()
+        assertEquals(listOf("mobile"), rig.started)
+        assertEquals(SmartSwitchAudit(false, true, false, true, false), rig.log.last().audit)
+
+        rig.connect(ProfileNetwork.Wifi)
+        assertEquals(listOf("mobile", "wifi"), rig.started)
+        assertFalse(ConnectionProfilesStorage.decode(rig.savedProfiles).requireLockdown)
+    }
+
+    @Test
+    fun `an older editor cannot overwrite the mode and OTA keeps the stored preferences`() = runBlocking {
+        val rig = Rig(lockdown = false, protected = true)
+        rig.connect(ProfileNetwork.Wifi)
+        val olderDraft = ConnectionProfilesStorage.decode(rig.savedProfiles)
+        assertTrue(rig.saveProtection(false))
+        val newValue = olderDraft.applyEditor(olderDraft,
+            ConnectionProfilesStorage.decode(rig.savedProfiles), protectionChoice = null)
+        assertFalse(newValue.requireLockdown)
+        assertEquals("wifi", newValue.wifi.primary)
+        assertEquals("mobile", newValue.mobile.primary)
+        assertEquals(listOf("reserve"), newValue.mobile.reserves)
+        val reopened = Rig(lockdown = false, protected = true, persisted = rig.savedProfiles)
+        reopened.connect(ProfileNetwork.Wifi)
+        reopened.connect(ProfileNetwork.Mobile)
+        assertEquals(listOf("mobile"), reopened.started)
+        assertFalse(ConnectionProfilesStorage.decode("""{"version":1}""").requireLockdown)
+    }
+
+    @Test
+    fun `saving protected mode before broadcast blocks a queued normal command`() = runBlocking {
+        val rig = Rig(lockdown = false, protected = false)
+        rig.connect(ProfileNetwork.Wifi)
+        rig.protectDuringShutdown = true
+        rig.connect(ProfileNetwork.Mobile)
+        assertTrue(rig.started.isEmpty())
+        assertEquals(SmartJournalFailure.SettingsChanged, rig.log.last().failure)
+        assertEquals(SmartSwitchAudit(false, true, false, false, true), rig.log.last().audit)
+    }
+
+    @Test
+    fun `manual disconnect still prevents automatic switching in ordinary mode`() = runBlocking {
+        val rig = Rig(lockdown = false, protected = false)
+        rig.connect(ProfileNetwork.Wifi)
+        rig.held = true
+        rig.connect(ProfileNetwork.Mobile)
+        assertTrue(rig.started.isEmpty())
+        assertEquals(SmartJournalFailure.ManualStop, rig.log.last().failure)
+    }
+
+    private class Rig(
+        lockdown: Boolean, protected: Boolean, rejectMobilePrimary: Boolean = false, persisted: String? = null,
+    ) {
         private val monitor = PhysicalUpstreams<Network, Unit>()
         private val wifi = mock(Network::class.java)
         private val mobile = mock(Network::class.java)
         private val transition = CoreTransition()
-        private val settings = ConnectionProfilesStorage.decode(
-            """{"version":1,"requireLockdown":$protected,"wifi":{"primary":"wifi"},"mobile":{"primary":"mobile","reserves":["reserve"]}}"""
-        )
+        var savedProfiles = persisted
+            ?: """{"version":1,"requireLockdown":$protected,"wifi":{"primary":"wifi"},"mobile":{"primary":"mobile","reserves":["reserve"]}}"""
+            private set
+        private var settingsRevision = 0
         private val profiles = mapOf(
             "wifi" to ProfileServer("wifi", "Wi-Fi", "SE", subscriptionId = "first"),
             "mobile" to ProfileServer("mobile", "Mobile", "SE", subscriptionId = "second"),
@@ -100,6 +163,8 @@ class SmartHandoverIntegrationTest {
         private var revision = 0L
         private lateinit var link: ProfileLink
         var restarting = false
+        var protectDuringShutdown = false
+        var held = false
         var pauseDuringShutdown = false
         private var paused = false
         private var running = true
@@ -110,10 +175,10 @@ class SmartHandoverIntegrationTest {
         val log = mutableListOf<SmartJournalEntry>()
         private var clock = 0L
         private val platform = object : SmartConnectPlatform {
-            override fun settings() = settings
+            override fun settings() = ConnectionProfilesStorage.decode(savedProfiles)
             override suspend fun servers(rules: ProfileRules) = profiles
             override fun stopToken() = "stop-token"
-            override fun held() = false
+            override fun held() = held
             override fun paused() = paused
             override fun powerSave() = false
             override fun elapsed() = clock
@@ -129,14 +194,15 @@ class SmartHandoverIntegrationTest {
             switch = { target, observed, protectedMode, current ->
                 transition.handover(
                     blocked = {
-                        smartSwitchBlock(false, paused, protectedMode, protection,
+                        smartSwitchBlock(held, paused, protectedMode, protection,
                             current() && isCurrentHandover(observed.upstreamRevision, revision, monitor.selected == observed.physicalNetwork),
-                            restarting = restarting)
+                            restarting = restarting, savedProtectionMode = platform.settings().requireLockdown)
                     },
                     tunnel = { tunnel },
                     stopOldCore = {
                         running = false
                         if (pauseDuringShutdown) paused = true
+                        if (protectDuringShutdown) persistProtection(true)
                     },
                     launch = { originalTunnel, canStart ->
                         assertTrue(originalTunnel === tunnel)
@@ -164,6 +230,23 @@ class SmartHandoverIntegrationTest {
             reevaluate()
         }
 
-        suspend fun reevaluate() = engine.evaluate(link) { link.upstreamRevision == revision }
+        private fun persistProtection(choice: Boolean) {
+            val current = platform.settings()
+            savedProfiles = ConnectionProfilesStorage.encode(current.applyEditor(current, current, choice))
+        }
+
+        suspend fun saveProtection(choice: Boolean): Boolean {
+            persistProtection(choice)
+            return engine.settingsSaved(choice, link) {
+                settingsRevision++
+                true
+            }
+        }
+
+        suspend fun reevaluate() {
+            val savedRevision = settingsRevision
+            val observed = link
+            engine.evaluate(observed) { observed.upstreamRevision == revision && savedRevision == settingsRevision }
+        }
     }
 }

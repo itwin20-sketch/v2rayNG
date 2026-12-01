@@ -236,4 +236,15 @@
     <string name="relay_locate_active">Найти подключённый сервер</string>
     <string name="relay_locate_active_hidden">Подключённый сервер скрыт фильтром или находится в другой подписке.</string>
     <string name="relay_reveal_active">Показать сервер</string>
+    <string name="relay_sc_normal_choice">Обычный режим (рекомендуемый)</string>
+    <string name="relay_sc_protected_choice">Защищённый режим</string>
+    <string name="relay_sc_normal_description">Автоматическое переключение без обязательной системной блокировки. При выключенной блокировке исключённые приложения подключаются напрямую.</string>
+    <string name="relay_sc_protected_description">Требует системной блокировки подключений без VPN. Исключённые приложения могут потерять доступ к интернету.</string>
+    <string name="relay_sc_lockdown_missing">Системная блокировка не подтверждена. Включите её в настройках Android или выберите обычный режим и нажмите «Сохранить».</string>
+    <string name="relay_sc_choose_normal">Выбрать обычный режим</string>
+    <string name="relay_sc_saved_unconfirmed">Настройки сохранены. Работающая VPN-служба пока не подтвердила получение.</string>
+    <string name="relay_journal_settings_received">VPN-служба прочитала настройки</string>
+    <string name="relay_journal_settings_applied">Smart Connect применил настройки</string>
+    <string name="relay_journal_block_settings_changed">Режим защиты изменился до запуска</string>
+    <string name="relay_journal_mode_sync">Сохранённый режим: %1$s · Режим VPN-службы: %2$s\nAlways-on: %3$s · Lockdown: %4$s\nПереключение разрешено: %5$s</string>
 </resources>

@@ -199,10 +199,14 @@ internal class ConnectionProfilesViewModel(
             }
         }
         if (saved != null) {
-            model.update { it.copy(settings = ConnectionProfilesStorage.decode(saved)) }
-            MessageHelper.sendMsg2Service(app, AppConfig.MSG_PROFILE_SETTINGS_CHANGED, "")
-        }
-        else {
+            val settings = ConnectionProfilesStorage.decode(saved)
+            model.update { it.copy(settings = settings) }
+            val acknowledged = requestProfileDaemon(app, AppConfig.MSG_PROFILE_SETTINGS_CHANGED, settings.requireLockdown.toString())
+            if (!acknowledged && vpn.uiState.value.isRunning) {
+                LogUtil.w(AppConfig.TAG, "Smart Connect settings saved without acknowledgement from the running VPN")
+                toastError(R.string.relay_sc_saved_unconfirmed)
+            }
+        } else {
             LogUtil.w(AppConfig.TAG, "Failed to save network profiles")
             toastError(R.string.glass_home_save_error)
         }

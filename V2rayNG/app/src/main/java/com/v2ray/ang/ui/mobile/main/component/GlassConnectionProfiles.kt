@@ -1,6 +1,8 @@
 package com.v2ray.ang.ui.mobile.main.component
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.platform.LocalContext
@@ -17,6 +19,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.RadioButton
 import androidx.compose.ui.res.painterResource
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -59,6 +62,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.style.TextOverflow
@@ -196,6 +200,8 @@ private fun ProfileEditor(
     onClose: () -> Unit,
 ) {
     var draft by rememberSaveable(stateSaver = profilesSaver) { mutableStateOf(initial) }
+    var protectionChoice by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    val requireLockdown = protectionChoice ?: state.settings?.requireLockdown ?: initial.requireLockdown
     var editing by rememberSaveable { mutableStateOf(ProfileMode.Wifi) }
     var picker by rememberSaveable { mutableStateOf<String?>(null) }
     var trustedInput by rememberSaveable { mutableStateOf("") }
@@ -218,11 +224,34 @@ private fun ProfileEditor(
             if (inlineEditor) item {
                 SmartProfileOverview(state, palette, serverNames, onAndroidSettings)
                 GlassPreferenceGroup(stringResource(R.string.relay_sc_safety)) {
-                    SettingsSwitchItem(title = stringResource(R.string.relay_sc_protected_switch), checked = draft.requireLockdown,
-                        onCheckedChange = { draft = draft.copy(requireLockdown = it) })
-                    Text(stringResource(if (draft.requireLockdown) R.string.profile_protection_hint else R.string.relay_sc_normal_warning),
-                        Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        color = palette.secondary, style = MaterialTheme.typography.bodySmall)
+                    Column(Modifier.selectableGroup()) {
+                        for (protected in listOf(false, true)) {
+                            val selected = requireLockdown == protected
+                            Row(Modifier.fillMaxWidth().selectable(selected, enabled = !saving, role = Role.RadioButton,
+                                onClick = { protectionChoice = protected }).padding(horizontal = 12.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                                RadioButton(selected = selected, onClick = null, enabled = !saving)
+                                Column(Modifier.weight(1f)) {
+                                    Text(stringResource(if (protected) R.string.relay_sc_protected_choice else R.string.relay_sc_normal_choice),
+                                        color = palette.foreground, style = MaterialTheme.typography.bodyMedium)
+                                    Text(stringResource(if (protected) R.string.relay_sc_protected_description else R.string.relay_sc_normal_description),
+                                        color = palette.secondary, style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
+                    }
+                    if (requireLockdown && state.lockdown == false) {
+                        Text(stringResource(R.string.relay_sc_lockdown_missing),
+                            Modifier.padding(horizontal = 12.dp), color = palette.secondary, style = MaterialTheme.typography.bodySmall)
+                        TextButton(enabled = !saving, onClick = { protectionChoice = false }) {
+                            Text(stringResource(R.string.relay_sc_choose_normal))
+                        }
+                    } else if (!requireLockdown) {
+                        Text(stringResource(R.string.relay_sc_normal_warning),
+                            Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            color = palette.secondary, style = MaterialTheme.typography.bodySmall)
+                    }
                 }
             }
             item {
@@ -420,13 +449,7 @@ private fun ProfileEditor(
                 scope.launch {
                     try {
                         if (viewModel.save { current ->
-                            draft.copy(mode = if (draft.mode == initial.mode) current.mode else draft.mode,
-                                wifi = draft.wifi.copy(lastCountry =
-                                    if (draft.wifi.lastCountry == initial.wifi.lastCountry) current.wifi.lastCountry
-                                    else draft.wifi.lastCountry),
-                                mobile = draft.mobile.copy(lastCountry =
-                                    if (draft.mobile.lastCountry == initial.mobile.lastCountry) current.mobile.lastCountry
-                                    else draft.mobile.lastCountry))
+                            draft.applyEditor(initial, current, protectionChoice)
                         }) onClose()
                     } finally { saving = false }
                 }
@@ -801,6 +824,7 @@ private fun SwitchJournalDialog(palette: GlassPalette, onClose: () -> Unit) {
             com.v2ray.ang.vm.SmartJournalFailure.ManualRestart -> R.string.relay_journal_block_manual_restart
             com.v2ray.ang.vm.SmartJournalFailure.NoEligibleServer -> R.string.relay_journal_block_no_eligible_server
             com.v2ray.ang.vm.SmartJournalFailure.TrustedWifi -> R.string.relay_journal_block_trusted_wifi
+            com.v2ray.ang.vm.SmartJournalFailure.SettingsChanged -> R.string.relay_journal_block_settings_changed
             null -> null
         }
         val result = when {
@@ -823,8 +847,12 @@ private fun SwitchJournalDialog(palette: GlassPalette, onClose: () -> Unit) {
                 false -> resources.getString(R.string.relay_journal_not_validated)
                 null -> "—"
             }
-            resources.getString(R.string.relay_journal_protection,
-                resources.getString(if (it.protectedMode) R.string.relay_journal_protected_mode else R.string.relay_journal_normal_mode),
+            fun mode(value: Boolean?) = when (value) {
+                true -> resources.getString(R.string.relay_journal_protected_mode)
+                false -> resources.getString(R.string.relay_journal_normal_mode)
+                null -> "—"
+            }
+            resources.getString(R.string.relay_journal_mode_sync, mode(it.savedProtectedMode), mode(it.protectedMode),
                 status(it.alwaysOn), status(it.lockdown), status(it.allowed))
         }
         val text = resources.getString(R.string.relay_journal_entry, formatter.format(Date(entry.time)),

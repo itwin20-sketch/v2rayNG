@@ -38,12 +38,13 @@ internal data class SmartJournalEntry(
 )
 
 internal data class SmartSwitchAudit(
-    val protectedMode: Boolean, val alwaysOn: Boolean?, val lockdown: Boolean?, val allowed: Boolean?,
+    val protectedMode: Boolean?, val alwaysOn: Boolean?, val lockdown: Boolean?, val allowed: Boolean?,
+    val savedProtectedMode: Boolean? = null,
 )
 
 internal enum class SmartJournalFailure {
     Protection, Exhausted, NoNetwork, Cancelled, Launch, Dns, Server, Request,
-    Paused, ManualStop, Superseded, Stopping, MissingTunnel, ManualRestart, NoEligibleServer, TrustedWifi,
+    Paused, ManualStop, Superseded, Stopping, MissingTunnel, ManualRestart, NoEligibleServer, TrustedWifi, SettingsChanged,
 }
 
 internal object SmartJournal {
@@ -63,7 +64,7 @@ internal object SmartJournal {
 
     internal fun encodeEntry(entry: SmartJournalEntry): String = with(entry) {
         listOf(time, event.name, reason?.name, from, to, network?.name, profile?.name, mode?.name,
-            actual, verified, failure?.name, previousNetwork?.name, observedNetwork?.name, validated, durationMs, audit?.protectedMode, audit?.alwaysOn, audit?.lockdown, audit?.allowed)
+            actual, verified, failure?.name, previousNetwork?.name, observedNetwork?.name, validated, durationMs, audit?.protectedMode, audit?.alwaysOn, audit?.lockdown, audit?.allowed, audit?.savedProtectedMode)
             .joinToString("|") { it?.toString().orEmpty() }
     }
 
@@ -79,9 +80,10 @@ internal object SmartJournal {
             fields.getOrNull(8)?.takeIf(String::isNotBlank), fields.getOrNull(9)?.toBooleanStrictOrNull(),
             SmartJournalFailure.entries.firstOrNull { it.name == fields.getOrNull(10) }, network(11), network(12),
             fields.getOrNull(13)?.toBooleanStrictOrNull(), fields.getOrNull(14)?.toLongOrNull(),
-            fields.getOrNull(15)?.toBooleanStrictOrNull()?.let { protectedMode ->
-                SmartSwitchAudit(protectedMode, fields.getOrNull(16)?.toBooleanStrictOrNull(),
-                    fields.getOrNull(17)?.toBooleanStrictOrNull(), fields.getOrNull(18)?.toBooleanStrictOrNull())
+            SmartSwitchAudit(fields.getOrNull(15)?.toBooleanStrictOrNull(), fields.getOrNull(16)?.toBooleanStrictOrNull(),
+                fields.getOrNull(17)?.toBooleanStrictOrNull(), fields.getOrNull(18)?.toBooleanStrictOrNull(),
+                fields.getOrNull(19)?.toBooleanStrictOrNull()).takeIf {
+                it.protectedMode != null || it.savedProtectedMode != null
             })
     }
 
@@ -120,4 +122,6 @@ internal fun SmartEvent.label(): Int = when (this) {
     SmartEvent.NetworkLost -> R.string.relay_journal_network_lost
     SmartEvent.NetworkCapabilities -> R.string.relay_journal_network_capabilities
     SmartEvent.NetworkMonitorFailed -> R.string.relay_journal_monitor_failed
+    SmartEvent.SettingsReceived -> R.string.relay_journal_settings_received
+    SmartEvent.SettingsApplied -> R.string.relay_journal_settings_applied
 }

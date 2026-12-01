@@ -53,10 +53,11 @@ internal data class VpnProtection(val alwaysOn: Boolean?, val lockdown: Boolean?
 
 internal fun smartSwitchBlock(
     held: Boolean, paused: Boolean, requireLockdown: Boolean, protection: VpnProtection,
-    current: Boolean, stopping: Boolean = false, hasTunnel: Boolean = true, restarting: Boolean = false,
+    current: Boolean, stopping: Boolean = false, hasTunnel: Boolean = true, restarting: Boolean = false, savedProtectionMode: Boolean = requireLockdown,
 ): SmartJournalFailure? = when {
     paused -> SmartJournalFailure.Paused
     held -> SmartJournalFailure.ManualStop
+    savedProtectionMode != requireLockdown -> SmartJournalFailure.SettingsChanged
     !current -> SmartJournalFailure.Superseded
     stopping -> SmartJournalFailure.Stopping
     !hasTunnel -> SmartJournalFailure.MissingTunnel
@@ -140,7 +141,7 @@ internal class SmartConnectEngine(
     private val health: suspend (fresh: Boolean) -> SmartProbe?,
 ) {
     private var journalMode: ProfileMode? = null
-    private var protectedMode: Boolean = false
+    @Volatile private var protectedMode: Boolean? = null
     private var lastPhysicalHandle: Long? = null
     private var lastPhysicalNetwork: ProfileNetwork? = null
     private var lastObservedRevision: Long? = null
@@ -154,9 +155,9 @@ internal class SmartConnectEngine(
 
     fun publish() = platform.publish(phase)
 
-    private fun audit(required: Boolean, allowed: Boolean?): SmartSwitchAudit {
+    private fun audit(applied: Boolean?, allowed: Boolean?, saved: Boolean): SmartSwitchAudit {
         val vpn = protection()
-        return SmartSwitchAudit(required, vpn.alwaysOn, vpn.lockdown, allowed)
+        return SmartSwitchAudit(applied, vpn.alwaysOn, vpn.lockdown, allowed, saved)
     }
 
     suspend fun recordNetwork(observation: PhysicalNetworkEvent) {
@@ -164,8 +165,21 @@ internal class SmartConnectEngine(
         platform.record(SmartJournalEntry(observation.time, observation.event,
             network = observation.current, mode = settings.mode, actual = currentServer().takeIf { running() },
             previousNetwork = observation.previous, observedNetwork = observation.observed,
-            validated = observation.validated, audit = audit(settings.requireLockdown, null)))
+            validated = observation.validated, audit = audit(protectedMode, null, settings.requireLockdown)))
         publish()
+    }
+
+    suspend fun settingsSaved(expectedProtection: Boolean, link: ProfileLink, schedule: () -> Boolean): Boolean {
+        val saved = platform.settings()
+        val accepted = saved.requireLockdown == expectedProtection
+        platform.record(SmartJournalEntry(System.currentTimeMillis(), SmartEvent.SettingsReceived,
+            network = link.network, mode = saved.mode, actual = currentServer().takeIf { running() },
+            failure = SmartJournalFailure.SettingsChanged.takeUnless { accepted },
+            validated = link.validated.takeIf { link.physicalNetwork != null },
+            audit = audit(protectedMode, null, saved.requireLockdown)))
+        val scheduled = schedule()
+        publish()
+        return scheduled && accepted
     }
 
     suspend fun evaluate(link: ProfileLink, current: () -> Boolean) {
@@ -180,12 +194,21 @@ internal class SmartConnectEngine(
         fun enabled() = blocked() == null
         val settings = platform.settings()
         journalMode = settings.mode
+        val previousMode = protectedMode
         protectedMode = settings.requireLockdown
+        if (previousMode != protectedMode) {
+            appliedEpoch = null
+            exhausted = null
+            lastProtection = null
+            if (phase == SmartPhase.ProtectionRequired) phase = null
+            record(SmartEvent.SettingsApplied, link, settings.effectiveProfile(link.network, link.ssid))
+            publish()
+        }
         val profile = settings.effectiveProfile(link.network, link.ssid)
         val rules = profile?.let(settings::rules)
         val lockdown = protection().lockdown
         fun permitted() = protection().permits(settings.requireLockdown)
-        fun mayReload() = enabled() && permitted()
+        fun mayReload() = enabled() && platform.settings().requireLockdown == settings.requireLockdown && permitted()
         val evaluate = canEvaluateHandover(link.network, link.physicalNetwork != null, link.validated,
             rules?.hasAssignedServers == true)
         platform.trace("SmartHandover decision rev=${link.upstreamRevision} transport=${link.network} mode=${settings.mode} profile=$profile validated=${link.validated} lockdown=$lockdown protected=${settings.requireLockdown} assigned=${rules?.hasAssignedServers == true} evaluate=$evaluate current=${current()}")
@@ -405,7 +428,7 @@ internal class SmartConnectEngine(
         platform.record(SmartJournalEntry(System.currentTimeMillis(), event, reason, from, to,
             link.network, profile, journalMode, currentServer().takeIf { running() }, verified, failure,
             previousPhysicalNetwork, validated = link.validated.takeIf { link.physicalNetwork != null },
-            durationMs = durationMs, audit = audit(protectedMode, allowed)))
+            durationMs = durationMs, audit = audit(protectedMode, allowed, platform.settings().requireLockdown)))
     }
 
     private suspend fun report(

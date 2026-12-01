@@ -236,4 +236,15 @@
     <string name="relay_locate_active">Find connected server</string>
     <string name="relay_locate_active_hidden">The connected server is hidden by a filter or belongs to another subscription.</string>
     <string name="relay_reveal_active">Show server</string>
+    <string name="relay_sc_normal_choice">Normal mode (recommended)</string>
+    <string name="relay_sc_protected_choice">Protected mode</string>
+    <string name="relay_sc_normal_description">Switches automatically without requiring Android VPN lockdown. Apps excluded from the VPN connect directly when lockdown is off.</string>
+    <string name="relay_sc_protected_description">Requires Android to block connections without VPN. Excluded apps may lose internet access.</string>
+    <string name="relay_sc_lockdown_missing">Android VPN lockdown could not be confirmed. Enable it in system settings or choose Normal mode and tap Save.</string>
+    <string name="relay_sc_choose_normal">Choose Normal mode</string>
+    <string name="relay_sc_saved_unconfirmed">Settings saved. Confirmation from the running VPN is pending.</string>
+    <string name="relay_journal_settings_received">Settings read by the VPN service</string>
+    <string name="relay_journal_settings_applied">Settings applied by Smart Connect</string>
+    <string name="relay_journal_block_settings_changed">Protection mode changed before the switch</string>
+    <string name="relay_journal_mode_sync">Saved mode: %1$s · VPN service mode: %2$s\nAlways-on: %3$s · Lockdown: %4$s\nSwitch allowed: %5$s</string>
 </resources>
