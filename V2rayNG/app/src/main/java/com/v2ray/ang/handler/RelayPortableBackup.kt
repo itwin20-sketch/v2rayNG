@@ -81,18 +81,28 @@ internal object RelayPortableBackup {
         return RelayBackupEnvelope.encode(gson.toJson(payload).encodeToByteArray(), password)
     }
 
+    internal data class Prepared(val preview: RelayBackupPreview, val state: RelayRestoreState)
+
     fun preview(
         input: InputStream,
         password: CharArray?,
         installed: Set<String>? = null,
         resourceAvailable: (String) -> Boolean = { false },
-    ): RelayBackupPreview {
+    ): RelayBackupPreview = prepare(input, password, installed, resourceAvailable).preview
+
+    fun prepare(
+        input: InputStream,
+        password: CharArray?,
+        installed: Set<String>? = null,
+        resourceAvailable: (String) -> Boolean = { false },
+    ): Prepared {
         val file = ByteArrayOutputStream()
         copyBounded(input, file, MAX_FILE_BYTES.toLong())
         val data = RelayBackupEnvelope.decode(file.toByteArray(), password)
         try {
             val payload = gson.fromJson(data.decodeToString(throwOnInvalidSequence = true), com.google.gson.JsonObject::class.java)
-            return RelayBackupInspection.inspect(payload, installed, resourceAvailable, legacy = false)
+            return Prepared(RelayBackupInspection.inspect(payload, installed, resourceAvailable, legacy = false),
+                RelayRestoreState.from(payload))
         } finally {
             data.fill(0)
         }
@@ -106,7 +116,7 @@ internal object RelayPortableBackup {
         maxCompressionRatio = 1000.0,
     )
 
-    fun previewLegacy(context: Context, input: InputStream, installed: Set<String>?): RelayBackupPreview {
+    fun prepareLegacy(context: Context, input: InputStream, installed: Set<String>?): Prepared {
         val directory = File(context.noBackupFilesDir, "relay-legacy-${java.util.UUID.randomUUID()}").also { check(it.mkdir()) }
         try {
             val archive = File(directory, "payload.zip")
@@ -115,8 +125,9 @@ internal object RelayPortableBackup {
             ZipUtil.extractArchive(archive, mmkv, legacyLimits)
             val payload = MmkvManager.readLegacyBackup(mmkv)
             val assets = File(Utils.userAssetPath(context))
-            return RelayBackupInspection.inspect(gson.toJsonTree(payload).asJsonObject, installed,
-                { name -> File(assets, name).isFile }, legacy = true)
+            val json = gson.toJsonTree(payload).asJsonObject
+            return Prepared(RelayBackupInspection.inspect(json, installed, { name -> File(assets, name).isFile }, legacy = true),
+                RelayRestoreState.from(json))
         } finally {
             directory.deleteRecursively()
         }

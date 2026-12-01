@@ -168,66 +168,72 @@ object SubscriptionUpdater {
 
     class UpdateTask(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
         override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
-            val id = inputData.getString(SUB_ID) ?: return@withContext Result.failure()
-            val item = MmkvManager.decodeSubscription(id) ?: return@withContext Result.success()
-            if (!item.enabled || !item.autoUpdate || item.url.isBlank()) return@withContext Result.success()
-            val connectivity = applicationContext.getSystemService(ConnectivityManager::class.java)
-                ?: return@withContext Result.success()
-            val updateNetwork = if (item.autoUpdateWifiOnly) {
-                val assigned = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) network else null
-                assigned?.takeIf { connectivity.getNetworkCapabilities(it).usableForAutoUpdate(wifiOnly = true) }
-                    ?: connectedWifi(connectivity)
+            val lease = RelayBackupRestore.enterBackground(applicationContext) ?: return@withContext Result.retry()
+            lease.use {
+                val id = inputData.getString(SUB_ID) ?: return@withContext Result.failure()
+                val item = MmkvManager.decodeSubscription(id) ?: return@withContext Result.success()
+                if (!item.enabled || !item.autoUpdate || item.url.isBlank()) return@withContext Result.success()
+                val connectivity = applicationContext.getSystemService(ConnectivityManager::class.java)
                     ?: return@withContext Result.success()
-            } else {
-                val active = connectivity.activeNetwork ?: return@withContext Result.success()
-                if (!connectivity.getNetworkCapabilities(active).usableForAutoUpdate(wifiOnly = false)) {
-                    return@withContext Result.success()
+                val updateNetwork = if (item.autoUpdateWifiOnly) {
+                    val assigned = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) network else null
+                    assigned?.takeIf { connectivity.getNetworkCapabilities(it).usableForAutoUpdate(wifiOnly = true) }
+                        ?: connectedWifi(connectivity)
+                        ?: return@withContext Result.success()
+                } else {
+                    val active = connectivity.activeNetwork ?: return@withContext Result.success()
+                    if (!connectivity.getNetworkCapabilities(active).usableForAutoUpdate(wifiOnly = false)) {
+                        return@withContext Result.success()
+                    }
+                    null
                 }
-                null
+                setProgress(workDataOf(SUB_ID to id))
+                val result = AngConfigManager.updateConfigViaSub(SubscriptionCache(id, item), updateNetwork)
+                if (result.successCount > 0) scheduleTests(applicationContext, listOf(id))
+                // Periodic work retries failures at its next interval, without advancing lastUpdated.
+                Result.success()
             }
-            setProgress(workDataOf(SUB_ID to id))
-            val result = AngConfigManager.updateConfigViaSub(SubscriptionCache(id, item), updateNetwork)
-            if (result.successCount > 0) scheduleTests(applicationContext, listOf(id))
-            // Periodic work retries failures at its next interval, without advancing lastUpdated.
-            Result.success()
         }
     }
 
     class ExpiryTask(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
         override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
-            val id = inputData.getString(SUB_ID) ?: return@withContext Result.failure()
-            val item = MmkvManager.decodeSubscription(id)
-            val expires = item?.usageInfo?.expire ?: 0L
-            val now = System.currentTimeMillis() / 1000
-            val key = expiryName(id)
-            if (item?.enabled != true || item.expiryReminders == false ||
-                expires !in 1..253402300799L || expires <= now
-            ) {
-                applicationContext.getSystemService(NotificationManager::class.java)?.cancel(key, 1)
-                RemoteWorkManager.getInstance(applicationContext).cancelUniqueWork(key)
-                return@withContext Result.success()
-            }
-            val days = expiryThreshold(expires, now) ?: return@withContext Result.success()
-            if (!shouldNotifyExpiry(MmkvManager.decodeSettingsString(key), expires, days)) return@withContext Result.success()
-            val context = AppLocaleManager.localizedContext(applicationContext)
-            val manager = context.getSystemService(NotificationManager::class.java) ?: return@withContext Result.success()
-            if (!manager.areNotificationsEnabled()) return@withContext Result.success()
-            val title = context.getString(R.string.relay_sub_expiry_title)
-            if (Build.VERSION.SDK_INT >= 26) {
-                manager.createNotificationChannel(NotificationChannel(EXPIRY_CHANNEL, title, NotificationManager.IMPORTANCE_DEFAULT))
-                if (manager.getNotificationChannel(EXPIRY_CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE) {
+            val lease = RelayBackupRestore.enterBackground(applicationContext) ?: return@withContext Result.retry()
+            lease.use {
+                val id = inputData.getString(SUB_ID) ?: return@withContext Result.failure()
+                val item = MmkvManager.decodeSubscription(id)
+                val expires = item?.usageInfo?.expire ?: 0L
+                val now = System.currentTimeMillis() / 1000
+                val key = expiryName(id)
+                if (item?.enabled != true || item.expiryReminders == false ||
+                    expires !in 1..253402300799L || expires <= now
+                ) {
+                    applicationContext.getSystemService(NotificationManager::class.java)?.cancel(key, 1)
+                    RemoteWorkManager.getInstance(applicationContext).cancelUniqueWork(key)
                     return@withContext Result.success()
                 }
+                val days = expiryThreshold(expires, now) ?: return@withContext Result.success()
+                if (!shouldNotifyExpiry(MmkvManager.decodeSettingsString(key), expires, days)) return@withContext Result.success()
+                val context = AppLocaleManager.localizedContext(applicationContext)
+                val manager = context.getSystemService(NotificationManager::class.java) ?: return@withContext Result.success()
+                if (!manager.areNotificationsEnabled()) return@withContext Result.success()
+                val title = context.getString(R.string.relay_sub_expiry_title)
+                if (Build.VERSION.SDK_INT >= 26) {
+                    manager.createNotificationChannel(NotificationChannel(EXPIRY_CHANNEL, title, NotificationManager.IMPORTANCE_DEFAULT))
+                    if (manager.getNotificationChannel(EXPIRY_CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE) {
+                        return@withContext Result.success()
+                    }
+                }
+                manager.notify(key, 1, NotificationCompat.Builder(context, EXPIRY_CHANNEL)
+                    .setSmallIcon(R.drawable.ic_relay_status)
+                    .setContentTitle(title)
+                    .setContentText(context.resources.getQuantityString(R.plurals.relay_sub_expiry_days, days, days))
+                    .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                    .setAutoCancel(true)
+                    .build())
+                MmkvManager.encodeSettings(key, "$expires:$days")
+                Result.success()
             }
-            manager.notify(key, 1, NotificationCompat.Builder(context, EXPIRY_CHANNEL)
-                .setSmallIcon(R.drawable.ic_relay_status)
-                .setContentTitle(title)
-                .setContentText(context.resources.getQuantityString(R.plurals.relay_sub_expiry_days, days, days))
-                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-                .setAutoCancel(true)
-                .build())
-            MmkvManager.encodeSettings(key, "$expires:$days")
-            Result.success()
         }
     }
 }

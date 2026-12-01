@@ -7,6 +7,13 @@ import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.dto.entities.WebDavConfig
 import com.v2ray.ang.handler.RelayPortableBackup
+import com.v2ray.ang.handler.RelayBackupRestore
+import com.v2ray.ang.handler.RelayRestoreTransaction
+import com.v2ray.ang.handler.SettingsChangeManager
+import com.v2ray.ang.handler.SubscriptionUpdater
+import com.v2ray.ang.handler.RelayUpdateSchedule
+import com.v2ray.ang.ui.mobile.compose.ThemeManager
+import kotlinx.coroutines.NonCancellable
 import com.v2ray.ang.handler.RelayBackupPreview
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.WebDavManager
@@ -36,7 +43,63 @@ class BackupViewModel(application: Application) : BaseViewModel(application) {
     private val _preview = MutableStateFlow<RelayBackupPreview?>(null)
     internal val preview = _preview.asStateFlow()
 
-    internal fun clearPreview() { _preview.value = null }
+    private val _restoring = MutableStateFlow(false)
+    internal val restoring = _restoring.asStateFlow()
+
+    private var prepared: RelayPortableBackup.Prepared? = null
+
+    private fun showPreview(result: RelayPortableBackup.Prepared) {
+        prepared = result
+        _preview.value = result.preview
+    }
+
+    internal fun clearPreview() {
+        prepared = null
+        _preview.value = null
+    }
+
+    internal fun restorePreview() {
+        val candidate = prepared ?: return
+        _restoring.value = true
+        clearPreview()
+        launchLoading {
+            try {
+                val removed = withContext(Dispatchers.IO + NonCancellable) {
+                    RelayBackupRestore.apply(app, candidate.state)
+                }
+                SettingsChangeManager.makeSetupGroupTab()
+                ThemeManager.refresh()
+                withContext(Dispatchers.IO) {
+                    try {
+                        removed.forEach { SubscriptionUpdater.cancelOne(app, it) }
+                        SubscriptionUpdater.sync(app, forceReschedule = true)
+                        RelayUpdateSchedule.sync(app)
+                    } catch (error: kotlinx.coroutines.CancellationException) {
+                        throw error
+                    } catch (error: Exception) {
+                        LogUtil.w(AppConfig.TAG, "Unable to reschedule work after backup restore (${error.javaClass.simpleName})")
+                    }
+                }
+                toastSuccess(getString(R.string.relay_restore_done, candidate.preview.subscriptions,
+                    candidate.preview.servers, candidate.state.settings.size()))
+            } catch (_: RelayBackupRestore.Busy) {
+                toastError(R.string.relay_restore_busy)
+            } catch (_: RelayRestoreTransaction.InsufficientSpace) {
+                toastError(R.string.relay_restore_space)
+            } catch (_: RelayRestoreTransaction.RolledBack) {
+                toastError(R.string.relay_restore_rolled_back)
+            } catch (error: RelayRestoreTransaction.RecoveryRequired) {
+                // A failed rollback must not let this process continue with mixed settings.
+                throw IllegalStateException("Backup recovery required at next startup")
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                toastError(R.string.relay_restore_not_applied)
+            } finally {
+                _restoring.value = false
+            }
+        }
+    }
 
     private var pendingRelayExport: Pair<String, CharArray?>? = null
 
@@ -94,13 +157,13 @@ class BackupViewModel(application: Application) : BaseViewModel(application) {
     internal fun previewRelay(uri: Uri, password: CharArray?) {
         launchLoading {
             try {
-                _preview.value = withContext(Dispatchers.IO) {
+                showPreview(withContext(Dispatchers.IO) {
                     val installed = installedPackages()
                     val assets = File(Utils.userAssetPath(app))
                     checkNotNull(app.contentResolver.openInputStream(uri)).use { input ->
-                        RelayPortableBackup.preview(input, password, installed) { name -> File(assets, name).isFile }
+                        RelayPortableBackup.prepare(input, password, installed) { name -> File(assets, name).isFile }
                     }
-                }
+                })
             } catch (error: kotlinx.coroutines.CancellationException) {
                 throw error
             } catch (_: Exception) {
@@ -185,12 +248,12 @@ class BackupViewModel(application: Application) : BaseViewModel(application) {
     fun previewLegacyFromUri(uri: Uri) {
         launchLoading {
             try {
-                _preview.value = withContext(Dispatchers.IO) {
+                showPreview(withContext(Dispatchers.IO) {
                     val installed = installedPackages()
                     checkNotNull(app.contentResolver.openInputStream(uri)).use { input ->
-                        RelayPortableBackup.previewLegacy(app, input, installed)
+                        RelayPortableBackup.prepareLegacy(app, input, installed)
                     }
-                }
+                })
             } catch (error: kotlinx.coroutines.CancellationException) {
                 throw error
             } catch (_: Exception) {
@@ -251,17 +314,17 @@ class BackupViewModel(application: Application) : BaseViewModel(application) {
 
         launchLoading {
             try {
-                _preview.value = withContext(Dispatchers.IO) {
+                showPreview(withContext(Dispatchers.IO) {
                     val file = File.createTempFile("relay-webdav-", ".zip", app.noBackupFilesDir)
                     try {
                         WebDavManager.init(config)
                         check(WebDavManager.downloadFile(AppConfig.WEBDAV_BACKUP_FILE_NAME, file))
                         val installed = installedPackages()
-                        file.inputStream().use { RelayPortableBackup.previewLegacy(app, it, installed) }
+                        file.inputStream().use { RelayPortableBackup.prepareLegacy(app, it, installed) }
                     } finally {
                         file.delete()
                     }
-                }
+                })
             } catch (error: kotlinx.coroutines.CancellationException) {
                 throw error
             } catch (_: Exception) {

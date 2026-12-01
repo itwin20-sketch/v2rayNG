@@ -298,4 +298,10 @@
     <string name="relay_backup_missing_profiles">Smart Connect points to missing servers: %1$d</string>
     <string name="relay_backup_missing_favorites">Favorite servers missing from the backup: %1$d</string>
     <string name="relay_backup_preview_only">Preview only. Your current data has not changed.</string>
+    <string name="relay_restore_replace_warning">Restoring replaces your current servers, subscriptions and settings. Disconnect RELAY VPN before continuing.</string>
+    <string name="relay_restore_done">Restored %1$d subscriptions, %2$d servers and %3$d settings.</string>
+    <string name="relay_restore_busy">Restore did not start. Disconnect RELAY VPN, including Always-on if enabled, and wait for background tasks to finish. If RELAY is still busy, force stop it in Android settings, reopen it and try again.</string>
+    <string name="relay_restore_space">Restore did not start. There is not enough space for a verified safety copy.</string>
+    <string name="relay_restore_rolled_back">Restore failed. Your previous data was restored from the safety copy.</string>
+    <string name="relay_restore_not_applied">Restore could not be completed. Reopen RELAY before trying again.</string>
 </resources>

@@ -12,6 +12,7 @@ import androidx.work.WorkManager
 import com.v2ray.ang.AppConfig.ANG_PACKAGE
 import com.v2ray.ang.handler.AppLocaleManager
 import com.v2ray.ang.handler.MmkvManager
+import com.v2ray.ang.handler.RelayBackupRestore
 import com.v2ray.ang.handler.SettingsManager
 import com.v2ray.ang.ui.mobile.compose.ThemeManager
 
@@ -55,7 +56,11 @@ class AngApplication : Application() {
     override fun onCreate() {
         super.onCreate()
 
-        MmkvManager.initialize(this)
+        RelayBackupRestore.initialize(this) {
+            AppLocaleManager.initialize(this)
+            // Default initialization writes to the same settings as restoration.
+            SettingsManager.initApp(this)
+        }
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             override fun onActivityCreated(activity: Activity, state: Bundle?) {
                 activityWindows[activity] = Unit
@@ -69,13 +74,8 @@ class AngApplication : Application() {
             override fun onActivitySaveInstanceState(activity: Activity, state: Bundle) = Unit
         })
 
-        AppLocaleManager.initialize(this)
-
         // Initialize WorkManager with the custom configuration
         WorkManager.initialize(this, workManagerConfiguration)
-
-        // Ensure critical preference defaults are present in MMKV early
-        SettingsManager.initApp(this)
 
         // Initialize theme state from MMKV
         ThemeManager.refresh()

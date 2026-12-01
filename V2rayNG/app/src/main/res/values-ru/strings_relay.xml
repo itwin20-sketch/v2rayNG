@@ -298,4 +298,10 @@
     <string name="relay_backup_missing_profiles">В Smart Connect ссылок на отсутствующие серверы: %1$d</string>
     <string name="relay_backup_missing_favorites">Избранных серверов нет в копии: %1$d</string>
     <string name="relay_backup_preview_only">Только просмотр. Текущие данные сохранены.</string>
+    <string name="relay_restore_replace_warning">Восстановление заменит текущие серверы, подписки и настройки. Перед продолжением отключите RELAY VPN.</string>
+    <string name="relay_restore_done">Восстановлено подписок: %1$d, серверов: %2$d, настроек: %3$d.</string>
+    <string name="relay_restore_busy">Восстановление не началось. Отключите RELAY VPN, включая постоянный VPN, если он включён, и дождитесь завершения фоновых задач. Если RELAY всё ещё занят, остановите приложение в настройках Android, откройте его и повторите попытку.</string>
+    <string name="relay_restore_space">Восстановление не началось. Не хватает места для проверенной страховочной копии.</string>
+    <string name="relay_restore_rolled_back">Восстановление прервано. Возвращены прежние данные из страховочной копии.</string>
+    <string name="relay_restore_not_applied">Не удалось завершить восстановление. Откройте RELAY заново перед повторной попыткой.</string>
 </resources>

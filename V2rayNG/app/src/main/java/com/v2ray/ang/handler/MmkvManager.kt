@@ -230,6 +230,70 @@ object MmkvManager {
             Triple(subscriptions, order, servers)
         }
 
+    internal fun <T> withRestoreStores(run: () -> T): T {
+        val stores = listOf(mainStorage, subStorage, profileFullStorage, serverRawStorage, serverAffStorage, assetStorage, settingsStorage)
+        val locked = mutableListOf<MMKV>()
+        try {
+            for (store in stores) {
+                if (!store.tryLock()) throw RelayBackupRestore.Busy()
+                locked.add(store)
+            }
+            return run()
+        } finally {
+            locked.asReversed().forEach(MMKV::unlock)
+        }
+    }
+
+    private fun isRestoreIndex(key: String) =
+        key == KEY_SELECTED_SERVER || key == KEY_SUB_IDS || key == KEY_ANG_CONFIGS || key.startsWith(KEY_SUB_SERVER_PREFIX)
+
+    private fun snapshotStrings(store: MMKV, include: (String) -> Boolean = { true }): Map<String, String> =
+        store.allKeys().orEmpty().filter(include).associateWith { key -> checkNotNull(store.decodeString(key)) }
+
+    internal fun captureRestoreState(customRouting: String?): RelayRestoreState {
+        val settings = readPortableSettings(settingsStorage).toMutableMap()
+        decodeSettingsStringSet(AppConfig.PREF_FAVORITE_SERVERS)?.let { settings[AppConfig.PREF_FAVORITE_SERVERS] = it.sorted() }
+        return RelayRestoreState(
+            snapshotStrings(mainStorage, ::isRestoreIndex),
+            snapshotStrings(subStorage),
+            snapshotStrings(profileFullStorage),
+            snapshotStrings(serverRawStorage),
+            snapshotStrings(serverAffStorage),
+            snapshotStrings(assetStorage),
+            com.google.gson.Gson().toJsonTree(settings).asJsonObject,
+            snapshotStrings(settingsStorage) { it.startsWith(RelayRestoreState.ALIAS_PREFIX) },
+            customRouting,
+        )
+    }
+
+    internal fun applyRestoreState(state: RelayRestoreState) {
+        fun replace(store: MMKV, values: Map<String, String>, include: (String) -> Boolean = { true }) {
+            val stale = store.allKeys().orEmpty().filter { include(it) && it !in values }
+            if (stale.isNotEmpty()) store.removeValuesForKeys(stale.toTypedArray())
+            values.forEach { (key, value) -> check(include(key) && store.encode(key, value)) }
+        }
+
+        replace(subStorage, state.subscriptions)
+        replace(profileFullStorage, state.profiles)
+        replace(serverRawStorage, state.raw)
+        replace(serverAffStorage, state.ping)
+        replace(assetStorage, state.assets)
+        replace(settingsStorage, state.aliases) { it.startsWith(RelayRestoreState.ALIAS_PREFIX) }
+        val preferences = portableStrings + portableSwitches + AppConfig.PREF_PER_APP_PROXY_SET + AppConfig.PREF_FAVORITE_SERVERS
+        preferences.filterNot(state.settings::has).forEach(settingsStorage::removeValueForKey)
+        state.settings.entrySet().forEach { (key, value) ->
+            check(isPortableSetting(key, value))
+            check(when {
+                value.isJsonArray -> settingsStorage.encode(key, value.asJsonArray.map { it.asString }.toSet())
+                value.asJsonPrimitive.isBoolean -> settingsStorage.encode(key, value.asBoolean)
+                else -> settingsStorage.encode(key, value.asString)
+            })
+        }
+        replace(mainStorage, state.main, ::isRestoreIndex)
+        listOf(mainStorage, subStorage, profileFullStorage, serverRawStorage, serverAffStorage, assetStorage, settingsStorage)
+            .forEach(MMKV::sync)
+    }
+
     internal fun readLegacyBackup(directory: java.io.File): RelayPortableBackup.Payload {
         val opened = mutableListOf<MMKV>()
         fun store(id: String): MMKV? {

@@ -5,6 +5,8 @@ import android.os.Bundle
 import android.net.Uri
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -102,6 +104,7 @@ class BackupActivity : HelperBaseComponentActivity() {
         var export by remember { mutableStateOf<Boolean?>(null) }
         var previewUri by remember { mutableStateOf<Uri?>(null) }
         val preview by viewModel.preview.collectAsState()
+        val restoring by viewModel.restoring.collectAsState()
         val busy by viewModel.isLoading.collectAsState()
         BackupScreen(
             onRelayExport = { if (!busy) export = false },
@@ -144,6 +147,15 @@ class BackupActivity : HelperBaseComponentActivity() {
                 viewModel.previewRelay(uri, password)
             }
         }
+        if (restoring) {
+            AlertDialog(
+                onDismissRequest = {},
+                title = { Text(stringResource(R.string.title_configuration_restore)) },
+                text = { CircularProgressIndicator() },
+                confirmButton = {},
+                properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
+            )
+        }
         preview?.let { info ->
             AlertDialog(
                 onDismissRequest = viewModel::clearPreview,
@@ -160,10 +172,17 @@ class BackupActivity : HelperBaseComponentActivity() {
                         if ((info.missingApps ?: 0) > 0) Text(stringResource(R.string.relay_backup_missing_apps, info.missingApps ?: 0))
                         if (info.missingProfiles > 0) Text(stringResource(R.string.relay_backup_missing_profiles, info.missingProfiles))
                         if (info.danglingFavorites > 0) Text(stringResource(R.string.relay_backup_missing_favorites, info.danglingFavorites))
-                        Text(stringResource(R.string.relay_backup_preview_only))
+                        Text(stringResource(R.string.relay_restore_replace_warning))
                     }
                 },
-                confirmButton = { TextButton(onClick = viewModel::clearPreview) { Text(stringResource(android.R.string.ok)) } },
+                confirmButton = {
+                    TextButton(onClick = viewModel::restorePreview, enabled = !busy) {
+                        Text(stringResource(R.string.title_configuration_restore))
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = viewModel::clearPreview) { Text(stringResource(android.R.string.cancel)) }
+                },
             )
         }
     }
