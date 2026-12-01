@@ -219,4 +219,15 @@
     <string name="relay_sc_safety">Защита при переключении</string>
     <string name="relay_sc_protected_switch">Защищённое переключение</string>
     <string name="relay_sc_normal_warning">Обычный режим: без системной блокировки подключений без VPN при переподключении часть трафика может кратковременно идти напрямую.</string>
+    <string name="relay_journal_protection">Режим защиты: %1$s · Always-on: %2$s · Lockdown: %3$s\nПереключение разрешено: %4$s</string>
+    <string name="relay_journal_normal_mode">Обычный</string>
+    <string name="relay_journal_protected_mode">Защищённый</string>
+    <string name="relay_journal_block_paused">VPN на паузе</string>
+    <string name="relay_journal_block_manual_stop">VPN отключён вручную</string>
+    <string name="relay_journal_block_superseded">Сеть или профиль изменились до запуска</string>
+    <string name="relay_journal_block_stopping">VPN останавливается</string>
+    <string name="relay_journal_block_missing_tunnel">Нет активного VPN-интерфейса</string>
+    <string name="relay_journal_block_manual_restart">Выполняется ручной перезапуск</string>
+    <string name="relay_journal_block_no_eligible_server">Нет назначенного сервера, подходящего под ограничения профиля</string>
+    <string name="relay_journal_block_trusted_wifi">Доверенная сеть сохраняет текущее подключение</string>
 </resources>

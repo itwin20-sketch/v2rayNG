@@ -793,6 +793,14 @@ private fun SwitchJournalDialog(palette: GlassPalette, onClose: () -> Unit) {
             com.v2ray.ang.vm.SmartJournalFailure.Dns -> R.string.relay_sc_dns
             com.v2ray.ang.vm.SmartJournalFailure.Server -> R.string.relay_sc_server
             com.v2ray.ang.vm.SmartJournalFailure.Request -> R.string.relay_sc_request
+            com.v2ray.ang.vm.SmartJournalFailure.Paused -> R.string.relay_journal_block_paused
+            com.v2ray.ang.vm.SmartJournalFailure.ManualStop -> R.string.relay_journal_block_manual_stop
+            com.v2ray.ang.vm.SmartJournalFailure.Superseded -> R.string.relay_journal_block_superseded
+            com.v2ray.ang.vm.SmartJournalFailure.Stopping -> R.string.relay_journal_block_stopping
+            com.v2ray.ang.vm.SmartJournalFailure.MissingTunnel -> R.string.relay_journal_block_missing_tunnel
+            com.v2ray.ang.vm.SmartJournalFailure.ManualRestart -> R.string.relay_journal_block_manual_restart
+            com.v2ray.ang.vm.SmartJournalFailure.NoEligibleServer -> R.string.relay_journal_block_no_eligible_server
+            com.v2ray.ang.vm.SmartJournalFailure.TrustedWifi -> R.string.relay_journal_block_trusted_wifi
             null -> null
         }
         val result = when {
@@ -809,12 +817,23 @@ private fun SwitchJournalDialog(palette: GlassPalette, onClose: () -> Unit) {
             false -> resources.getString(R.string.relay_journal_not_validated)
             null -> "—"
         }
-        resources.getString(R.string.relay_journal_entry, formatter.format(Date(entry.time)),
+        val audit = entry.audit?.let {
+            fun status(value: Boolean?) = when (value) {
+                true -> resources.getString(R.string.relay_journal_validated)
+                false -> resources.getString(R.string.relay_journal_not_validated)
+                null -> "—"
+            }
+            resources.getString(R.string.relay_journal_protection,
+                resources.getString(if (it.protectedMode) R.string.relay_journal_protected_mode else R.string.relay_journal_normal_mode),
+                status(it.alwaysOn), status(it.lockdown), status(it.allowed))
+        }
+        val text = resources.getString(R.string.relay_journal_entry, formatter.format(Date(entry.time)),
             network(entry.previousNetwork), network(entry.network), network(entry.observedNetwork), validated,
             entry.mode?.let { resources.getString(it.title()) } ?: "—",
             server(entry.from), server(entry.to), server(entry.actual), resources.getString(reason),
             resources.getString(result), refusal?.let(resources::getString) ?: "—",
             entry.durationMs?.let { resources.getString(R.string.relay_journal_duration_ms, it) } ?: "—")
+        if (audit == null) text else "$text\n$audit"
     }
     ProfileDialog(stringResource(R.string.relay_switch_journal), palette, onClose) {
         Text(body.ifEmpty { stringResource(R.string.smart_history_empty) },

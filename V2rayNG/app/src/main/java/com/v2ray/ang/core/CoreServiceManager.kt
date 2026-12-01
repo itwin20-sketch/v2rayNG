@@ -43,11 +43,13 @@ import com.v2ray.ang.handler.SpeedtestManager
 import com.v2ray.ang.helper.MessageHelper
 import com.v2ray.ang.service.DialerNativeService
 import com.v2ray.ang.service.DialerWebviewService
+import com.v2ray.ang.service.AndroidSmartConnectPlatform
 import com.v2ray.ang.service.NetworkMonitor
 import com.v2ray.ang.service.PhysicalNetworkEvent
 import com.v2ray.ang.service.SmartConnectEngine
 import com.v2ray.ang.service.SmartSwitchResult
-import com.v2ray.ang.service.smartSwitchAllowed
+import com.v2ray.ang.service.VpnProtection
+import com.v2ray.ang.service.smartSwitchBlock
 import com.v2ray.ang.ui.mobile.main.ProfileNetwork
 import com.v2ray.ang.ui.mobile.main.SmartProbe
 import com.v2ray.ang.vm.ProfileLink
@@ -383,11 +385,11 @@ object CoreServiceManager {
         lateinit var monitor: NetworkMonitor
         val session = if (service is VpnService) SmartSession(
             SmartConnectEngine(
-                context = service,
+                platform = AndroidSmartConnectPlatform(service),
                 preserveInitialServer = preserveManualSelection,
                 currentServer = { currentProfileGuid },
                 running = ::isRunning,
-                hasLockdown = { hasVpnLockdown(service) },
+                protection = { readVpnProtection(service) },
                 plainHandover = { link, current ->
                     reloadCore(monitor, allowStoppedVpnCore = true) {
                         current() && monitor.matchesUpstream(link.physicalNetwork, link.upstreamRevision)
@@ -444,7 +446,7 @@ object CoreServiceManager {
                         delay(1_000L)
                         session.engine.evaluate(link) {
                             smartSession === session && networkMonitor === monitor && pendingCoreStop() == null &&
-                                session.link.value == link && session.settings.value == revision &&
+                                session.link.value.sameUpstream(link) && session.settings.value == revision &&
                                 link.upstreamRevision == monitor.revision
                         }
                     }
@@ -453,50 +455,59 @@ object CoreServiceManager {
         monitor.register()
     }
 
+    private fun readVpnProtection(service: VpnService): VpnProtection {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return VpnProtection(null, null)
+        return try {
+            VpnProtection(service.isAlwaysOn, service.isLockdownEnabled)
+        } catch (error: RuntimeException) {
+            LogUtil.w(AppConfig.TAG, "SmartHandover could not read Android VPN protection", error)
+            VpnProtection(null, null)
+        }
+    }
+
     private suspend fun switchProfile(
         service: VpnService, monitor: NetworkMonitor, guid: String, link: ProfileLink, requireLockdown: Boolean, current: () -> Boolean,
     ): SmartSwitchResult {
         val token = LauncherManager.manualStopToken()
-        fun authorized() = smartSwitchAllowed(
-            LauncherManager.automationHeld() || LauncherManager.manualStopToken() != token,
-            VpnPause.current() != null, requireLockdown, hasVpnLockdown(service),
-            current() && networkMonitor === monitor && monitor.matchesUpstream(link.physicalNetwork, link.upstreamRevision) &&
-                pendingCoreStop() == null &&
-                currentVpnInterface != null && restartJob?.isActive != true,
+        fun blocked() = smartSwitchBlock(
+            held = LauncherManager.automationHeld() || LauncherManager.manualStopToken() != token,
+            paused = VpnPause.current() != null,
+            requireLockdown = requireLockdown,
+            protection = readVpnProtection(service),
+            current = current() && networkMonitor === monitor &&
+                monitor.matchesUpstream(link.physicalNetwork, link.upstreamRevision),
+            stopping = pendingCoreStop() != null,
+            hasTunnel = currentVpnInterface != null,
+            restarting = restartJob?.isActive == true,
         )
-        var result = SmartSwitchResult.Abandoned
-        healthLock.withLock {
-            coreTransition.reload(::authorized) {
-                val tun = currentVpnInterface ?: return@reload false
-                try {
-                    isReloading = true
-                    smartHealthScope.coroutineContext.cancelChildren()
-                    connectionTestScope.coroutineContext.cancelChildren()
-                    doctorTransport = null
-                    doctorProfileGuid = null
-                    if (isRunning()) coreController.stopLoop()
-                    // A change during native shutdown or config preparation invalidates this target.
-                    // Keep the existing TUN open so the next observation can start the right core.
-                    if (!authorized() || !launchCore(service, tun, isReload = true, target = guid, canStart = ::authorized)) {
-                        LogUtil.i(AppConfig.TAG, "SmartHandover cancelled-before-start rev=${link.upstreamRevision} transport=${link.network}")
-                        return@reload false
-                    }
-                    if (authorized()) {
+        return healthLock.withLock {
+            try {
+                coreTransition.handover(
+                    blocked = ::blocked,
+                    tunnel = { currentVpnInterface },
+                    stopOldCore = {
+                        isReloading = true
+                        smartHealthScope.coroutineContext.cancelChildren()
+                        connectionTestScope.coroutineContext.cancelChildren()
+                        doctorTransport = null
+                        doctorProfileGuid = null
+                        if (isRunning()) coreController.stopLoop()
+                    },
+                    launch = { tun, canStart -> launchCore(service, tun, isReload = true, target = guid, canStart = canStart) },
+                    commit = {
                         MmkvManager.setSelectServer(guid)
                         publishNewSession(service, guid)
                         LogUtil.i(AppConfig.TAG, "SmartHandover commit rev=${link.upstreamRevision} transport=${link.network} targetLoaded=${currentProfileGuid == guid}")
-                        result = SmartSwitchResult.Started
-                    }
-                } catch (error: Exception) {
-                    LogUtil.w(AppConfig.TAG, "SmartHandover launch-failed rev=${link.upstreamRevision} transport=${link.network} error=${error.javaClass.simpleName}")
-                    result = SmartSwitchResult.Failed
-                } finally {
-                    isReloading = false
-                }
-                result == SmartSwitchResult.Started
+                    },
+                    finish = { isReloading = false },
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                LogUtil.w(AppConfig.TAG, "SmartHandover launch-failed rev=${link.upstreamRevision} transport=${link.network} error=${error.javaClass.simpleName}")
+                SmartSwitchResult.Failed
             }
         }
-        return result
     }
 
     /**

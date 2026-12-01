@@ -187,3 +187,7 @@ class SmartConnectEngineTest {
         assertFalse(stale.await())
     }
 }
+
+private fun smartSwitchAllowed(
+    held: Boolean, paused: Boolean, requireLockdown: Boolean, lockdown: Boolean, current: Boolean,
+): Boolean = smartSwitchBlock(held, paused, requireLockdown, VpnProtection(null, lockdown), current) == null

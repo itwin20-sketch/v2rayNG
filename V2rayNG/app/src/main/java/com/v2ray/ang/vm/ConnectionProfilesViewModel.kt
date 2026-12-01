@@ -66,7 +66,11 @@ internal data class ProfileLink(
     val validated: Boolean = false,
     val physicalNetwork: Network? = null,
     val upstreamRevision: Long = 0,
-)
+) {
+    fun sameUpstream(other: ProfileLink): Boolean =
+        upstreamRevision == other.upstreamRevision && physicalNetwork == other.physicalNetwork &&
+            handle == other.handle && network == other.network && ssid == other.ssid
+}
 
 internal data class ConnectionProfilesState(
     val settings: ConnectionProfiles? = null,

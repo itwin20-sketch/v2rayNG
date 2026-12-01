@@ -219,4 +219,15 @@
     <string name="relay_sc_safety">Handover protection</string>
     <string name="relay_sc_protected_switch">Protected switching</string>
     <string name="relay_sc_normal_warning">Normal mode: without Android VPN lockdown, traffic may briefly bypass the VPN while it reconnects.</string>
+    <string name="relay_journal_protection">Protection mode: %1$s · Always-on: %2$s · Lockdown: %3$s\nSwitch allowed: %4$s</string>
+    <string name="relay_journal_normal_mode">Normal</string>
+    <string name="relay_journal_protected_mode">Protected</string>
+    <string name="relay_journal_block_paused">VPN is paused</string>
+    <string name="relay_journal_block_manual_stop">VPN was stopped manually</string>
+    <string name="relay_journal_block_superseded">The network or profile changed before launch</string>
+    <string name="relay_journal_block_stopping">VPN is stopping</string>
+    <string name="relay_journal_block_missing_tunnel">No active VPN interface</string>
+    <string name="relay_journal_block_manual_restart">A manual restart is in progress</string>
+    <string name="relay_journal_block_no_eligible_server">No assigned server meets the profile restrictions</string>
+    <string name="relay_journal_block_trusted_wifi">Trusted Wi-Fi keeps the current connection</string>
 </resources>

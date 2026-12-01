@@ -34,10 +34,17 @@ internal data class SmartJournalEntry(
     val mode: ProfileMode? = null, val actual: String? = null,
     val verified: Boolean? = null, val failure: SmartJournalFailure? = null,
     val previousNetwork: ProfileNetwork? = null, val observedNetwork: ProfileNetwork? = null,
-    val validated: Boolean? = null, val durationMs: Long? = null,
+    val validated: Boolean? = null, val durationMs: Long? = null, val audit: SmartSwitchAudit? = null,
 )
 
-internal enum class SmartJournalFailure { Protection, Exhausted, NoNetwork, Cancelled, Launch, Dns, Server, Request }
+internal data class SmartSwitchAudit(
+    val protectedMode: Boolean, val alwaysOn: Boolean?, val lockdown: Boolean?, val allowed: Boolean?,
+)
+
+internal enum class SmartJournalFailure {
+    Protection, Exhausted, NoNetwork, Cancelled, Launch, Dns, Server, Request,
+    Paused, ManualStop, Superseded, Stopping, MissingTunnel, ManualRestart, NoEligibleServer, TrustedWifi,
+}
 
 internal object SmartJournal {
     private const val MAX_ENTRIES = 60
@@ -48,23 +55,15 @@ internal object SmartJournal {
 
     suspend fun read(): List<SmartJournalEntry> = withContext(Dispatchers.IO) { readStored() }
 
-    suspend fun append(event: SmartEvent, reason: SmartProbe? = null, from: String? = null, to: String? = null,
-        network: ProfileNetwork? = null, profile: ProfileMode? = null,
-        mode: ProfileMode? = null, actual: String? = null, verified: Boolean? = null,
-        failure: SmartJournalFailure? = null, previousNetwork: ProfileNetwork? = null,
-        observedNetwork: ProfileNetwork? = null, validated: Boolean? = null, durationMs: Long? = null,
-        time: Long = System.currentTimeMillis(),
-    ) = withContext(Dispatchers.IO) {
+    suspend fun append(entry: SmartJournalEntry) = withContext(Dispatchers.IO) {
         storage.withLock {
-            val entry = SmartJournalEntry(time, event, reason, from, to, network, profile, mode, actual,
-                verified, failure, previousNetwork, observedNetwork, validated, durationMs)
             write { raw -> (listOf(entry) + readStored(raw)).take(MAX_ENTRIES).joinToString("\n", transform = ::encodeEntry) }
         }
     }
 
     internal fun encodeEntry(entry: SmartJournalEntry): String = with(entry) {
         listOf(time, event.name, reason?.name, from, to, network?.name, profile?.name, mode?.name,
-            actual, verified, failure?.name, previousNetwork?.name, observedNetwork?.name, validated, durationMs)
+            actual, verified, failure?.name, previousNetwork?.name, observedNetwork?.name, validated, durationMs, audit?.protectedMode, audit?.alwaysOn, audit?.lockdown, audit?.allowed)
             .joinToString("|") { it?.toString().orEmpty() }
     }
 
@@ -79,7 +78,11 @@ internal object SmartJournal {
             ProfileMode.entries.firstOrNull { it.name == fields.getOrNull(7) },
             fields.getOrNull(8)?.takeIf(String::isNotBlank), fields.getOrNull(9)?.toBooleanStrictOrNull(),
             SmartJournalFailure.entries.firstOrNull { it.name == fields.getOrNull(10) }, network(11), network(12),
-            fields.getOrNull(13)?.toBooleanStrictOrNull(), fields.getOrNull(14)?.toLongOrNull())
+            fields.getOrNull(13)?.toBooleanStrictOrNull(), fields.getOrNull(14)?.toLongOrNull(),
+            fields.getOrNull(15)?.toBooleanStrictOrNull()?.let { protectedMode ->
+                SmartSwitchAudit(protectedMode, fields.getOrNull(16)?.toBooleanStrictOrNull(),
+                    fields.getOrNull(17)?.toBooleanStrictOrNull(), fields.getOrNull(18)?.toBooleanStrictOrNull())
+            })
     }
 
     suspend fun clear() = withContext(Dispatchers.IO) { storage.withLock { write { "" } } }

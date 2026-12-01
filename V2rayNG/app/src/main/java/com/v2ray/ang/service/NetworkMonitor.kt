@@ -126,13 +126,12 @@ internal class NetworkMonitor(
         onUnderlyingNetworksChanged(null)
     }
 
-    fun matchesUpstream(network: Network?, expectedRevision: Long): Boolean {
-        if (network == null || !isCurrentHandover(expectedRevision, revision, network == upstream)) return false
-        val caps = connectivity.getNetworkCapabilities(network) ?: return false
-        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN) &&
-            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
-            isCurrentHandover(expectedRevision, revision, network == upstream)
-    }
+    // The matching callback owns this snapshot. A synchronous capabilities query can be
+    // temporarily null while Android changes the VPN's underlying network.
+    @Synchronized
+    fun matchesUpstream(network: Network?, expectedRevision: Long): Boolean =
+        isCurrentHandover(expectedRevision, revision,
+            network != null && network == physicalNetworks.selected)
 
     private fun physicalChanged(network: Network, caps: NetworkCapabilities) {
         if (network !in announcedPhysicalNetworks) return
