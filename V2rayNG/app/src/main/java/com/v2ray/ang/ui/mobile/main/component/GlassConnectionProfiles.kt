@@ -485,7 +485,8 @@ private fun AssignedProfileServer(
             }
         }
         if (server != null) IconButton(onClick = onPing, enabled = canPing) {
-            Icon(painterResource(R.drawable.ic_relay_ping), stringResource(R.string.browser_ping_one), Modifier.size(18.dp))
+            Icon(painterResource(R.drawable.ic_relay_ping), stringResource(R.string.browser_ping_one), Modifier.size(18.dp),
+                tint = if (canPing) palette.accent else palette.secondary)
         }
         IconButton(onClick = onRemove) {
             Icon(painterResource(R.drawable.ic_delete_24dp), stringResource(R.string.acc_delete),
@@ -671,7 +672,7 @@ private fun SmartProfileOverview(
                 else -> R.string.smart_recovering
             }
             phase == SmartPhase.Unstable -> R.string.smart_unstable
-            !state.link.validated || phase == SmartPhase.NoInternet -> R.string.relay_sc_wait_network
+            state.link.network == ProfileNetwork.Offline || phase == SmartPhase.NoInternet || (!state.link.validated && state.applied == null) -> R.string.relay_sc_wait_network
             rules?.hasAssignedServers == true && rules.candidates(names).isEmpty() && names.isNotEmpty() ->
                 R.string.profile_no_server
             state.running -> R.string.relay_sc_active

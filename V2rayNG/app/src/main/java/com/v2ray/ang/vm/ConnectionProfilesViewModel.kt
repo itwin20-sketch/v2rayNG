@@ -65,6 +65,7 @@ internal data class ProfileLink(
     val ssid: String? = null,
     val validated: Boolean = false,
     val physicalNetwork: Network? = null,
+    val upstreamRevision: Long = 0,
 )
 
 internal data class ConnectionProfilesState(

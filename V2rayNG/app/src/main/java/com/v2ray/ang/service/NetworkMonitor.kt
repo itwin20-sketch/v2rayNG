@@ -5,6 +5,7 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.os.Build
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.SupervisorJob
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.extension.delay
@@ -36,7 +37,10 @@ class NetworkMonitor(
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private var upstream: Network? = null
+    @Volatile private var upstream: Network? = null
+    private val upstreamRevision = AtomicLong()
+    val revision: Long get() = upstreamRevision.get()
+    @Volatile private var callback: ConnectivityManager.NetworkCallback? = null
     private var handoverJob: Job? = null
     private var registered = false
 
@@ -61,47 +65,81 @@ class NetworkMonitor(
     private fun available(network: Network) {
         val previous = upstream
         upstream = network
+        if (previous != network) upstreamRevision.incrementAndGet()
+        trace("available")
         onUnderlyingNetworksChanged(arrayOf(network))
         if (physicalLink == null && previous != null && previous != network) scheduleHandover(network)
         if (physicalLink != null && previous != network) physicalLink.invoke(null, null)
     }
 
     private fun changed(network: Network, capabilities: NetworkCapabilities) {
-        if (upstream != network) return
+        if (upstream != network) {
+            trace("ignore-capabilities")
+            return
+        }
+        trace("capabilities", capabilities)
         onUnderlyingNetworksChanged(arrayOf(network))
         physicalLink?.invoke(network, capabilities)
     }
 
     private fun lost(network: Network) {
-        if (upstream != network) return
+        if (upstream != network) {
+            trace("ignore-lost")
+            return
+        }
+        upstreamRevision.incrementAndGet()
+        trace("lost")
         if (physicalLink != null) upstream = null
         onUnderlyingNetworksChanged(null)
         physicalLink?.invoke(null, null)
     }
 
-    private val callback = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && physicalLink != null) {
-        object : ConnectivityManager.NetworkCallback(ConnectivityManager.NetworkCallback.FLAG_INCLUDE_LOCATION_INFO) {
-            override fun onAvailable(network: Network) = available(network)
-            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) = changed(network, capabilities)
-            override fun onLost(network: Network) = lost(network)
+    fun matchesUpstream(network: Network?, expectedRevision: Long): Boolean =
+        isCurrentHandover(expectedRevision, revision, network != null && network == upstream) &&
+            network?.let(connectivity::getNetworkCapabilities)
+                ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN) == true
+
+    private fun trace(event: String, caps: NetworkCapabilities? = null) {
+        if (physicalLink == null) return
+        val transport = when {
+            caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true -> "wifi"
+            caps?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true -> "mobile"
+            else -> "unknown"
         }
-    } else {
-        object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: Network) = available(network)
-            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) = changed(network, capabilities)
-            override fun onLost(network: Network) = lost(network)
-        }
+        LogUtil.i(AppConfig.TAG, "SmartHandover callback=$event rev=$revision transport=$transport validated=${caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)}")
     }
+
+    private fun newCallback(): ConnectivityManager.NetworkCallback =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && physicalLink != null) {
+            object : ConnectivityManager.NetworkCallback(ConnectivityManager.NetworkCallback.FLAG_INCLUDE_LOCATION_INFO) {
+                override fun onAvailable(network: Network) { if (callback === this) available(network) }
+                override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
+                    if (callback === this) changed(network, caps)
+                }
+                override fun onLost(network: Network) { if (callback === this) lost(network) }
+            }
+        } else {
+            object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) { if (callback === this) available(network) }
+                override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
+                    if (callback === this) changed(network, caps)
+                }
+                override fun onLost(network: Network) { if (callback === this) lost(network) }
+            }
+        }
 
     /**
      * Starts watching. Safe to call more than once, only the first call registers.
      */
     fun register() {
         if (registered) return
+        val listener = newCallback()
+        callback = listener
         try {
-            connectivity.requestNetwork(request, callback)
+            connectivity.requestNetwork(request, listener)
             registered = true
         } catch (e: Exception) {
+            callback = null
             LogUtil.e(AppConfig.TAG, "NetworkMonitor: Failed to request network", e)
         }
     }
@@ -110,8 +148,11 @@ class NetworkMonitor(
     fun refreshWifiIdentity() {
         val publish = physicalLink ?: return
         try {
-            if (registered) connectivity.unregisterNetworkCallback(callback)
+            val listener = callback
+            callback = null
+            if (registered && listener != null) connectivity.unregisterNetworkCallback(listener)
             registered = false
+            upstreamRevision.incrementAndGet()
             publish(null, null)
             register()
         } catch (error: RuntimeException) {
@@ -126,10 +167,13 @@ class NetworkMonitor(
         scope.coroutineContext[Job]?.cancel()
         handoverJob = null
         upstream = null
-        if (!registered) return
+        upstreamRevision.incrementAndGet()
+        val listener = callback
+        callback = null
+        if (!registered || listener == null) return
         registered = false
         try {
-            connectivity.unregisterNetworkCallback(callback)
+            connectivity.unregisterNetworkCallback(listener)
         } catch (e: Exception) {
             LogUtil.w(AppConfig.TAG, "NetworkMonitor: Failed to unregister callback", e)
         }

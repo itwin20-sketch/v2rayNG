@@ -4,6 +4,7 @@ import com.v2ray.ang.core.CoreTransition
 import com.v2ray.ang.ui.mobile.main.ConnectionProfiles
 import com.v2ray.ang.ui.mobile.main.ProfileMode
 import com.v2ray.ang.ui.mobile.main.ProfileNetwork
+import com.v2ray.ang.ui.mobile.main.ProfileRules
 import com.v2ray.ang.ui.mobile.main.SmartProbe
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
@@ -24,6 +25,48 @@ class SmartConnectEngineTest {
         assertEquals(ProfileMode.Mobile, profiles.profile(ProfileNetwork.Mobile))
         assertNull(profiles.profile(ProfileNetwork.Offline))
         assertEquals(ProfileMode.Wifi, profiles.copy(mode = ProfileMode.Wifi).profile(ProfileNetwork.Mobile))
+    }
+
+    @Test
+    fun `unvalidated LTE can hand over but its queued start is discarded on return to wifi`() = runBlocking {
+        val profiles = ConnectionProfiles(
+            wifi = ProfileRules(primary = "wifi", reserves = listOf("wifi-backup")),
+            mobile = ProfileRules(primary = "lte", reserves = listOf("lte-backup"), autoSelect = true),
+        )
+        val transition = CoreTransition()
+        val nativeShutdown = CompletableDeferred<Unit>()
+        val queued = CompletableDeferred<Unit>()
+        val started = mutableListOf("wifi")
+        var upstream = ProfileNetwork.Mobile
+        var revision = 2L
+        fun canStart(expected: ProfileNetwork, ticket: Long) =
+            smartSwitchAllowed(false, false, true, isCurrentHandover(ticket, revision, expected == upstream))
+
+        assertTrue(canEvaluateHandover(upstream, true, false, profiles.mobile.hasAssignedServers, true))
+        assertFalse(canEvaluateHandover(upstream, true, false, true, false))
+        assertFalse(canEvaluateHandover(upstream, false, false, true, true))
+        assertFalse(canEvaluateHandover(upstream, true, false, false, true))
+        val stale = async(Dispatchers.Default) {
+            transition.reload(isCurrent = { canStart(ProfileNetwork.Mobile, 2) }) {
+                queued.complete(Unit)
+                runBlocking { nativeShutdown.await() }
+                canStart(ProfileNetwork.Mobile, 2).also { allowed ->
+                    if (allowed) started += requireNotNull(profiles.mobile.primary)
+                }
+            }
+        }
+        // Keep the blocked native transaction off the runBlocking event loop.
+        queued.await()
+        upstream = ProfileNetwork.Wifi
+        revision = 3
+        nativeShutdown.complete(Unit)
+        assertFalse(stale.await())
+        assertFalse(isCurrentHandover(1, revision, sameUpstream = true))
+        assertTrue(transition.reload(isCurrent = { canStart(ProfileNetwork.Wifi, 3) }) {
+            started += requireNotNull(profiles.wifi.primary)
+            true
+        })
+        assertEquals(listOf("wifi", "wifi"), started)
     }
 
     @Test

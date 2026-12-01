@@ -214,7 +214,8 @@ object CoreServiceManager {
     @Throws(Exception::class)
     private fun launchCore(service: Service, vpnInterface: ParcelFileDescriptor?, isReload: Boolean = false,
         target: String? = null,
-    ) {
+        canStart: () -> Boolean = { true },
+    ): Boolean {
         val guid = target ?: MmkvManager.getSelectServer() ?: error("No server selected")
         val config = MmkvManager.decodeServerConfig(guid) ?: error("Failed to decode server config")
 
@@ -224,7 +225,7 @@ object CoreServiceManager {
             error(result.errorMessage.ifBlank { "Failed to get V2Ray config" })
         }
 
-        currentConfig = config
+        if (target == null) currentConfig = config
         var tunFd = vpnInterface?.fd ?: 0
         val dialerMode = BrowserDialerMode.from(config.browserDialerMode)
         val dialerAddr = if (dialerMode != null) {
@@ -236,7 +237,7 @@ object CoreServiceManager {
             tunFd = 0
         }
 
-        NotificationManager.showNotification(currentConfig)
+        if (target == null) NotificationManager.showNotification(currentConfig)
         if (dialerAddr.isNotNullEmpty()) {
             CoreNativeManager.reconcileBrowserDialer(dialerAddr)
         }
@@ -244,13 +245,22 @@ object CoreServiceManager {
         smartRouteVerified = canProbeSmartRoute(result.content)
         doctorTransport = if (service is VpnService) createDoctorTransport(result.content) else null
         doctorProfileGuid = guid.takeIf { service is VpnService }
+        if (!canStart()) return false
         coreController.startLoop(result.content, tunFd)
 
         if (!isRunning()) {
             error("Core failed to start")
         }
 
+        if (!canStart()) {
+            coreController.stopLoop()
+            return false
+        }
         currentProfileGuid = guid
+        if (target != null) {
+            currentConfig = config
+            NotificationManager.showNotification(config)
+        }
         if (browserDialer != null) {
             browserDialer!!.stop()
             browserDialer = null
@@ -275,6 +285,7 @@ object CoreServiceManager {
         NotificationManager.onConnected()
         NotificationManager.startSpeedNotification()
         LogUtil.i(AppConfig.TAG, "StartCore-Manager: Core started successfully")
+        return true
     }
 
     /**
@@ -366,7 +377,7 @@ object CoreServiceManager {
                 running = ::isRunning,
                 hasLockdown = { hasVpnLockdown(service) },
                 plainHandover = { current -> reloadCore(monitor, current) },
-                switch = { guid, current -> switchProfile(service, monitor, guid, current) },
+                switch = { guid, link, current -> switchProfile(service, monitor, guid, link, current) },
                 health = { fresh ->
                     sampleHealth(fresh = fresh)?.let { sample ->
                         when {
@@ -398,7 +409,7 @@ object CoreServiceManager {
                         }
                         owner.link.value = ProfileLink(type, network?.networkHandle ?: -1L,
                             if (type == ProfileNetwork.Wifi) capabilities?.let { readWifiName(service, it) } else null,
-                            capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true, network)
+                            capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true, network, monitor.revision)
                     }
                 }
             },
@@ -411,7 +422,8 @@ object CoreServiceManager {
                         delay(1_000L)
                         session.engine.evaluate(link) {
                             smartSession === session && networkMonitor === monitor && pendingCoreStop() == null &&
-                                session.link.value == link && session.settings.value == revision
+                                session.link.value == link && session.settings.value == revision &&
+                                link.upstreamRevision == monitor.revision
                         }
                     }
             }
@@ -420,18 +432,19 @@ object CoreServiceManager {
     }
 
     private suspend fun switchProfile(
-        service: VpnService, monitor: NetworkMonitor, guid: String, current: () -> Boolean,
+        service: VpnService, monitor: NetworkMonitor, guid: String, link: ProfileLink, current: () -> Boolean,
     ): SmartSwitchResult {
         val token = LauncherManager.manualStopToken()
-        fun authorized(stillCurrent: Boolean) = smartSwitchAllowed(
+        fun authorized() = smartSwitchAllowed(
             LauncherManager.automationHeld() || LauncherManager.manualStopToken() != token,
             VpnPause.current() != null, hasVpnLockdown(service),
-            stillCurrent && networkMonitor === monitor && pendingCoreStop() == null &&
+            current() && networkMonitor === monitor && monitor.matchesUpstream(link.physicalNetwork, link.upstreamRevision) &&
+                pendingCoreStop() == null &&
                 currentVpnInterface != null && restartJob?.isActive != true,
         )
         var result = SmartSwitchResult.Abandoned
         healthLock.withLock {
-            coreTransition.reload({ authorized(current()) }) {
+            coreTransition.reload(::authorized) {
                 val tun = currentVpnInterface ?: return@reload false
                 try {
                     isReloading = true
@@ -440,11 +453,13 @@ object CoreServiceManager {
                     doctorTransport = null
                     doctorProfileGuid = null
                     if (isRunning()) coreController.stopLoop()
-                    // Finish the native transaction under the same lock. A newer network input is
-                    // processed afterwards; a manual stop, pause or revoked protection still wins.
-                    if (!authorized(true)) return@reload false
-                    launchCore(service, tun, isReload = true, target = guid)
-                    if (authorized(true)) {
+                    // A change during native shutdown or config preparation invalidates this target.
+                    // Keep the protected TUN open so the next observation can start the right core.
+                    if (!authorized() || !launchCore(service, tun, isReload = true, target = guid, canStart = ::authorized)) {
+                        LogUtil.i(AppConfig.TAG, "SmartHandover cancelled-before-start rev=${link.upstreamRevision} transport=${link.network}")
+                        return@reload false
+                    }
+                    if (authorized()) {
                         MmkvManager.setSelectServer(guid)
                         MessageHelper.sendMsg2UI(service, AppConfig.MSG_STATE_START_SUCCESS, "")
                     }
