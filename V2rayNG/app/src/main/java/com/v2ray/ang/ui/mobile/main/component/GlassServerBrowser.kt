@@ -493,7 +493,7 @@ internal fun GlassServerBrowser(
                 Modifier.fillMaxSize(),
                 state = listState,
                 contentPadding = listPadding,
-                verticalArrangement = Arrangement.spacedBy(if (compactDensity) 2.dp else 3.dp),
+                verticalArrangement = Arrangement.spacedBy(if (compactDensity) 2.dp else 4.dp),
             ) {
                 if (shown.isEmpty()) {
                     item {
@@ -838,9 +838,9 @@ private fun GlassBrowserServerRow(
                 }
                 .combinedClickable(onLongClickLabel = stringResource(R.string.acc_more),
                     onLongClick = { expanded = true }, onClick = onSelect)
-                .heightIn(min = if (compactDensity) 48.dp else if (policy.compact) 50.dp else 52.dp)
+                .heightIn(min = if (compactDensity) 48.dp else if (policy.compact) 60.dp else 64.dp)
                 .padding(start = if (compactDensity) 5.dp else 7.dp, end = 2.dp,
-                    top = if (compactDensity) 0.dp else 1.dp, bottom = if (compactDensity) 0.dp else 1.dp),
+                    top = if (compactDensity) 0.dp else 4.dp, bottom = if (compactDensity) 0.dp else 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
