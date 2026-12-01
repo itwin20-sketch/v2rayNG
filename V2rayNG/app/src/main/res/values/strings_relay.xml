@@ -275,4 +275,20 @@
     <string name="relay_network_wifi_failed">Two tunnel checks failed on Wi-Fi and mobile data is usable</string>
     <string name="relay_network_wifi_return">Wi-Fi has stabilized after mobile data</string>
     <string name="relay_network_android_mobile">Android selected mobile data as the app default. Checking the tunnel</string>
+    <string name="relay_backup_create">Create .relay backup</string>
+    <string name="relay_backup_share">Share .relay backup</string>
+    <string name="relay_backup_preview">Preview .relay file</string>
+    <string name="relay_backup_version">%1$s · RELAY %2$s · Format %3$d</string>
+    <string name="relay_backup_counts">Subscriptions: %1$d · Servers: %2$d · Favorites: %3$d</string>
+    <string name="relay_backup_sc_yes">Smart Connect profiles included</string>
+    <string name="relay_backup_sc_no">No saved Smart Connect profiles</string>
+    <string name="relay_backup_resource_warning">External GeoIP, GeoSite and CUSTOM files are excluded. Copy any required files separately.</string>
+    <string name="relay_backup_password">Backup password</string>
+    <string name="relay_backup_confirm_password">Confirm password</string>
+    <string name="relay_backup_show">Show password</string>
+    <string name="relay_backup_hide">Hide password</string>
+    <string name="relay_backup_plain">Export without encryption</string>
+    <string name="relay_backup_plain_warning">Anyone with this file can read subscription links, VPN credentials and trusted network names. Continue?</string>
+    <string name="relay_backup_read_failed">Could not read the backup. Check the password and file.</string>
+    <string name="relay_backup_missing_resources">Resource files missing when the backup was created: %1$d</string>
 </resources>

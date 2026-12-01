@@ -2,8 +2,20 @@ package com.v2ray.ang.ui.mobile
 
 import android.content.Intent
 import android.os.Bundle
+import android.net.Uri
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedSecureTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import com.v2ray.ang.handler.RelayBackupEnvelope
+import com.v2ray.ang.util.Utils
 import androidx.activity.viewModels
 import androidx.annotation.StringRes
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.TextObfuscationMode
+import androidx.compose.foundation.text.input.maxLength
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -61,6 +73,10 @@ class BackupActivity : HelperBaseComponentActivity() {
 
     private val viewModel: BackupViewModel by viewModels()
 
+    private val saveRelayDocument = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        viewModel.finishRelayDocument(uri)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         observeViewModel()
@@ -88,7 +104,14 @@ class BackupActivity : HelperBaseComponentActivity() {
 
     @Composable
     override fun ScreenContent() {
+        var export by remember { mutableStateOf<Boolean?>(null) }
+        var previewUri by remember { mutableStateOf<Uri?>(null) }
+        val preview by viewModel.preview.collectAsState()
+        val busy by viewModel.isLoading.collectAsState()
         BackupScreen(
+            onRelayExport = { if (!busy) export = false },
+            onRelayShare = { if (!busy) export = true },
+            onRelayPreview = { if (!busy) launchFileChooser { previewUri = it } },
             isLoadingState = viewModel.isLoading,
             webDavConfigState = viewModel.webDavConfig,
             onBackupOptionSelected = { location ->
@@ -108,12 +131,47 @@ class BackupActivity : HelperBaseComponentActivity() {
             onWebDavSave = { config -> viewModel.saveWebDavConfig(config) },
             onBackClick = { finish() }
         )
+
+        export?.let { share ->
+            RelayBackupPasswordDialog(confirmPassword = true, onDismiss = { export = null }) { password ->
+                export = null
+                val name = viewModel.generateBackupFileName("RELAY").removeSuffix(".zip") + ".relay"
+                if (share) viewModel.exportRelay(null, password, name)
+                else {
+                    viewModel.prepareRelayDocument(name, password)
+                    saveRelayDocument.launch(name)
+                }
+            }
+        }
+        previewUri?.let { uri ->
+            RelayBackupPasswordDialog(confirmPassword = false, onDismiss = { previewUri = null }) { password ->
+                previewUri = null
+                viewModel.previewRelay(uri, password)
+            }
+        }
+        preview?.let { info ->
+            AlertDialog(
+                onDismissRequest = viewModel::clearPreview,
+                title = { Text(stringResource(R.string.relay_backup_preview)) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(stringResource(R.string.relay_backup_version, Utils.formatTimestamp(info.createdAt),
+                            info.appVersion, RelayBackupEnvelope.VERSION))
+                        Text(stringResource(R.string.relay_backup_counts, info.subscriptions, info.servers, info.favorites))
+                        Text(stringResource(if (info.smartConnect) R.string.relay_backup_sc_yes else R.string.relay_backup_sc_no))
+                        if (info.resourceWarning) Text(stringResource(R.string.relay_backup_resource_warning))
+                        if (info.missingResources > 0) Text(stringResource(R.string.relay_backup_missing_resources, info.missingResources))
+                    }
+                },
+                confirmButton = { TextButton(onClick = viewModel::clearPreview) { Text(stringResource(android.R.string.ok)) } },
+            )
+        }
     }
 
     private fun handleShareFile(filePath: String) {
         startActivity(
             Intent.createChooser(
-                Intent(Intent.ACTION_SEND).setType("application/zip")
+                Intent(Intent.ACTION_SEND).setType(if (filePath.endsWith(".relay")) "application/octet-stream" else "application/zip")
                     .setFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     .putExtra(
                         Intent.EXTRA_STREAM,
@@ -154,6 +212,9 @@ fun BackupScreen(
     webDavConfigState: StateFlow<WebDavConfig?>,
     onBackupOptionSelected: (BackupLocation) -> Unit,
     onShareClick: () -> Unit,
+    onRelayExport: () -> Unit,
+    onRelayShare: () -> Unit,
+    onRelayPreview: () -> Unit,
     onRestoreOptionSelected: (BackupLocation) -> Unit,
     onCleanupProfiles: () -> Unit,
     onWebDavSave: (WebDavConfig) -> Unit,
@@ -187,6 +248,11 @@ fun BackupScreen(
                     .padding(horizontal = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                GlassPreferenceGroup(".relay") {
+                    SettingsMenuItem(title = stringResource(R.string.relay_backup_create), onClick = onRelayExport)
+                    SettingsMenuItem(title = stringResource(R.string.relay_backup_share), onClick = onRelayShare)
+                    SettingsMenuItem(title = stringResource(R.string.relay_backup_preview), onClick = onRelayPreview)
+                }
                 GlassPreferenceGroup(stringResource(R.string.title_configuration_backup_restore)) {
                     SettingsMenuItem(
                         icon = painterResource(R.drawable.ic_backup_24dp),
@@ -320,5 +386,64 @@ private fun WebDavInputDialog(
             )
         },
         onDismiss = onDismiss
+    )
+}
+
+@Composable
+private fun RelayBackupPasswordDialog(
+    confirmPassword: Boolean,
+    onDismiss: () -> Unit,
+    onSubmit: (CharArray?) -> Unit,
+) {
+    val password = remember { TextFieldState() }
+    val confirmation = remember { TextFieldState() }
+    var visible by remember { mutableStateOf(false) }
+    var warnPlain by remember { mutableStateOf(false) }
+    if (warnPlain) {
+        AlertDialog(
+            onDismissRequest = { warnPlain = false },
+            title = { Text(stringResource(R.string.relay_backup_plain)) },
+            text = { Text(stringResource(R.string.relay_backup_plain_warning)) },
+            confirmButton = { TextButton(onClick = { onSubmit(null) }) { Text(stringResource(android.R.string.ok)) } },
+            dismissButton = { TextButton(onClick = { warnPlain = false }) { Text(stringResource(android.R.string.cancel)) } },
+        )
+        return
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.relay_backup_password)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                val obfuscation = if (visible) TextObfuscationMode.Visible else TextObfuscationMode.Hidden
+                OutlinedSecureTextField(
+                    state = password,
+                    label = { Text(stringResource(R.string.relay_backup_password)) },
+                    textObfuscationMode = obfuscation,
+                    inputTransformation = InputTransformation.maxLength(256),
+                )
+                if (confirmPassword) {
+                    OutlinedSecureTextField(
+                        state = confirmation,
+                        label = { Text(stringResource(R.string.relay_backup_confirm_password)) },
+                        textObfuscationMode = obfuscation,
+                        inputTransformation = InputTransformation.maxLength(256),
+                    )
+                }
+                TextButton(onClick = { visible = !visible }) {
+                    Text(stringResource(if (visible) R.string.relay_backup_hide else R.string.relay_backup_show))
+                }
+                if (confirmPassword) {
+                    Text(stringResource(R.string.relay_backup_resource_warning))
+                    TextButton(onClick = { warnPlain = true }) { Text(stringResource(R.string.relay_backup_plain)) }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = !confirmPassword || (password.text.isNotEmpty() && password.text.contentEquals(confirmation.text)),
+                onClick = { onSubmit(password.text.takeIf { it.isNotEmpty() }?.let { text -> CharArray(text.length) { text[it] } }) },
+            ) { Text(stringResource(android.R.string.ok)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) } },
     )
 }

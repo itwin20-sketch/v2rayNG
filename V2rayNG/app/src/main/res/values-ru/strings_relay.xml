@@ -275,4 +275,20 @@
     <string name="relay_network_wifi_failed">Две проверки туннеля на Wi-Fi не прошли, мобильная сеть пригодна</string>
     <string name="relay_network_wifi_return">Wi-Fi стабилизировался после мобильной сети</string>
     <string name="relay_network_android_mobile">Android выбрал мобильную сеть по умолчанию для приложения. Проверяется туннель</string>
+    <string name="relay_backup_create">Создать копию .relay</string>
+    <string name="relay_backup_share">Поделиться копией .relay</string>
+    <string name="relay_backup_preview">Просмотреть файл .relay</string>
+    <string name="relay_backup_version">%1$s · RELAY %2$s · Формат %3$d</string>
+    <string name="relay_backup_counts">Подписки: %1$d · Серверы: %2$d · Избранное: %3$d</string>
+    <string name="relay_backup_sc_yes">Профили Smart Connect включены</string>
+    <string name="relay_backup_sc_no">Сохранённых профилей Smart Connect нет</string>
+    <string name="relay_backup_resource_warning">Внешние файлы GeoIP, GeoSite и CUSTOM не входят в копию. Перенесите необходимые файлы отдельно.</string>
+    <string name="relay_backup_password">Пароль резервной копии</string>
+    <string name="relay_backup_confirm_password">Повторите пароль</string>
+    <string name="relay_backup_show">Показать пароль</string>
+    <string name="relay_backup_hide">Скрыть пароль</string>
+    <string name="relay_backup_plain">Экспорт без шифрования</string>
+    <string name="relay_backup_plain_warning">Любой, у кого есть этот файл, сможет прочитать ссылки подписок, данные доступа к VPN и имена доверенных сетей. Продолжить?</string>
+    <string name="relay_backup_read_failed">Не удалось прочитать копию. Проверьте пароль и файл.</string>
+    <string name="relay_backup_missing_resources">Файлов ресурсов не найдено при создании копии: %1$d</string>
 </resources>

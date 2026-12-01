@@ -192,6 +192,7 @@ dependencies {
     // Data and Storage Libraries
     implementation(libs.mmkv.static)
     implementation(libs.gson)
+    implementation(libs.bouncycastle.pbkdf)
     implementation(libs.okhttp)
 
     // Reactive and Utility Libraries

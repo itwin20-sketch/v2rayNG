@@ -1,7 +1,9 @@
 package com.v2ray.ang.handler
 
 import java.nio.ByteBuffer
+import org.bouncycastle.jce.provider.BouncyCastleProvider
 import java.security.MessageDigest
+import java.security.NoSuchAlgorithmException
 import java.security.SecureRandom
 import javax.crypto.Cipher
 import javax.crypto.SecretKeyFactory
@@ -26,7 +28,6 @@ internal object RelayBackupEnvelope {
     private const val HEADER_BYTES = 4 + 1 + 1 + 4 + 4 + SALT_BYTES + NONCE_BYTES
     private val random = SecureRandom()
 
-    // Android API 24–25 callers must supply a compatible provider before offering encryption.
     fun encode(payload: ByteArray, password: CharArray?): ByteArray {
         require(payload.isNotEmpty() && payload.size <= MAX_PAYLOAD_BYTES)
         require(password == null || password.isNotEmpty())
@@ -84,6 +85,14 @@ internal object RelayBackupEnvelope {
     private fun checksum(header: ByteArray, payload: ByteArray): ByteArray =
         MessageDigest.getInstance("SHA-256").apply { update(header) }.digest(payload)
 
+    // Android 7.0–7.1 lack this platform factory. Select BC locally without
+    // registering it globally or changing the providers used by VPN networking.
+    private fun keyFactory(): SecretKeyFactory = try {
+        SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+    } catch (_: NoSuchAlgorithmException) {
+        SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256", BouncyCastleProvider())
+    }
+
     private fun cipher(
         mode: Int,
         password: CharArray,
@@ -94,7 +103,7 @@ internal object RelayBackupEnvelope {
     ): Cipher {
         val spec = PBEKeySpec(password, salt, iterations, 256)
         val key = try {
-            SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
+            keyFactory().generateSecret(spec).encoded
         } finally {
             spec.clearPassword()
         }

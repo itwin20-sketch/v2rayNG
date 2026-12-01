@@ -12,6 +12,7 @@ import com.tencent.mmkv.MMKV
 import com.tencent.mmkv.MMKVHandler
 import com.tencent.mmkv.MMKVLogLevel
 import com.tencent.mmkv.MMKVRecoverStrategic
+import com.v2ray.ang.AppConfig
 import com.v2ray.ang.AppConfig.DEFAULT_SUBSCRIPTION_ID
 import com.v2ray.ang.AppConfig.PREF_CONNECTION_PROFILES
 import com.v2ray.ang.AppConfig.PREF_SMART_JOURNAL
@@ -109,6 +110,113 @@ object MmkvManager {
             settingsStorage.unlock()
         }
     }
+
+    internal fun portableBackupSettings(): Map<String, Any> = buildMap {
+        val strings = listOf(
+            AppConfig.PREF_LOCAL_DNS_PORT,
+            AppConfig.PREF_VPN_DNS,
+            AppConfig.PREF_VPN_BYPASS_LAN,
+            AppConfig.PREF_VPN_INTERFACE_ADDRESS_CONFIG_INDEX,
+            AppConfig.PREF_VPN_MTU,
+            AppConfig.PREF_ROUTING_DOMAIN_STRATEGY,
+            AppConfig.PREF_ROUTING_RULESET,
+            AppConfig.PREF_MUX_CONCURRENCY,
+            AppConfig.PREF_MUX_XUDP_CONCURRENCY,
+            AppConfig.PREF_MUX_XUDP_QUIC,
+            AppConfig.PREF_FRAGMENT_PACKETS,
+            AppConfig.PREF_FRAGMENT_LENGTH,
+            AppConfig.PREF_FRAGMENT_INTERVAL,
+            AppConfig.PREF_FRAGMENT_MAXSPLIT,
+            AppConfig.PREF_HYSTERIA_PORT_HOPPING_INTERVAL,
+            AppConfig.PREF_OBSERVATORY_LEAST_PING_INTERVAL,
+            AppConfig.PREF_OBSERVATORY_LEAST_LOAD_INTERVAL,
+            AppConfig.PREF_OBSERVATORY_LEAST_LOAD_METHOD,
+            AppConfig.PREF_OBSERVATORY_LEAST_LOAD_SAMPLING,
+            AppConfig.PREF_OBSERVATORY_LEAST_LOAD_TIMEOUT,
+            AppConfig.PREF_HOME_LAYOUT,
+            AppConfig.PREF_CONNECTION_PROFILES,
+            AppConfig.PREF_SERVICE_LAYOUT,
+            AppConfig.PREF_SERVER_BROWSER,
+            AppConfig.PREF_LANGUAGE,
+            AppConfig.PREF_UI_MODE_NIGHT,
+            AppConfig.PREF_SOCKS_PORT,
+            AppConfig.PREF_SOCKS_USERNAME,
+            AppConfig.PREF_SOCKS_PASSWORD,
+            AppConfig.PREF_REMOTE_DNS,
+            AppConfig.PREF_DOMESTIC_DNS,
+            AppConfig.PREF_DNS_HOSTS,
+            AppConfig.PREF_DELAY_TEST_URL,
+            AppConfig.PREF_IP_API_URL,
+            AppConfig.PREF_LOGLEVEL,
+            AppConfig.PREF_OUTBOUND_DOMAIN_RESOLVE_METHOD,
+            AppConfig.PREF_MODE,
+            AppConfig.PREF_CHECK_UPDATE_PRE_RELEASE,
+            AppConfig.PREF_GEO_FILES_SOURCES,
+            AppConfig.PREF_HEV_TUNNEL_LOGLEVEL,
+            AppConfig.PREF_HEV_TUNNEL_RW_TIMEOUT,
+            AppConfig.PREF_AUTO_REMOVE_INVALID_AFTER_TEST,
+            AppConfig.PREF_PING_METHOD,
+            AppConfig.PREF_PING_TIMEOUT,
+            AppConfig.PREF_REAL_PING_CONCURRENCY,
+            "relay_smart_app_presets_v1", "relay_ota_skip", RECENT_SERVERS_KEY,
+        )
+        val switches = listOf(
+            AppConfig.PREF_SNIFFING_ENABLED,
+            AppConfig.PREF_ROUTE_ONLY_ENABLED,
+            AppConfig.PREF_PER_APP_PROXY,
+            AppConfig.PREF_BYPASS_APPS,
+            AppConfig.PREF_LOCAL_DNS_ENABLED,
+            AppConfig.PREF_FAKE_DNS_ENABLED,
+            AppConfig.PREF_APPEND_HTTP_PROXY,
+            AppConfig.PREF_MUX_ENABLED,
+            AppConfig.PREF_FRAGMENT_ENABLED,
+            AppConfig.PREF_RELAY_COMPACT_CATALOG,
+            AppConfig.PREF_RELAY_TAB_SWIPES,
+            AppConfig.PREF_RELAY_SECURE_SCREEN,
+            AppConfig.PREF_RELAY_GESTURES,
+            AppConfig.PREF_RELAY_HAPTICS,
+            AppConfig.PREF_SPEED_ENABLED,
+            AppConfig.PREF_DOCTOR_MONITOR,
+            AppConfig.PREF_CONFIRM_REMOVE,
+            AppConfig.PREF_DOUBLE_COLUMN_DISPLAY,
+            AppConfig.PREF_GROUP_ALL_DISPLAY,
+            AppConfig.PREF_DYNAMIC_COLOR,
+            AppConfig.PREF_IPV6_ENABLED,
+            AppConfig.PREF_PREFER_IPV6,
+            AppConfig.PREF_PROXY_SHARING,
+            AppConfig.PREF_ENABLE_LOCAL_PROXY,
+            AppConfig.PREF_DYNAMIC_SOCKS_PORT,
+            AppConfig.PREF_SOCKS_ENABLE_UDP,
+            AppConfig.PREF_DNS_VALIDATE_REGION,
+            AppConfig.PREF_DNS_PARALLEL_QUERY,
+            AppConfig.PREF_DNS_SERVE_STALE,
+            AppConfig.PREF_ROOT_MODE_ENABLE,
+            AppConfig.PREF_ROOT_LAN_SHARING,
+            AppConfig.PREF_USE_HEV_TUNNEL,
+            AppConfig.PREF_UPDATE_SUBSCRIPTION,
+            AppConfig.PREF_AUTO_TEST_AFTER_UPDATE_SUBSCRIPTION,
+            AppConfig.PREF_AUTO_SORT_AFTER_TEST,
+            AppConfig.PREF_PING_UNAVAILABLE_LAST,
+            "relay_ota_automatic",
+        )
+        strings.forEach { key -> decodeSettingsString(key)?.let { put(key, it) } }
+        switches.forEach { key -> if (settingsStorage.containsKey(key)) put(key, decodeSettingsBool(key)) }
+        decodeSettingsStringSet(AppConfig.PREF_PER_APP_PROXY_SET)?.let { put(AppConfig.PREF_PER_APP_PROXY_SET, it.sorted()) }
+        decodeSettingsStringSet(AppConfig.PREF_FAVORITE_SERVERS)?.let { put(AppConfig.PREF_FAVORITE_SERVERS, it.toList()) }
+    }
+
+    internal fun portableBackupCatalog(): Triple<List<SubscriptionCache>, Map<String, List<String>>, Map<String, RelayBackupServer>> =
+        withProfileIndexLock {
+            val ids = decodeSubsList().ifEmpty { subStorage.allKeys().orEmpty().toList() }
+            val subscriptions = ids.map { id -> SubscriptionCache(id, checkNotNull(decodeSubscription(id))) }
+            val order = (listOf(DEFAULT_SUBSCRIPTION_ID) + subscriptions.map { it.guid }).distinct()
+                .associateWith { decodeServerList(it).toList() }
+            val servers = order.values.flatten().distinct().associateWith { guid ->
+                val profile = checkNotNull(decodeServerConfig(guid))
+                RelayBackupServer(profile, decodeServerRaw(guid), serverAlias(guid), decodeServerAffiliationInfo(guid))
+            }
+            Triple(subscriptions, order, servers)
+        }
 
     private const val RECENT_SERVERS_KEY = "relay_recent_servers"
     private val recentServerDispatcher = Dispatchers.IO.limitedParallelism(1)

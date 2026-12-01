@@ -6,6 +6,8 @@ import com.tencent.mmkv.MMKV
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.dto.entities.WebDavConfig
+import com.v2ray.ang.handler.RelayPortableBackup
+import com.v2ray.ang.handler.RelayBackupPreview
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.SettingsChangeManager
 import com.v2ray.ang.handler.WebDavManager
@@ -29,6 +31,80 @@ class BackupViewModel(application: Application) : BaseViewModel(application) {
     sealed interface BackupViewModelEvent : ViewModelEvent {
         data class ShareFile(val filePath: String) : BackupViewModelEvent
         object RestoreSuccess : BackupViewModelEvent
+    }
+
+    private val _preview = MutableStateFlow<RelayBackupPreview?>(null)
+    internal val preview = _preview.asStateFlow()
+
+    internal fun clearPreview() { _preview.value = null }
+
+    private var pendingRelayExport: Pair<String, CharArray?>? = null
+
+    internal fun prepareRelayDocument(name: String, password: CharArray?) {
+        pendingRelayExport?.second?.fill('\u0000')
+        pendingRelayExport = name to password
+    }
+
+    internal fun finishRelayDocument(uri: Uri?) {
+        val (name, password) = pendingRelayExport.also { pendingRelayExport = null } ?: return
+        if (uri != null) exportRelay(uri, password, name)
+        else password?.fill('\u0000')
+    }
+
+    override fun onCleared() {
+        pendingRelayExport?.second?.fill('\u0000')
+        pendingRelayExport = null
+    }
+
+    internal fun exportRelay(uri: Uri?, password: CharArray?, fileName: String) {
+        launchLoading {
+            try {
+                val shared = withContext(Dispatchers.IO) {
+                    val bytes = RelayPortableBackup.export(app, password)
+                    try {
+                        if (uri != null) {
+                            checkNotNull(app.contentResolver.openOutputStream(uri, "wt")).use { it.write(bytes) }
+                            null
+                        } else {
+                            val file = File.createTempFile(fileName.removeSuffix(".relay") + "-", ".relay", app.cacheDir)
+                            try {
+                                file.writeBytes(bytes)
+                                file.absolutePath
+                            } catch (error: Exception) {
+                                file.delete()
+                                throw error
+                            }
+                        }
+                    } finally {
+                        bytes.fill(0)
+                    }
+                }
+                if (shared != null) _viewModelEvent.send(BackupViewModelEvent.ShareFile(shared))
+                else toastSuccess(R.string.toast_success)
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                toastError(R.string.toast_failure)
+            } finally {
+                password?.fill('\u0000')
+            }
+        }
+    }
+
+    internal fun previewRelay(uri: Uri, password: CharArray?) {
+        launchLoading {
+            try {
+                _preview.value = withContext(Dispatchers.IO) {
+                    checkNotNull(app.contentResolver.openInputStream(uri)).use { RelayPortableBackup.preview(it, password) }
+                }
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                toastError(R.string.relay_backup_read_failed)
+            } finally {
+                password?.fill('\u0000')
+            }
+        }
     }
 
     fun saveWebDavConfig(config: WebDavConfig) {
