@@ -299,6 +299,7 @@ object CoreServiceManager {
     private fun publishNewSession(service: Service, guid: String) {
         val session = VpnSession(guid, SystemClock.elapsedRealtime())
         runningSession = session
+        if (service is VpnService) MmkvManager.recordRecentServer(guid)
         MessageHelper.sendMsg2UI(service, AppConfig.MSG_STATE_START_SUCCESS, session)
     }
 

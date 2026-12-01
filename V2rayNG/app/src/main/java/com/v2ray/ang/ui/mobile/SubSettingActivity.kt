@@ -34,6 +34,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
+import com.v2ray.ang.ui.mobile.compose.RelayRowSwipe
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Icon
@@ -58,7 +59,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.extension.toTrafficString
-import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.subscriptionDisplayName
 import com.v2ray.ang.handler.MmkvManager.rememberMmkvBool
 import com.v2ray.ang.ui.mobile.base.DockedSectionActivity
@@ -163,7 +163,6 @@ fun SubSettingScreen(
     val batchProgress by viewModel.batchProgress.collectAsStateWithLifecycle()
     val updating = refreshing.isNotEmpty() || batchProgress != null
     var removeTarget by remember { mutableStateOf<SubscriptionDeleteTarget?>(null) }
-    val confirmRemove = MmkvManager.decodeSettingsBool(AppConfig.PREF_CONFIRM_REMOVE, false)
 
     var shareTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
     val qrCodeBitmap by viewModel.qrCode.collectAsStateWithLifecycle()
@@ -252,7 +251,12 @@ fun SubSettingScreen(
                     val subscription = cache.subscription
                     val cardPalette = if (isDragging) palette.copy(edgeShadow = palette.accent) else palette
                     var showCardActions by remember { mutableStateOf(false) }
+                    val canUpdate = subscription.url.isNotBlank() && subscription.enabled &&
+                        !isLoading && !updating && cache.guid !in backgroundRefresh && cache.guid !in refreshing
                     Box {
+                        RelayRowSwipe(gestures && !isDragging, canUpdate, palette,
+                            { showCardActions = true }, { onSingleSubUpdate(cache.guid) },
+                            R.drawable.ic_menu_24dp, R.drawable.ic_refresh_24dp) {
                         Row(Modifier.fillMaxWidth().glassSurface(cardPalette, GlassCardShape)
                             .combinedClickable(
                                 onClick = { onOpenSub(cache.guid) },
@@ -296,7 +300,7 @@ fun SubSettingScreen(
                             if (subscription.url.isNotBlank()) {
                                 IconButton(
                                     onClick = { onSingleSubUpdate(cache.guid) },
-                                    enabled = subscription.enabled && !isLoading && !updating && cache.guid !in backgroundRefresh,
+                                    enabled = canUpdate,
                                     modifier = Modifier.size(48.dp),
                                 ) {
                                     if (cache.guid in refreshing || cache.guid in backgroundRefresh) {
@@ -308,6 +312,7 @@ fun SubSettingScreen(
                             }
                             Icon(painterResource(R.drawable.ic_menu_24dp), stringResource(R.string.browser_reorder),
                                 handle.padding(9.dp), tint = palette.secondary)
+                        }
                         }
                         DropdownMenu(showCardActions, onDismissRequest = { showCardActions = false }, containerColor = palette.surfaceTop) {
                             if (subscription.lastUpdated > 0) {
@@ -324,8 +329,7 @@ fun SubSettingScreen(
                             }
                             DropdownMenuItem(text = { Text(stringResource(R.string.acc_delete)) }, onClick = {
                                 showCardActions = false
-                                if (confirmRemove) removeTarget = SubscriptionDeleteTarget(cache.guid, subscription.remarks)
-                                else onRemoveSub(cache.guid)
+                                removeTarget = SubscriptionDeleteTarget(cache.guid, subscription.remarks)
                             })
                         }
                     }

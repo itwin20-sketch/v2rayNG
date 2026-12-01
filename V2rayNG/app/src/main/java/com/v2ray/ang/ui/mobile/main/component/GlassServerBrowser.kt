@@ -4,7 +4,7 @@ import androidx.compose.ui.platform.LocalView
 import com.v2ray.ang.ui.mobile.compose.RelayRefreshIndicator
 import androidx.compose.material3.pulltorefresh.pullToRefresh
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
-import com.v2ray.ang.ui.mobile.compose.RelayServerSwipe
+import com.v2ray.ang.ui.mobile.compose.RelayRowSwipe
 import com.v2ray.ang.ui.mobile.compose.relayGesturesEnabled
 import com.v2ray.ang.ui.mobile.compose.relayHaptic
 import androidx.compose.animation.core.Animatable
@@ -124,6 +124,8 @@ import com.v2ray.ang.ui.mobile.main.ServerRegion
 import com.v2ray.ang.ui.mobile.main.serverCountryCodes
 import com.v2ray.ang.ui.mobile.main.serverCountryFlag
 import com.v2ray.ang.vm.MainViewModel
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -268,13 +270,13 @@ internal fun GlassServerBrowser(
         }
     }
     val filterKey = BrowserFilterKey(catalogGroup, query, region, favoritesOnly, profileFilter)
-    val filtered by produceState<BrowserResults?>(null, index, currentPolicy, filterKey, unavailableLast) {
+    val filtered by produceState<BrowserResults?>(null, index, currentPolicy, filterKey, unavailableLast, runningGuid) {
         if (index.group != catalogGroup) return@produceState
         val requestedIndex = index
         if (query.isNotBlank()) delay(180)
         value = withContext(Dispatchers.Default) {
             val relevant = requestedIndex.candidates.filter { it.network?.matches(profileFilter) == true }
-            BrowserResults(filterKey, currentPolicy.filtered(relevant, favoritesOnly, region, query, unavailableLast))
+            BrowserResults(filterKey, currentPolicy.filtered(relevant, favoritesOnly, region, query, unavailableLast, runningGuid))
         }
     }
     val currentResults = filtered?.takeIf { it.key == filterKey }
@@ -388,6 +390,7 @@ internal fun GlassServerBrowser(
                         noMatch = best == null
                         best?.let { onAction(MainAction.SelectServer(it.guid)) }
                     }
+                    RelayCatalogAction.Recent -> dialog = "recent"
                     RelayCatalogAction.Locate -> viewModel.locateBrowserSelection()
                     RelayCatalogAction.Clean -> dialog = "clean"
                 }
@@ -526,6 +529,33 @@ internal fun GlassServerBrowser(
         dialog = null
     }
     when (dialog) {
+        "recent", "clear-recent" -> {
+            val scope = rememberCoroutineScope()
+            val recent by produceState<List<ServerRowUiModel>?>(null, uiState.runningServerGuid) {
+                val guids = MmkvManager.recentServers()
+                value = guids.mapNotNull { viewModel.loadHomeServer(it) }
+            }
+            if (dialog == "recent") BrowserDialog(R.string.relay_recent_servers, palette, { dialog = null }) {
+                if (recent?.isEmpty() == true) Text(stringResource(R.string.relay_recent_empty), color = palette.secondary)
+                LazyColumn(Modifier.heightIn(max = 320.dp)) {
+                    items(recent.orEmpty(), key = { it.guid }) { row ->
+                        DropdownMenuItem(text = { Text(row.remarks, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            onClick = { dialog = null; onAction(MainAction.SelectServer(row.guid)) })
+                    }
+                }
+                TextButton(onClick = { dialog = "clear-recent" }, enabled = recent?.isNotEmpty() == true) {
+                    Text(stringResource(R.string.relay_recent_clear))
+                }
+            } else BrowserDialog(R.string.relay_recent_clear, palette, { dialog = "recent" }) {
+                TextButton(onClick = {
+                    scope.launch {
+                        MmkvManager.clearRecentServers()
+                        dialog = null
+                    }
+                }) { Text(stringResource(android.R.string.ok)) }
+                TextButton(onClick = { dialog = "recent" }) { Text(stringResource(android.R.string.cancel)) }
+            }
+        }
         "reveal-active" -> BrowserDialog(R.string.relay_locate_active, palette, { dialog = null }) {
             Text(stringResource(R.string.relay_locate_active_hidden), color = palette.foreground)
             TextButton(onClick = {
@@ -752,7 +782,7 @@ private fun GlassBrowserServerRow(
     val excluded = candidate.region?.let(policy.excludedRegions::contains) == true ||
         country?.let(policy.excludedCountries::contains) == true
     Box {
-        RelayServerSwipe(gestures && !dragging, canTest, palette, onFavorite, onTest) {
+        RelayRowSwipe(gestures && !dragging, canTest, palette, onFavorite, onTest, R.drawable.ic_relay_star, R.drawable.ic_relay_ping) {
         val connectionLabel = if (connected) stringResource(R.string.relay_vpn_connected_notice) else null
         Row(
             Modifier.fillMaxWidth().clip(GlassCardShape).background(rowSurface)

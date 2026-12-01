@@ -115,9 +115,9 @@ internal fun RelayRefreshIndicator(
 }
 
 @Composable
-internal fun RelayServerSwipe(
-    enabled: Boolean, canPing: Boolean, palette: GlassPalette,
-    onFavorite: () -> Unit, onPing: () -> Unit, content: @Composable () -> Unit,
+internal fun RelayRowSwipe(
+    enabled: Boolean, canSwipeRight: Boolean, palette: GlassPalette,
+    onSwipeLeft: () -> Unit, onSwipeRight: () -> Unit, leftIcon: Int, rightIcon: Int, content: @Composable () -> Unit,
 ) {
     if (!enabled) {
         content()
@@ -133,9 +133,9 @@ internal fun RelayServerSwipe(
     val limit = with(density) { 84.dp.toPx() }
     var origin by remember { mutableFloatStateOf(0f) }
     var offset by remember { mutableFloatStateOf(0f) }
-    val favorite by rememberUpdatedState(onFavorite)
-    val ping by rememberUpdatedState(onPing)
-    val pingAllowed by rememberUpdatedState(canPing)
+    val leftAction by rememberUpdatedState(onSwipeLeft)
+    val rightAction by rememberUpdatedState(onSwipeRight)
+    val rightAllowed by rememberUpdatedState(canSwipeRight)
     val settling by animateFloatAsState(if (offset == 0f) 0f else offset,
         animationSpec = tween(if (offset == 0f) 180 else 0), label = "relay row swipe")
     Box(Modifier.clip(GlassCardShape).onGloballyPositioned { origin = it.positionInWindow().x }
@@ -145,7 +145,7 @@ internal fun RelayServerSwipe(
                 val x = origin + down.position.x
                 if (x <= left || x >= view.width - right) return@awaitEachGesture
                 val start = awaitHorizontalTouchSlopOrCancellation(down.id) { change, delta ->
-                    if (delta < 0 || pingAllowed) {
+                    if (delta < 0 || rightAllowed) {
                         offset = delta
                         change.consume()
                     }
@@ -153,12 +153,12 @@ internal fun RelayServerSwipe(
                 try {
                     val completed = horizontalDrag(start.id) { change ->
                         offset = (offset + change.position.x - change.previousPosition.x)
-                            .coerceIn(-limit, if (pingAllowed) limit else 0f)
+                            .coerceIn(-limit, if (rightAllowed) limit else 0f)
                         change.consume()
                     }
-                    if (completed && abs(offset) >= threshold && (offset < 0 || pingAllowed)) {
+                    if (completed && abs(offset) >= threshold && (offset < 0 || rightAllowed)) {
                         relayHaptic(view)
-                        if (offset < 0) favorite() else ping()
+                        if (offset < 0) leftAction() else rightAction()
                     }
                 } finally {
                     offset = 0f
@@ -166,10 +166,10 @@ internal fun RelayServerSwipe(
             }
         }) {
         if (settling != 0f) {
-            val pingDirection = settling > 0
+            val swipingRight = settling > 0
             Box(Modifier.matchParentSize().background(palette.surfaceTop).padding(horizontal = 16.dp),
-                contentAlignment = if (pingDirection) Alignment.CenterStart else Alignment.CenterEnd) {
-                Icon(painterResource(if (pingDirection) R.drawable.ic_relay_ping else R.drawable.ic_relay_star),
+                contentAlignment = if (swipingRight) Alignment.CenterStart else Alignment.CenterEnd) {
+                Icon(painterResource(if (swipingRight) rightIcon else leftIcon),
                     null, Modifier.size(20.dp), tint = palette.accent)
             }
         }

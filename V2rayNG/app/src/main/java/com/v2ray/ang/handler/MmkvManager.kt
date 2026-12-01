@@ -34,6 +34,11 @@ import com.v2ray.ang.extension.moveGuid
 import com.v2ray.ang.util.JsonUtil
 import com.v2ray.ang.util.LogUtil
 import com.v2ray.ang.util.Utils
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -100,6 +105,34 @@ object MmkvManager {
             val previous = settingsStorage.decodeString(PREF_CONNECTION_PROFILES)
             val next = update(previous)
             next.takeIf { it == previous || settingsStorage.encode(PREF_CONNECTION_PROFILES, it) }
+        } finally {
+            settingsStorage.unlock()
+        }
+    }
+
+    private const val RECENT_SERVERS_KEY = "relay_recent_servers"
+    private val recentServerDispatcher = Dispatchers.IO.limitedParallelism(1)
+    // Persistence owns these writes so stopping a VPN session cannot discard its history entry.
+    private val recentServerWrites = CoroutineScope(SupervisorJob() + recentServerDispatcher)
+
+    private fun readRecentServers(): List<String> =
+        recentServerOrder(settingsStorage.decodeString(RECENT_SERVERS_KEY).orEmpty().lines())
+
+    internal suspend fun recentServers(): List<String> = withContext(recentServerDispatcher) { readRecentServers() }
+
+    internal fun recordRecentServer(guid: String) {
+        recentServerWrites.launch { updateRecentServers(guid) }
+    }
+
+    internal suspend fun clearRecentServers() = withContext(recentServerDispatcher) { updateRecentServers(null) }
+
+    private fun updateRecentServers(guid: String?): Unit = synchronized(settingsStorage) {
+        settingsStorage.lock()
+        try {
+            val entries = if (guid == null) emptyList() else recentServerOrder(listOf(guid) + readRecentServers())
+            if (!settingsStorage.encode(RECENT_SERVERS_KEY, entries.joinToString("\n"))) {
+                com.v2ray.ang.util.LogUtil.w(message = "Unable to update recent servers")
+            }
         } finally {
             settingsStorage.unlock()
         }
@@ -1131,3 +1164,6 @@ object MmkvManager {
 
     //endregion
 }
+
+internal fun recentServerOrder(guids: List<String>): List<String> =
+    guids.filter(String::isNotBlank).distinct().take(10)

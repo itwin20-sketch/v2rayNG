@@ -148,13 +148,14 @@ internal data class ServerBrowserPolicy(
         region: ServerRegion?,
         query: String,
         unavailableLast: Boolean = false,
+        activeGuid: String? = null,
     ): List<ServerCandidate> {
         val favoriteOrder = if (favoritesOnly) favorites.withIndex().associate { it.value to it.index } else emptyMap()
         val terms = query.lowercase(Locale.ROOT).trim().split(' ').filter(String::isNotBlank)
         val matched = candidates.filter {
             (!favoritesOnly || it.guid in favoriteOrder) &&
                 (region == null || it.region == region) &&
-                (!hideUnavailable || it.delay >= 0) &&
+                (!hideUnavailable || it.delay >= 0 || it.stalePing || it.guid == activeGuid) &&
                 (terms.isEmpty() || terms.all { term ->
                     it.name.contains(term, ignoreCase = true) ||
                         it.protocol.contains(term, ignoreCase = true) ||

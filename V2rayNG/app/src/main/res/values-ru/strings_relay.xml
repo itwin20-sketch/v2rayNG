@@ -247,4 +247,7 @@
     <string name="relay_journal_settings_applied">Smart Connect применил настройки</string>
     <string name="relay_journal_block_settings_changed">Режим защиты изменился до запуска</string>
     <string name="relay_journal_mode_sync">Сохранённый режим: %1$s · Режим VPN-службы: %2$s\nAlways-on: %3$s · Lockdown: %4$s\nПереключение разрешено: %5$s</string>
+    <string name="relay_recent_servers">Недавние серверы</string>
+    <string name="relay_recent_empty">Недавних подключений нет</string>
+    <string name="relay_recent_clear">Очистить историю серверов?</string>
 </resources>

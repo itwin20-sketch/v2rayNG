@@ -21,6 +21,26 @@ import org.junit.jupiter.params.provider.ValueSource
 
 class ServerBrowserPolicyTest {
     @Test
+    fun `hide unavailable keeps active stale and unchecked servers`() {
+        val candidates = listOf(
+            ServerCandidate("active", "active", "TCP", -1, null),
+            ServerCandidate("offline", "offline", "TCP", -1, null),
+            ServerCandidate("stale", "stale", "TCP", -1, null, stalePing = true),
+            ServerCandidate("unchecked", "unchecked", "TCP", 0, null),
+        )
+        val policy = ServerBrowserPolicy(hideUnavailable = true)
+        org.junit.jupiter.api.Assertions.assertEquals(setOf("active", "stale", "unchecked"),
+            policy.filtered(candidates, false, null, "", activeGuid = "active").map { it.guid }.toSet())
+    }
+
+    @Test
+    fun `recent connections are unique and limited to ten`() {
+        val previous = (1..11).map(Int::toString)
+        org.junit.jupiter.api.Assertions.assertEquals(listOf("4") + previous.filterNot { it == "4" }.take(9),
+            com.v2ray.ang.handler.recentServerOrder(listOf("4") + previous))
+    }
+
+    @Test
     fun relayCatalogUsesLteMarkerAndManualOverrides() {
         assertEquals(CatalogNetwork.Mobile, relayCatalogNetwork("Germany · (lTe)"))
         assertEquals(CatalogNetwork.Mobile, relayCatalogNetwork("Россия_LTE-2"))

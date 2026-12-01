@@ -247,4 +247,7 @@
     <string name="relay_journal_settings_applied">Settings applied by Smart Connect</string>
     <string name="relay_journal_block_settings_changed">Protection mode changed before the switch</string>
     <string name="relay_journal_mode_sync">Saved mode: %1$s · VPN service mode: %2$s\nAlways-on: %3$s · Lockdown: %4$s\nSwitch allowed: %5$s</string>
+    <string name="relay_recent_servers">Recent servers</string>
+    <string name="relay_recent_empty">No recent connections</string>
+    <string name="relay_recent_clear">Clear recent servers?</string>
 </resources>

@@ -143,6 +143,7 @@ internal enum class RelayCatalogAction(val label: Int, val icon: Int) {
     Groups(R.string.browser_groups, R.drawable.ic_subscriptions_24dp),
     Filters(R.string.browser_filters, R.drawable.ic_outline_filter_alt_24),
     AutoSelect(R.string.browser_auto, R.drawable.ic_catalog_auto),
+    Recent(R.string.relay_recent_servers, R.drawable.ic_relay_clock),
     Locate(R.string.title_locate_selected_config, R.drawable.ic_nav_servers_24dp),
     Clean(R.string.relay_clean_profiles, R.drawable.ic_delete_24dp),
 }
