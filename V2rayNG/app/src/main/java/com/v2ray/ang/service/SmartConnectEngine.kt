@@ -32,6 +32,9 @@ import kotlinx.coroutines.delay
 
 internal enum class SmartSwitchResult { Started, Failed, Abandoned }
 
+internal fun assignedHandoverServers(rules: ProfileRules, servers: Map<String, com.v2ray.ang.ui.mobile.main.ProfileServer>): List<String> =
+    rules.candidates(servers).map { it.guid }
+
 internal fun isCurrentHandover(expectedRevision: Long, actualRevision: Long, sameUpstream: Boolean): Boolean =
     sameUpstream && expectedRevision == actualRevision
 
@@ -86,7 +89,7 @@ internal class SmartConnectEngine(
         val lockdown = hasLockdown()
         val evaluate = canEvaluateHandover(link.network, link.physicalNetwork != null, link.validated,
             rules?.hasAssignedServers == true, lockdown)
-        LogUtil.i(AppConfig.TAG, "SmartHandover decision rev=${link.upstreamRevision} transport=${link.network} profile=$profile validated=${link.validated} lockdown=$lockdown assigned=${rules?.hasAssignedServers == true} evaluate=$evaluate current=${current()}")
+        LogUtil.i(AppConfig.TAG, "SmartHandover decision rev=${link.upstreamRevision} transport=${link.network} mode=${settings.mode} profile=$profile validated=${link.validated} lockdown=$lockdown assigned=${rules?.hasAssignedServers == true} evaluate=$evaluate current=${current()}")
         if (!evaluate) {
             if (phase != SmartPhase.NoInternet) report(SmartEvent.NoNetwork, SmartPhase.NoInternet, link, profile)
             return
@@ -119,7 +122,7 @@ internal class SmartConnectEngine(
         val epoch = link.handle to rules
         val servers = loadProfileServers(rules)
         val ranked = rules.ranked(servers, link.network, System.currentTimeMillis())
-        var candidates = if (rules.hasAssignedServers) rules.candidates(servers).map { it.guid }
+        var candidates = if (rules.hasAssignedServers) assignedHandoverServers(rules, servers)
             else if (rules.configured) ranked.map { it.guid } else listOfNotNull(currentServer())
         val primary = candidates.firstOrNull()
         LogUtil.i(AppConfig.TAG, "SmartHandover candidates rev=${link.upstreamRevision} profile=$profile count=${candidates.size} autoSelect=${rules.autoSelect} recovery=${rules.smart.enabled} keepCountry=${rules.keepCountry} hasPrimary=${rules.primary != null} primaryEligible=${rules.primary != null && rules.primary in candidates}")

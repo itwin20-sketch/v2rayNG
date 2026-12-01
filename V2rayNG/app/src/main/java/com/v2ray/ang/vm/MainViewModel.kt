@@ -21,6 +21,7 @@ import androidx.lifecycle.viewmodel.CreationExtras
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.dto.ConnectionTestResult
+import com.v2ray.ang.dto.VpnSession
 import com.v2ray.ang.dto.GroupMapItem
 import com.v2ray.ang.dto.LocateTarget
 import com.v2ray.ang.dto.ProxyTrafficSample
@@ -126,9 +127,9 @@ class MainViewModel(
                     if (safeIntent.getBooleanExtra("content", false)) _vpnResumes.update { it + 1 }
                     null
                 }
-                AppConfig.MSG_STATE_RUNNING -> MainServiceEvent.StateRunning
+                AppConfig.MSG_STATE_RUNNING -> MainServiceEvent.StateRunning(safeIntent.serializable<VpnSession>("content"))
                 AppConfig.MSG_STATE_NOT_RUNNING -> MainServiceEvent.StateNotRunning
-                AppConfig.MSG_STATE_START_SUCCESS -> MainServiceEvent.StateStartSuccess
+                AppConfig.MSG_STATE_START_SUCCESS -> MainServiceEvent.StateStartSuccess(safeIntent.serializable<VpnSession>("content"))
                 AppConfig.MSG_STATE_START_FAILURE -> MainServiceEvent.StateStartFailure(
                     safeIntent.getStringExtra("content")
                 )
@@ -278,16 +279,16 @@ class MainViewModel(
 
     private suspend fun handleServiceEvent(event: MainServiceEvent) {
         when (event) {
-            MainServiceEvent.StateRunning -> updateRunningState(true, clearTestingText = false)
+            is MainServiceEvent.StateRunning -> updateRunningState(true, clearTestingText = false, session = event.session)
             MainServiceEvent.StateNotRunning -> updateRunningState(false, clearTestingText = false)
-            MainServiceEvent.StateStartSuccess -> {
+            is MainServiceEvent.StateStartSuccess -> {
                 if (!dockOnly) {
                     val text = if (SettingsManager.isVpnMode() && !SettingsManager.isRootMode())
-                        R.string.relay_vpn_connected_notice else R.string.toast_services_success
+                        R.string.relay_vpn_tunnel_running else R.string.toast_services_success
                     toastSuccess(text)
                 }
-                readRunningProfile()
-                updateRunningState(true, startedAt = SystemClock.elapsedRealtime())
+                if (event.session == null) readRunningProfile()
+                updateRunningState(true, session = event.session)
             }
 
             is MainServiceEvent.StateStartFailure -> {
@@ -1299,19 +1300,23 @@ class MainViewModel(
     private fun updateRunningState(
         running: Boolean,
         clearTestingText: Boolean = true,
-        startedAt: Long? = null,
+        session: VpnSession? = null,
         failed: Boolean = false,
     ) {
-        if (failed || startedAt != null) connectionTransitionTimeout?.cancel()
+        if (failed || session != null) connectionTransitionTimeout?.cancel()
         if (!running) _homeTraffic.value = null
         if (!running || clearTestingText) testRequests.invalidateCurrent()
         _uiState.update { state ->
+            val sameSession = session == null || (session.serverGuid == state.runningServerGuid &&
+                session.startedAtElapsedMillis == state.connectedAtElapsedMillis)
             state.copy(
                 isRunning = running,
-                connectedAtElapsedMillis = if (running) startedAt ?: state.connectedAtElapsedMillis else null,
-                connectionTest = if (running && startedAt == null) state.connectionTest else null,
+                selectedGuid = session?.serverGuid ?: state.selectedGuid,
+                runningServerGuid = if (running) session?.serverGuid ?: state.runningServerGuid else null,
+                connectedAtElapsedMillis = if (running) session?.startedAtElapsedMillis ?: state.connectedAtElapsedMillis else null,
+                connectionTest = state.connectionTest.takeIf { running && sameSession },
                 connectionError = failed || (!clearTestingText && !running && state.connectionError),
-                connectionTransition = if (failed || startedAt != null) null else state.connectionTransition,
+                connectionTransition = if (failed || session != null) null else state.connectionTransition,
                 isTesting = testRequests.isTesting,
                 status = if (!clearTestingText && state.isRunning == running) state.status
                 else if (running) MainStatus.Connected else MainStatus.Disconnected

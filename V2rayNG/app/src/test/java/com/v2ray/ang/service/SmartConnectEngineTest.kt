@@ -5,6 +5,7 @@ import com.v2ray.ang.ui.mobile.main.ConnectionProfiles
 import com.v2ray.ang.ui.mobile.main.ProfileMode
 import com.v2ray.ang.ui.mobile.main.ProfileNetwork
 import com.v2ray.ang.ui.mobile.main.ProfileRules
+import com.v2ray.ang.ui.mobile.main.ProfileServer
 import com.v2ray.ang.ui.mobile.main.SmartProbe
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
@@ -67,6 +68,24 @@ class SmartConnectEngineTest {
             true
         })
         assertEquals(listOf("wifi", "wifi"), started)
+    }
+
+    @Test
+    fun `assigned primaries from different subscriptions follow physical transport with auto selection disabled`() {
+        val wifi = ProfileServer("wifi-guid", "Wi-Fi primary", "SE", subscriptionId = "kit")
+        val mobile = ProfileServer("lte-guid", "LTE primary", "SE", subscriptionId = "quattro")
+        val profiles = ConnectionProfiles(
+            wifi = ProfileRules(primary = wifi.guid, autoSelect = false),
+            mobile = ProfileRules(primary = mobile.guid, autoSelect = false),
+        )
+        val servers = listOf(wifi, mobile).associateBy(ProfileServer::guid)
+        val chosen = listOf(ProfileNetwork.Wifi, ProfileNetwork.Mobile, ProfileNetwork.Wifi).map { network ->
+            val profile = requireNotNull(profiles.effectiveProfile(network, null))
+            val rules = profiles.rules(profile)
+            assertFalse(rules.smart.enabled)
+            assignedHandoverServers(rules, servers).first()
+        }
+        assertEquals(listOf(wifi.guid, mobile.guid, wifi.guid), chosen)
     }
 
     @Test

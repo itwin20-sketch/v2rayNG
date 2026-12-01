@@ -1,5 +1,6 @@
 package com.v2ray.ang.ui.mobile.main
 
+import com.v2ray.ang.dto.VpnSession
 import android.graphics.Bitmap
 import com.v2ray.ang.dto.ConnectionTestResult
 import com.v2ray.ang.dto.GroupMapItem
@@ -34,6 +35,7 @@ data class MainUiState(
     val selectedGuid: String? = null,
     val isRunning: Boolean = false,
     val speedEnabled: Boolean = false,
+    val runningServerGuid: String? = null,
     val connectedAtElapsedMillis: Long? = null,
     val connectionTest: ConnectionTestResult? = null,
     val connectionError: Boolean = false,
@@ -96,9 +98,9 @@ sealed interface MainAction {
  * Events received from background V2Ray Core and Test services
  */
 sealed class MainServiceEvent {
-    data object StateRunning : MainServiceEvent()
+    data class StateRunning(val session: VpnSession?) : MainServiceEvent()
     data object StateNotRunning : MainServiceEvent()
-    data object StateStartSuccess : MainServiceEvent()
+    data class StateStartSuccess(val session: VpnSession?) : MainServiceEvent()
     data class StateStartFailure(val message: String? = null) : MainServiceEvent()
     data object StateStopSuccess : MainServiceEvent()
     data object ProfileManualStop : MainServiceEvent()

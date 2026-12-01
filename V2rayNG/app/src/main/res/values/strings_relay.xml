@@ -198,4 +198,6 @@
     <string name="relay_tool_title">Quick tools</string>
     <string name="relay_tool_my_ip">My IP</string>
     <string name="relay_tool_dns">DNS check</string>
+    <string name="relay_vpn_tunnel_running">VPN tunnel running</string>
+    <string name="relay_sc_mode_status">Mode: %1$s</string>
 </resources>

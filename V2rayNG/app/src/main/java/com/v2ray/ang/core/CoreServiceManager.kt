@@ -18,6 +18,7 @@ import com.v2ray.ang.AppConfig
 import com.v2ray.ang.contracts.IDialerService
 import com.v2ray.ang.contracts.ServiceControl
 import com.v2ray.ang.dto.ConnectionTestResult
+import com.v2ray.ang.dto.VpnSession
 import com.v2ray.ang.dto.OutboundTrafficStat
 import com.v2ray.ang.dto.DoctorServiceRequest
 import com.v2ray.ang.dto.DoctorProbe
@@ -88,6 +89,7 @@ object CoreServiceManager {
     private val mMsgReceive = ReceiveMessageHandler()
     private var currentConfig: ProfileItem? = null
     private var currentProfileGuid: String? = null
+    @Volatile private var runningSession: VpnSession? = null
     private var processFinder: XrayProcessFinder? = null
     private var browserDialer: IDialerService? = null
     @Volatile
@@ -221,6 +223,7 @@ object CoreServiceManager {
 
         LogUtil.i(AppConfig.TAG, "StartCore-Manager: Starting core loop for profile $guid")
         val result = CoreConfigManager.getV2rayConfig(service, guid)
+        if (target != null && result.status) check(result.guid == target) { "Unexpected Smart Connect configuration identity" }
         if (!result.status) {
             error(result.errorMessage.ifBlank { "Failed to get V2Ray config" })
         }
@@ -279,13 +282,17 @@ object CoreServiceManager {
             else -> {}
         }
 
-        if (!isReload) {
-            MessageHelper.sendMsg2UI(service, AppConfig.MSG_STATE_START_SUCCESS, "")
-        }
+        if (!isReload) publishNewSession(service, guid)
         NotificationManager.onConnected()
         NotificationManager.startSpeedNotification()
         LogUtil.i(AppConfig.TAG, "StartCore-Manager: Core started successfully")
         return true
+    }
+
+    private fun publishNewSession(service: Service, guid: String) {
+        val session = VpnSession(guid, SystemClock.elapsedRealtime())
+        runningSession = session
+        MessageHelper.sendMsg2UI(service, AppConfig.MSG_STATE_START_SUCCESS, session)
     }
 
     /**
@@ -328,6 +335,7 @@ object CoreServiceManager {
                 }
             }
             currentVpnInterface = null
+            runningSession = null
             smartRouteVerified = false
             doctorTransport = null
             doctorProfileGuid = null
@@ -461,11 +469,12 @@ object CoreServiceManager {
                     }
                     if (authorized()) {
                         MmkvManager.setSelectServer(guid)
-                        MessageHelper.sendMsg2UI(service, AppConfig.MSG_STATE_START_SUCCESS, "")
+                        publishNewSession(service, guid)
+                        LogUtil.i(AppConfig.TAG, "SmartHandover commit rev=${link.upstreamRevision} transport=${link.network} targetLoaded=${currentProfileGuid == guid}")
                     }
                     result = SmartSwitchResult.Started
                 } catch (error: Exception) {
-                    LogUtil.w(AppConfig.TAG, "VPN Smart Connect switch failed for profile $guid: ${error.javaClass.simpleName}")
+                    LogUtil.w(AppConfig.TAG, "SmartHandover launch-failed rev=${link.upstreamRevision} transport=${link.network} error=${error.javaClass.simpleName}")
                     result = SmartSwitchResult.Failed
                 } finally {
                     isReloading = false
@@ -500,8 +509,11 @@ object CoreServiceManager {
             connectionTestScope.coroutineContext.cancelChildren()
             LogUtil.i(AppConfig.TAG, "StartCore-Manager: Core reload start...")
 
+            // The catalog selection can change independently of the daemon's live profile.
+            val activeGuid = if (service is VpnService) currentProfileGuid ?: return@reload false else null
+            if (activeGuid != null) LogUtil.i(AppConfig.TAG, "SmartHandover reload-active-profile storedSelectionMatches=${MmkvManager.getSelectServer() == activeGuid}")
             coreController.stopLoop()
-            launchCore(service, tunFd, isReload = true)
+            if (!launchCore(service, tunFd, isReload = true, target = activeGuid)) return@reload false
 
             LogUtil.i(AppConfig.TAG, "StartCore-Manager: Core reload finished")
             true
@@ -880,7 +892,8 @@ object CoreServiceManager {
                 AppConfig.MSG_REGISTER_CLIENT -> {
                     smartSession?.engine?.publish()
                     if (isRunning() || (smartSession != null && currentVpnInterface != null && pendingCoreStop() == null)) {
-                        MessageHelper.sendMsg2UI(serviceControl.getService(), AppConfig.MSG_STATE_RUNNING, "")
+                        val content = runningSession ?: ""
+                        MessageHelper.sendMsg2UI(serviceControl.getService(), AppConfig.MSG_STATE_RUNNING, content)
                     } else {
                         MessageHelper.sendMsg2UI(serviceControl.getService(), AppConfig.MSG_STATE_NOT_RUNNING, "")
                     }

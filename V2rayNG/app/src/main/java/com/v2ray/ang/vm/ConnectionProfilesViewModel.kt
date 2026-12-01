@@ -120,7 +120,7 @@ internal class ConnectionProfilesViewModel(
         viewModelScope.launch {
             val inputs = state.map { it.settings to it.link }.distinctUntilChanged()
             val connection = vpn.uiState.map {
-                VpnSnapshot(it.selectedGuid, it.isRunning, it.connectionError, it.connectionTransition, it.profileManualStop)
+                VpnSnapshot(it.runningServerGuid ?: it.selectedGuid, it.isRunning, it.connectionError, it.connectionTransition, it.profileManualStop)
             }.distinctUntilChanged()
             combine(inputs, connection, foreground, requests) { pair, snapshot, resumed, _ ->
                 Evaluation(pair.first, pair.second, snapshot, resumed)

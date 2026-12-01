@@ -474,7 +474,9 @@ internal fun vpnStatusLabel(state: MainUiState, smart: SmartPhase?): Int = when 
     state.connectionTransition == ConnectionTransition.Connecting -> R.string.dock_connecting
     state.connectionTransition == ConnectionTransition.Reconnecting -> R.string.smart_recovering
     state.connectionError || smart == SmartPhase.Error -> R.string.smart_error
-    state.isRunning -> R.string.connection_connected_tv
+    state.isRunning && state.connectionTest?.let { it.delayMillis >= 0 && it.errorMessage.isBlank() } == true ->
+        R.string.connection_connected_tv
+    state.isRunning -> R.string.relay_vpn_tunnel_running
     else -> R.string.connection_not_connected
 }
 

@@ -653,6 +653,10 @@ private fun SmartProfileOverview(
             color = palette.foreground, style = MaterialTheme.typography.labelLarge)
         Text(stringResource(R.string.profile_active, state.applied?.let { stringResource(it.title()) }
             ?: stringResource(R.string.profile_no_active)), color = palette.secondary, style = MaterialTheme.typography.labelSmall)
+        state.settings?.let { settings ->
+            Text(stringResource(R.string.relay_sc_mode_status, stringResource(settings.mode.title())),
+                color = palette.secondary, style = MaterialTheme.typography.labelSmall)
+        }
         val rules = state.settings?.let { profiles ->
             profiles.effectiveProfile(state.link.network, state.link.ssid)?.let(profiles::rules)
         }

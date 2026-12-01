@@ -34,7 +34,7 @@ internal fun MainScreen(
     val dark = LocalDarkTheme.current
     val palette = glassPalette(dark)
     val reduced = rememberReducedGlassEffects()
-    val selectedGuid = uiState.selectedGuid
+    val selectedGuid = uiState.runningServerGuid ?: uiState.selectedGuid
     val selectedServer by produceState<ServerRowUiModel?>(null, selectedGuid, uiState.isTesting) {
         value = selectedGuid?.let { mainViewModel.loadHomeServer(it) }
     }
