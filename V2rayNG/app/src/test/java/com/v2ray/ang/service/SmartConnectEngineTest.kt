@@ -41,12 +41,11 @@ class SmartConnectEngineTest {
         var upstream = ProfileNetwork.Mobile
         var revision = 2L
         fun canStart(expected: ProfileNetwork, ticket: Long) =
-            smartSwitchAllowed(false, false, true, isCurrentHandover(ticket, revision, expected == upstream))
+            smartSwitchAllowed(false, false, false, false, isCurrentHandover(ticket, revision, expected == upstream))
 
-        assertTrue(canEvaluateHandover(upstream, true, false, profiles.mobile.hasAssignedServers, true))
-        assertFalse(canEvaluateHandover(upstream, true, false, true, false))
-        assertFalse(canEvaluateHandover(upstream, false, false, true, true))
-        assertFalse(canEvaluateHandover(upstream, true, false, false, true))
+        assertTrue(canEvaluateHandover(upstream, true, false, profiles.mobile.hasAssignedServers))
+        assertFalse(canEvaluateHandover(upstream, false, false, true))
+        assertFalse(canEvaluateHandover(upstream, true, false, false))
         val stale = async(Dispatchers.Default) {
             transition.reload(isCurrent = { canStart(ProfileNetwork.Mobile, 2) }) {
                 queued.complete(Unit)
@@ -79,13 +78,17 @@ class SmartConnectEngineTest {
             mobile = ProfileRules(primary = mobile.guid, autoSelect = false),
         )
         val servers = listOf(wifi, mobile).associateBy(ProfileServer::guid)
-        val chosen = listOf(ProfileNetwork.Wifi, ProfileNetwork.Mobile, ProfileNetwork.Wifi).map { network ->
-            val profile = requireNotNull(profiles.effectiveProfile(network, null))
-            val rules = profiles.rules(profile)
-            assertFalse(rules.smart.enabled)
-            assignedHandoverServers(rules, servers).first()
+        for ((protected, lockdown) in listOf(false to false, false to true, true to true, true to false)) {
+            val chosen = listOf(ProfileNetwork.Wifi, ProfileNetwork.Mobile, ProfileNetwork.Wifi).mapNotNull { network ->
+                val profile = requireNotNull(profiles.effectiveProfile(network, null))
+                val rules = profiles.rules(profile)
+                assertFalse(rules.smart.enabled)
+                assertTrue(canEvaluateHandover(network, hasUpstream = true, validated = false, assigned = rules.hasAssignedServers))
+                if (smartSwitchAllowed(false, false, protected, lockdown, true)) assignedHandoverServers(rules, servers).first()
+                else null
+            }
+            assertEquals(if (protected && !lockdown) emptyList() else listOf(wifi.guid, mobile.guid, wifi.guid), chosen)
         }
-        assertEquals(listOf(wifi.guid, mobile.guid, wifi.guid), chosen)
     }
 
     @Test
@@ -100,10 +103,22 @@ class SmartConnectEngineTest {
 
     @Test
     fun `paused stopped unprotected and superseded requests cannot switch`() {
-        assertFalse(smartSwitchAllowed(held = true, paused = false, lockdown = true, current = true))
-        assertFalse(smartSwitchAllowed(held = false, paused = true, lockdown = true, current = true))
-        assertFalse(smartSwitchAllowed(held = false, paused = false, lockdown = false, current = true))
-        assertFalse(smartSwitchAllowed(held = false, paused = false, lockdown = true, current = false))
+        assertFalse(smartSwitchAllowed(held = true, paused = false, requireLockdown = true, lockdown = true, current = true))
+        assertFalse(smartSwitchAllowed(held = false, paused = true, requireLockdown = true, lockdown = true, current = true))
+        assertFalse(smartSwitchAllowed(held = false, paused = false, requireLockdown = true, lockdown = false, current = true))
+        assertFalse(smartSwitchAllowed(held = false, paused = false, requireLockdown = true, lockdown = true, current = false))
+    }
+
+    @Test
+    fun `stored 1_8_2 profiles default to normal handover and protected mode round trips`() {
+        val profiles = com.v2ray.ang.ui.mobile.main.ConnectionProfilesStorage
+        val old = profiles.decode("""{"version":1,"wifi":{"primary":"wifi-guid"},"mobile":{"primary":"lte-guid"}}""")
+        assertFalse(old.requireLockdown)
+        assertEquals("wifi-guid", old.wifi.primary)
+        assertEquals("lte-guid", old.mobile.primary)
+        assertEquals(old.copy(requireLockdown = true), profiles.decode(profiles.encode(old.copy(requireLockdown = true))))
+        assertFalse(smartSwitchAllowed(true, false, false, false, true))
+        assertFalse(smartSwitchAllowed(false, true, false, false, true))
     }
 
     @Test

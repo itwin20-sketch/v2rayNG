@@ -41,12 +41,13 @@ internal fun isCurrentHandover(expectedRevision: Long, actualRevision: Long, sam
 
 internal fun canEvaluateHandover(
     network: ProfileNetwork, hasUpstream: Boolean, validated: Boolean,
-    assigned: Boolean, lockdown: Boolean,
+    assigned: Boolean,
 ): Boolean = hasUpstream && network != ProfileNetwork.Offline &&
-    (validated || (assigned && lockdown && (network == ProfileNetwork.Wifi || network == ProfileNetwork.Mobile)))
+    (validated || (assigned && (network == ProfileNetwork.Wifi || network == ProfileNetwork.Mobile)))
 
-internal fun smartSwitchAllowed(held: Boolean, paused: Boolean, lockdown: Boolean, current: Boolean): Boolean =
-    !held && !paused && lockdown && current
+internal fun smartSwitchAllowed(
+    held: Boolean, paused: Boolean, requireLockdown: Boolean, lockdown: Boolean, current: Boolean,
+): Boolean = !held && !paused && (!requireLockdown || lockdown) && current
 
 /** One candidate at a time. Unknown health consumes no retry and never initiates a switch. */
 internal fun confirmsSmartFailure(first: SmartProbe?, second: SmartProbe?): Boolean =
@@ -63,8 +64,8 @@ internal class SmartConnectEngine(
     private val currentServer: () -> String?,
     private val running: () -> Boolean,
     private val hasLockdown: () -> Boolean,
-    private val plainHandover: suspend (current: () -> Boolean) -> Unit,
-    private val switch: suspend (String, ProfileLink, () -> Boolean) -> SmartSwitchResult,
+    private val plainHandover: suspend (link: ProfileLink, current: () -> Boolean) -> Unit,
+    private val switch: suspend (String, ProfileLink, Boolean, () -> Boolean) -> SmartSwitchResult,
     private val health: suspend (fresh: Boolean) -> SmartProbe?,
 ) {
     private var journalMode: ProfileMode? = null
@@ -90,9 +91,11 @@ internal class SmartConnectEngine(
         val profile = settings.effectiveProfile(link.network, link.ssid)
         val rules = profile?.let(settings::rules)
         val lockdown = hasLockdown()
+        fun permitted() = !settings.requireLockdown || hasLockdown()
+        fun mayReload() = enabled() && permitted()
         val evaluate = canEvaluateHandover(link.network, link.physicalNetwork != null, link.validated,
-            rules?.hasAssignedServers == true, lockdown)
-        LogUtil.i(AppConfig.TAG, "SmartHandover decision rev=${link.upstreamRevision} transport=${link.network} mode=${settings.mode} profile=$profile validated=${link.validated} lockdown=$lockdown assigned=${rules?.hasAssignedServers == true} evaluate=$evaluate current=${current()}")
+            rules?.hasAssignedServers == true)
+        LogUtil.i(AppConfig.TAG, "SmartHandover decision rev=${link.upstreamRevision} transport=${link.network} mode=${settings.mode} profile=$profile validated=${link.validated} lockdown=$lockdown protected=${settings.requireLockdown} assigned=${rules?.hasAssignedServers == true} evaluate=$evaluate current=${current()}")
         if (!evaluate) {
             if (phase != SmartPhase.NoInternet) report(SmartEvent.NoNetwork, SmartPhase.NoInternet, link, profile)
             return
@@ -113,11 +116,11 @@ internal class SmartConnectEngine(
         }
         if (!enabled()) return
         if (settings.trustedAction(link.network, link.ssid) == TrustedWifiAction.Keep) {
-            if (handover && link.validated) plainHandover(::enabled)
+            if ((handover || !running()) && link.validated) plainHandover(link, ::mayReload)
             return
         }
         if (rules == null || (!rules.configured && !rules.smart.enabled)) {
-            if (handover && link.validated) plainHandover(::enabled)
+            if ((handover || !running()) && link.validated) plainHandover(link, ::mayReload)
             return
         }
         val power = context.getSystemService(PowerManager::class.java)
@@ -132,16 +135,16 @@ internal class SmartConnectEngine(
         val needsSwitch = primary != null && (!running() || (handover && !link.validated && rules.hasAssignedServers) ||
             (primary != currentServer() && appliedEpoch != epoch && !(preserveInitialServer && previousHandle == null)))
         if (exhausted == epoch) {
-            if (handover && running() && link.validated) plainHandover(::enabled)
+            if (handover && running() && link.validated) plainHandover(link, ::mayReload)
             return
         }
-        if (needsSwitch && hasLockdown()) {
-            if (!tryCandidates(candidates, rules, link, profile, null, ::enabled)) {
-                if (enabled() && hasLockdown()) exhausted = epoch
+        if (needsSwitch && permitted()) {
+            if (!tryCandidates(candidates, rules, link, profile, null, settings.requireLockdown, ::enabled)) {
+                if (enabled() && permitted()) exhausted = epoch
                 return
             }
         } else {
-            if (handover && link.validated) plainHandover(::enabled)
+            if (!needsSwitch && handover && link.validated) plainHandover(link, ::mayReload)
             if (needsSwitch && lastProtection != epoch) {
                 lastProtection = epoch
                 report(SmartEvent.Protection, SmartPhase.ProtectionRequired, link, profile, to = primary)
@@ -152,7 +155,7 @@ internal class SmartConnectEngine(
                 return
             }
         }
-        if (!needsSwitch || hasLockdown()) appliedEpoch = epoch
+        if (!needsSwitch || permitted()) appliedEpoch = epoch
         if (enabled() && running() && rules.keepCountry && rules.lastCountry == null) {
             val country = currentServer()?.takeIf { it in candidates }?.let(servers::get)?.country
             if (country != null) {
@@ -179,7 +182,7 @@ internal class SmartConnectEngine(
                 if (phase == SmartPhase.Unstable) report(SmartEvent.Recovered, null, link, profile)
                 continue
             }
-            if (lastProtection == epoch && !hasLockdown()) continue
+            if (lastProtection == epoch && !permitted()) continue
             if (phase != SmartPhase.Unstable) report(SmartEvent.Outage, SmartPhase.Unstable, link, profile, first)
             delay(2_000L)
             if (!enabled()) return
@@ -189,7 +192,7 @@ internal class SmartConnectEngine(
                 continue
             }
             if (!confirmsSmartFailure(first, second)) continue
-            if (!hasLockdown()) {
+            if (!permitted()) {
                 if (lastProtection != epoch) {
                     lastProtection = epoch
                     report(SmartEvent.Protection, SmartPhase.ProtectionRequired, link, profile, first)
@@ -197,8 +200,8 @@ internal class SmartConnectEngine(
                 continue
             }
             val targets = listOfNotNull(currentServer()?.takeIf { it in candidates }) + candidates
-            if (!tryCandidates(targets, rules, link, profile, first, ::enabled)) {
-                if (enabled() && hasLockdown()) exhausted = appliedEpoch ?: epoch
+            if (!tryCandidates(targets, rules, link, profile, first, settings.requireLockdown, ::enabled)) {
+                if (enabled() && permitted()) exhausted = appliedEpoch ?: epoch
                 return
             }
         }
@@ -206,24 +209,25 @@ internal class SmartConnectEngine(
 
     private suspend fun tryCandidates(
         targets: List<String>, rules: ProfileRules, link: ProfileLink, profile: ProfileMode,
-        reason: SmartProbe?, enabled: () -> Boolean,
+        reason: SmartProbe?, requireLockdown: Boolean, enabled: () -> Boolean,
     ): Boolean {
+        fun permitted() = !requireLockdown || hasLockdown()
         val plan = SmartSwitchPlan(targets, rules.smart.normalized().maxAttempts)
         var attempt = 0
         while (enabled()) {
             val target = plan.next() ?: break
             if (attempt > 0) delay(2_000L shl (attempt - 1).coerceAtMost(4))
-            if (!enabled() || !hasLockdown()) break
+            if (!enabled() || !permitted()) break
             val previous = currentServer()
             val reserve = target in rules.reserves || target != targets.first()
             report(if (reserve) SmartEvent.Reserve else SmartEvent.Attempt,
                 if (reserve) SmartPhase.Reserve else SmartPhase.Recovering, link, profile, reason, previous, target)
-            val outcome = switch(target, link, enabled)
+            val outcome = switch(target, link, requireLockdown, enabled)
             LogUtil.i(AppConfig.TAG, "SmartHandover outcome rev=${link.upstreamRevision} profile=$profile attempt=${attempt + 1} reserve=$reserve result=$outcome")
             var failure = SmartJournalFailure.Launch
             when (outcome) {
                 SmartSwitchResult.Abandoned -> {
-                    if (enabled() && !hasLockdown()) {
+                    if (enabled() && !permitted()) {
                         report(SmartEvent.Protection, SmartPhase.ProtectionRequired, link, profile, reason, previous, target)
                     } else {
                         SmartJournal.append(SmartEvent.RetryFailed, reason, previous, target, link.network, profile,
@@ -265,7 +269,7 @@ internal class SmartConnectEngine(
             attempt++
         }
         if (enabled()) {
-            if (hasLockdown()) report(SmartEvent.Exhausted, SmartPhase.Error, link, profile, reason)
+            if (permitted()) report(SmartEvent.Exhausted, SmartPhase.Error, link, profile, reason)
             else report(SmartEvent.Protection, SmartPhase.ProtectionRequired, link, profile, reason)
         }
         return false

@@ -208,4 +208,7 @@
     <string name="relay_journal_unverified">Туннель запущен, интернет не подтверждён</string>
     <string name="relay_journal_entry">%1$s\nСеть: %2$s · Режим: %3$s\nПредыдущий: %4$s · Назначенный: %5$s\nЗапущенный: %6$s\nПричина переключения: %7$s\nРезультат: %8$s\nПричина отказа: %9$s</string>
     <string name="relay_journal_clear">Очистить журнал переключений?</string>
+    <string name="relay_sc_safety">Защита при переключении</string>
+    <string name="relay_sc_protected_switch">Защищённое переключение</string>
+    <string name="relay_sc_normal_warning">Обычный режим: без системной блокировки подключений без VPN при переподключении часть трафика может кратковременно идти напрямую.</string>
 </resources>

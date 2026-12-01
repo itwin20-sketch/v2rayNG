@@ -384,8 +384,12 @@ object CoreServiceManager {
                 currentServer = { currentProfileGuid },
                 running = ::isRunning,
                 hasLockdown = { hasVpnLockdown(service) },
-                plainHandover = { current -> reloadCore(monitor, current) },
-                switch = { guid, link, current -> switchProfile(service, monitor, guid, link, current) },
+                plainHandover = { link, current ->
+                    reloadCore(monitor, allowStoppedVpnCore = true) {
+                        current() && monitor.matchesUpstream(link.physicalNetwork, link.upstreamRevision)
+                    }
+                },
+                switch = { guid, link, requireLockdown, current -> switchProfile(service, monitor, guid, link, requireLockdown, current) },
                 health = { fresh ->
                     sampleHealth(fresh = fresh)?.let { sample ->
                         when {
@@ -440,12 +444,12 @@ object CoreServiceManager {
     }
 
     private suspend fun switchProfile(
-        service: VpnService, monitor: NetworkMonitor, guid: String, link: ProfileLink, current: () -> Boolean,
+        service: VpnService, monitor: NetworkMonitor, guid: String, link: ProfileLink, requireLockdown: Boolean, current: () -> Boolean,
     ): SmartSwitchResult {
         val token = LauncherManager.manualStopToken()
         fun authorized() = smartSwitchAllowed(
             LauncherManager.automationHeld() || LauncherManager.manualStopToken() != token,
-            VpnPause.current() != null, hasVpnLockdown(service),
+            VpnPause.current() != null, requireLockdown, hasVpnLockdown(service),
             current() && networkMonitor === monitor && monitor.matchesUpstream(link.physicalNetwork, link.upstreamRevision) &&
                 pendingCoreStop() == null &&
                 currentVpnInterface != null && restartJob?.isActive != true,
@@ -462,7 +466,7 @@ object CoreServiceManager {
                     doctorProfileGuid = null
                     if (isRunning()) coreController.stopLoop()
                     // A change during native shutdown or config preparation invalidates this target.
-                    // Keep the protected TUN open so the next observation can start the right core.
+                    // Keep the existing TUN open so the next observation can start the right core.
                     if (!authorized() || !launchCore(service, tun, isReload = true, target = guid, canStart = ::authorized)) {
                         LogUtil.i(AppConfig.TAG, "SmartHandover cancelled-before-start rev=${link.upstreamRevision} transport=${link.network}")
                         return@reload false
@@ -471,8 +475,8 @@ object CoreServiceManager {
                         MmkvManager.setSelectServer(guid)
                         publishNewSession(service, guid)
                         LogUtil.i(AppConfig.TAG, "SmartHandover commit rev=${link.upstreamRevision} transport=${link.network} targetLoaded=${currentProfileGuid == guid}")
+                        result = SmartSwitchResult.Started
                     }
-                    result = SmartSwitchResult.Started
                 } catch (error: Exception) {
                     LogUtil.w(AppConfig.TAG, "SmartHandover launch-failed rev=${link.upstreamRevision} transport=${link.network} error=${error.javaClass.simpleName}")
                     result = SmartSwitchResult.Failed
@@ -494,8 +498,11 @@ object CoreServiceManager {
      *
      * @return True if the core is running again.
      */
-    private suspend fun reloadCore(monitor: NetworkMonitor, current: () -> Boolean = { true }): Boolean = coreTransition.reload(
-        isCurrent = { current() && networkMonitor === monitor && pendingCoreStop() == null && isRunning() },
+    private suspend fun reloadCore(
+        monitor: NetworkMonitor, allowStoppedVpnCore: Boolean = false, current: () -> Boolean = { true },
+    ): Boolean = coreTransition.reload(
+        isCurrent = { current() && networkMonitor === monitor && pendingCoreStop() == null &&
+            (isRunning() || (allowStoppedVpnCore && currentVpnInterface != null && currentProfileGuid != null)) },
     ) {
         val service = getService() ?: return@reload false
 
@@ -512,8 +519,9 @@ object CoreServiceManager {
             // The catalog selection can change independently of the daemon's live profile.
             val activeGuid = if (service is VpnService) currentProfileGuid ?: return@reload false else null
             if (activeGuid != null) LogUtil.i(AppConfig.TAG, "SmartHandover reload-active-profile storedSelectionMatches=${MmkvManager.getSelectServer() == activeGuid}")
+            fun canStart() = current() && networkMonitor === monitor && pendingCoreStop() == null
             coreController.stopLoop()
-            if (!launchCore(service, tunFd, isReload = true, target = activeGuid)) return@reload false
+            if (!launchCore(service, tunFd, isReload = true, target = activeGuid, canStart = ::canStart)) return@reload false
 
             LogUtil.i(AppConfig.TAG, "StartCore-Manager: Core reload finished")
             true

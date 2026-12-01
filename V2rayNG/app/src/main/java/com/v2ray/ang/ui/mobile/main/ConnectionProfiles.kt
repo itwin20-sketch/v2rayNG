@@ -99,6 +99,7 @@ internal data class ConnectionProfiles(
     val trustedWifi: Set<String> = emptySet(),
     val trustedEnabled: Boolean = trustedWifi.isNotEmpty(),
     val trustedActions: Map<String, TrustedWifiAction> = emptyMap(),
+    val requireLockdown: Boolean = false,
 ) {
     fun profile(network: ProfileNetwork): ProfileMode? {
         if (network == ProfileNetwork.Offline) return null
@@ -152,6 +153,7 @@ internal object ConnectionProfilesStorage {
     fun encode(profiles: ConnectionProfiles): String = JsonObject().apply {
         addProperty("version", 1)
         addProperty("mode", profiles.mode.name)
+        addProperty("requireLockdown", profiles.requireLockdown)
         add("wifi", encodeRules(profiles.wifi))
         add("mobile", encodeRules(profiles.mobile))
         add("trusted", array(profiles.trustedWifi))
@@ -177,6 +179,7 @@ internal object ConnectionProfilesStorage {
             names,
             root.text("trustedEnabled")?.toBooleanStrictOrNull() ?: names.isNotEmpty(),
             names.mapNotNull { name -> TrustedWifiAction.entries.find { it.name == actions.text(name) }?.let { name to it } }.toMap(),
+            requireLockdown = root.flag("requireLockdown"),
         )
     }
 

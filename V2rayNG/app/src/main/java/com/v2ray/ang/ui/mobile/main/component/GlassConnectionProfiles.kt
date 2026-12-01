@@ -4,6 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -215,6 +216,13 @@ private fun ProfileEditor(
             if (inlineEditor) item {
                 SmartProfileOverview(state, palette, serverNames, onAndroidSettings)
                 SettingsMenuItem(title = stringResource(R.string.relay_switch_journal), onClick = { showJournal = true })
+                GlassPreferenceGroup(stringResource(R.string.relay_sc_safety)) {
+                    SettingsSwitchItem(title = stringResource(R.string.relay_sc_protected_switch), checked = draft.requireLockdown,
+                        onCheckedChange = { draft = draft.copy(requireLockdown = it) })
+                    Text(stringResource(if (draft.requireLockdown) R.string.profile_protection_hint else R.string.relay_sc_normal_warning),
+                        Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        color = palette.secondary, style = MaterialTheme.typography.bodySmall)
+                }
             }
             item {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -760,12 +768,13 @@ private fun ExcludedCountriesDialog(
 @Composable
 private fun SwitchJournalDialog(palette: GlassPalette, onClose: () -> Unit) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     val revision by SmartJournal.revision.collectAsStateWithLifecycle()
     val entries by produceState(emptyList<SmartJournalEntry>(), revision) { value = SmartJournal.read() }
     var confirmClear by remember { mutableStateOf(false) }
     val aliases = mutableMapOf<String, Int>()
-    fun server(id: String?) = id?.let { context.getString(R.string.relay_journal_server,
+    fun server(id: String?) = id?.let { resources.getString(R.string.relay_journal_server,
         aliases.getOrPut(it) { aliases.size + 1 }) } ?: "—"
     val formatter = DateFormat.getDateTimeInstance()
     val body = entries.joinToString("\n\n") { entry ->
@@ -793,11 +802,11 @@ private fun SwitchJournalDialog(palette: GlassPalette, onClose: () -> Unit) {
                 R.string.relay_journal_unverified
             else -> entry.event.label()
         }
-        context.getString(R.string.relay_journal_entry, formatter.format(Date(entry.time)),
-            entry.network?.let { context.getString(it.title()) } ?: "—",
-            entry.mode?.let { context.getString(it.title()) } ?: "—",
-            server(entry.from), server(entry.to), server(entry.actual), context.getString(reason),
-            context.getString(result), refusal?.let(context::getString) ?: "—")
+        resources.getString(R.string.relay_journal_entry, formatter.format(Date(entry.time)),
+            entry.network?.let { resources.getString(it.title()) } ?: "—",
+            entry.mode?.let { resources.getString(it.title()) } ?: "—",
+            server(entry.from), server(entry.to), server(entry.actual), resources.getString(reason),
+            resources.getString(result), refusal?.let(resources::getString) ?: "—")
     }
     ProfileDialog(stringResource(R.string.relay_switch_journal), palette, onClose) {
         Text(body.ifEmpty { stringResource(R.string.smart_history_empty) },
