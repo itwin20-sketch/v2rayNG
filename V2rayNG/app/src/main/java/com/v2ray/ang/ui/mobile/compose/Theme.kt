@@ -31,7 +31,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 private fun relayScheme(dark: Boolean): androidx.compose.material3.ColorScheme {
-    val p = glassPalette(dark)
+    val p = baseGlassPalette(dark)
     val base = if (dark) darkColorScheme() else lightColorScheme()
     return base.copy(
         primary = p.accent,
@@ -97,7 +97,19 @@ object ThemeManager {
         _dynamicColorEnabled.value = enabled
     }
 
+    private fun readAccent() = RelayAccent.entries.firstOrNull {
+        it.name == MmkvManager.decodeSettingsString(AppConfig.PREF_RELAY_ACCENT)
+    } ?: RelayAccent.Standard
+
+    private val accentState = MutableStateFlow(readAccent())
+    internal val accent = accentState.asStateFlow()
+
+    internal fun setAccent(accent: RelayAccent) {
+        if (MmkvManager.encodeSettings(AppConfig.PREF_RELAY_ACCENT, accent.name)) accentState.value = accent
+    }
+
     fun refresh() {
+        accentState.value = readAccent()
         _themeMode.value =
             MmkvManager.decodeSettingsString(AppConfig.PREF_UI_MODE_NIGHT, "0") ?: "0"
         _dynamicColorEnabled.value =
@@ -122,7 +134,11 @@ fun AppTheme(
     darkTheme: Boolean = resolveDarkTheme(),
     content: @Composable () -> Unit
 ) {
-    val colorScheme = if (darkTheme) DarkColor else LightColor
+    val accent by ThemeManager.accent.collectAsState()
+    val colorScheme = remember(darkTheme, accent) {
+        val base = if (darkTheme) DarkColor else LightColor
+        base.copy(primary = accent.color(darkTheme), surfaceTint = accent.color(darkTheme))
+    }
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
@@ -139,6 +155,7 @@ fun AppTheme(
     val reserveNoticeSpace: (Int) -> Unit = remember { { noticeClearance = it } }
     CompositionLocalProvider(
         LocalDarkTheme provides darkTheme,
+        LocalRelayAccent provides accent,
         LocalRelayNoticeClearance provides reserveNoticeSpace
     ) {
         MaterialTheme(

@@ -1,5 +1,6 @@
 package com.v2ray.ang.ui.mobile.main.component
 
+import com.v2ray.ang.handler.ServerDuplicateFinder
 import androidx.compose.ui.platform.LocalView
 import com.v2ray.ang.ui.mobile.compose.RelayRefreshIndicator
 import androidx.compose.material3.pulltorefresh.pullToRefresh
@@ -167,6 +168,12 @@ private data class BrowserIndex(
     val candidates: List<ServerCandidate> = emptyList(),
 )
 
+private data class CatalogEntry(
+    val key: String,
+    val candidate: ServerCandidate,
+    val headingCount: Int = 0,
+)
+
 @Composable
 internal fun GlassServerBrowser(
     viewModel: MainViewModel,
@@ -188,8 +195,11 @@ internal fun GlassServerBrowser(
     val runningGuid = uiState.runningServerGuid.takeIf { uiState.isRunning }
     var locateActive by remember(runningGuid) { mutableStateOf(false) }
     var revealedGroup by remember(runningGuid) { mutableStateOf<String?>(null) }
+    var groupCountries by remember { mutableStateOf(MmkvManager.decodeSettingsBool(AppConfig.PREF_RELAY_COUNTRY_GROUPS)) }
+    var collapsedCountries by rememberSaveable { mutableStateOf(emptyList<String>()) }
     var compactDensity by remember { mutableStateOf(MmkvManager.decodeSettingsBool(AppConfig.PREF_RELAY_COMPACT_CATALOG, false)) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        groupCountries = MmkvManager.decodeSettingsBool(AppConfig.PREF_RELAY_COUNTRY_GROUPS)
         compactDensity = MmkvManager.decodeSettingsBool(AppConfig.PREF_RELAY_COMPACT_CATALOG, false)
     }
     var favoritesOnly by rememberSaveable { mutableStateOf(false) }
@@ -235,7 +245,7 @@ internal fun GlassServerBrowser(
     }
     val catalogGroup = groupId
     var storedCatalog by remember(catalogGroup) { mutableStateOf<SubscriptionCatalogState?>(null) }
-    var catalogRestored by remember(catalogGroup) { mutableStateOf(false) }
+    var catalogRestored by remember(catalogGroup, groupCountries) { mutableStateOf(false) }
     var rememberedServer by remember(catalogGroup) { mutableStateOf<String?>(null) }
     val groupFlow = remember(catalogGroup) { viewModel.serverGroupState(catalogGroup) }
     val available by key(catalogGroup) { groupFlow.collectAsStateWithLifecycle() }
@@ -295,23 +305,36 @@ internal fun GlassServerBrowser(
             filteredRows.none { it.guid == runningGuid }) index.candidates.firstOrNull { it.guid == runningGuid } else null
         if (revealed == null) filteredRows else listOf(revealed) + filteredRows
     }
-    val listState = key(catalogGroup) { rememberLazyListState() }
-    val visibleCandidates by rememberUpdatedState(shown)
-    LaunchedEffect(catalogGroup, catalogReady, storedCatalog, currentResults) {
+    val countryGroups = remember(shown, groupCountries) {
+        if (groupCountries) shown.groupBy { it.country.orEmpty() } else emptyMap()
+    }
+    val entries = remember(shown, countryGroups, collapsedCountries, groupCountries) {
+        if (!groupCountries) shown.map { CatalogEntry(it.guid, it) }
+        else buildList {
+            countryGroups.forEach { (country, rows) ->
+                add(CatalogEntry("country:$country", rows.first(), rows.size))
+                if (country !in collapsedCountries) rows.forEach { add(CatalogEntry(it.guid, it)) }
+            }
+        }
+    }
+    val listState = key(catalogGroup, groupCountries) { rememberLazyListState() }
+    val visibleEntries by rememberUpdatedState(entries)
+    LaunchedEffect(catalogGroup, groupCountries, catalogReady, storedCatalog, currentResults) {
         val saved = storedCatalog
         if (!catalogReady || saved == null || currentResults == null || catalogRestored) return@LaunchedEffect
         if (shown.isNotEmpty()) {
-            listState.scrollToItem(saved.position(shown.map(ServerCandidate::guid)), saved.offset.coerceAtLeast(0))
+            val keys = entries.map(CatalogEntry::key)
+            listState.scrollToItem(saved.position(keys), saved.offset.coerceAtLeast(0))
         }
         catalogRestored = true
     }
-    LaunchedEffect(catalogGroup, catalogRestored) {
+    LaunchedEffect(catalogGroup, groupCountries, catalogRestored) {
         if (!catalogRestored) return@LaunchedEffect
         snapshotFlow {
             val index = listState.firstVisibleItemIndex
             val snapshot = SubscriptionCatalogState(
                 server = rememberedServer, mode = profileFilter.name, region = region?.id,
-                favorites = favoritesOnly, firstServer = visibleCandidates.getOrNull(index)?.guid,
+                favorites = favoritesOnly, firstServer = visibleEntries.getOrNull(index)?.key,
                 index = index, offset = listState.firstVisibleItemScrollOffset,
             )
             val previous = storedCatalog
@@ -329,9 +352,14 @@ internal fun GlassServerBrowser(
             }
         }
     }
-    LaunchedEffect(locateActive, runningGuid, currentResults, catalogRestored, shown) {
+    LaunchedEffect(locateActive, runningGuid, currentResults, catalogRestored, entries) {
         if (locateActive && runningGuid != null && currentResults != null && catalogRestored) {
-            val position = shown.indexOfFirst { it.guid == runningGuid }
+            val country = shown.find { it.guid == runningGuid }?.country.orEmpty()
+            if (groupCountries && country in collapsedCountries && shown.any { it.guid == runningGuid }) {
+                collapsedCountries = collapsedCountries - country
+                return@LaunchedEffect
+            }
+            val position = entries.indexOfFirst { it.key == runningGuid }
             locateActive = false
             if (position >= 0) listState.scrollToItem(position)
             else if (revealedGroup == null) dialog = "reveal-active"
@@ -343,6 +371,11 @@ internal fun GlassServerBrowser(
         else !currentPolicy.hideUnavailable && !currentPolicy.sortByDelay && !unavailableLast && catalogGroup.isNotEmpty())
     fun move(from: Any?, to: Any?) {
         if (!canReorder || from !is String || to !is String) return
+        if (groupCountries) {
+            val source = shown.find { it.guid == from } ?: return
+            val target = shown.find { it.guid == to } ?: return
+            if (source.country != target.country) return
+        }
         if (favoritesOnly) {
             viewModel.updateServerBrowserPolicy { it.moveFavorite(from, to) }
         } else {
@@ -352,9 +385,15 @@ internal fun GlassServerBrowser(
     val listDrag = rememberReorderableLazyListState(listState) { from, to -> move(from.key, to.key) }
     LaunchedEffect(filterKey) { noMatch = false }
     val locate = uiState.locateTarget
-    LaunchedEffect(locate, currentResults, catalogReady) {
+    LaunchedEffect(locate, currentResults, catalogReady, entries) {
         if (locate != null && catalogReady && currentResults != null) {
-            val position = shown.indexOfFirst { it.guid == locate.serverGuid }
+            val candidate = shown.find { it.guid == locate.serverGuid }
+            val country = candidate?.country.orEmpty()
+            if (groupCountries && candidate != null && country in collapsedCountries) {
+                collapsedCountries = collapsedCountries - country
+                return@LaunchedEffect
+            }
+            val position = entries.indexOfFirst { it.key == locate.serverGuid }
             if (position >= 0) {
                 listState.scrollToItem(position)
                 onAction(MainAction.LocateHandled(locate))
@@ -402,6 +441,12 @@ internal fun GlassServerBrowser(
                     }
                     RelayCatalogAction.Recent -> dialog = "recent"
                     RelayCatalogAction.Locate -> viewModel.locateBrowserSelection()
+                    RelayCatalogAction.Duplicates -> dialog = "duplicates"
+                    RelayCatalogAction.CountryGroups -> {
+                        if (MmkvManager.encodeSettings(AppConfig.PREF_RELAY_COUNTRY_GROUPS, !groupCountries)) {
+                            groupCountries = !groupCountries
+                        }
+                    }
                     RelayCatalogAction.Clean -> dialog = "clean"
                 }
             },
@@ -504,8 +549,23 @@ internal fun GlassServerBrowser(
                         })
                     }
                 } else {
-                    items(shown, key = ServerCandidate::guid, contentType = { "profile" }) { candidate ->
-                        if (canReorder) ReorderableItem(listDrag, key = candidate.guid) { dragging ->
+                    items(entries, key = CatalogEntry::key, contentType = { if (it.headingCount > 0) "country" else "profile" }) { entry ->
+                        val candidate = entry.candidate
+                        if (entry.headingCount > 0) {
+                            val country = candidate.country.orEmpty()
+                            val expanded = country !in collapsedCountries
+                            val name = candidate.countryName.ifBlank { stringResource(R.string.relay_country_unknown) }
+                            TextButton(
+                                modifier = Modifier.fillMaxWidth(),
+                                onClick = {
+                                    collapsedCountries = if (expanded) collapsedCountries + country else collapsedCountries - country
+                                },
+                            ) {
+                                val flag = candidate.country?.let(::serverCountryFlag).orEmpty()
+                                Text(listOf(flag, name, "· ${entry.headingCount}", if (expanded) "▾" else "▸")
+                                    .filter(String::isNotBlank).joinToString(" "), color = palette.foreground)
+                            }
+                        } else if (canReorder) ReorderableItem(listDrag, key = candidate.guid) { dragging ->
                             rowContent(candidate, dragging, reorderableDragHandle())
                         } else rowContent(candidate, false, null)
                     }
@@ -592,6 +652,28 @@ internal fun GlassServerBrowser(
                         text = { Text(stringResource(option?.label() ?: R.string.browser_all_regions), color = palette.foreground) },
                         onClick = { if (region != option) relayHaptic(view); region = option; dialog = null },
                     )
+                }
+            }
+        }
+        "duplicates" -> {
+            val duplicates by produceState<List<List<ServerDuplicateFinder.Match>>?>(null) {
+                value = withContext(Dispatchers.IO) { ServerDuplicateFinder.find() }
+            }
+            BrowserDialog(R.string.relay_find_duplicates, palette, { dialog = null }) {
+                val matches = duplicates
+                when {
+                    matches == null -> Text(stringResource(R.string.browser_loading), color = palette.secondary)
+                    matches.isEmpty() -> Text(stringResource(R.string.relay_no_duplicates), color = palette.secondary)
+                    else -> LazyColumn(Modifier.heightIn(max = 320.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        items(matches) { group ->
+                            Column {
+                                group.forEach { match ->
+                                    val subscription = match.subscription ?: stringResource(R.string.relay_server_no_subscription)
+                                    Text("${match.name} · $subscription", color = palette.foreground)
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

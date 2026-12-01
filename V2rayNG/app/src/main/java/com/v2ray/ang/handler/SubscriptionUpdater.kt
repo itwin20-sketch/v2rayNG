@@ -36,7 +36,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.TimeUnit
 
 object SubscriptionUpdater {
-    internal val intervalChoices = listOf(0L, 360L, 720L, 1440L, 2880L, 10080L)
+    internal val intervalChoices = listOf(0L, 360L, 720L, 1440L, 4320L, 10080L)
+    internal const val INHERIT_INTERVAL = -1L
     private const val SUB_ID = "subId"
     private const val EXPIRY_CHANNEL = "relay_subscription_expiry"
 
@@ -58,6 +59,12 @@ object SubscriptionUpdater {
         }
     }
 
+    internal fun syncInherited(context: Context) {
+        MmkvManager.decodeSubscriptions().filter { it.subscription.inheritUpdateInterval }.forEach {
+            scheduleUpdate(context, it.guid, it.subscription, ExistingPeriodicWorkPolicy.UPDATE)
+        }
+    }
+
     fun syncOne(context: Context = AngApplication.application, subId: String) {
         val item = MmkvManager.decodeSubscription(subId) ?: return
         scheduleUpdate(context, subId, item, ExistingPeriodicWorkPolicy.UPDATE)
@@ -69,6 +76,8 @@ object SubscriptionUpdater {
         work.cancelUniqueWork(updateName(subId))
         work.cancelUniqueWork(expiryName(subId))
         MmkvManager.encodeSettings(expiryName(subId), null as String?)
+        MmkvManager.encodeSettings(trafficKey(subId), null as String?)
+        context.getSystemService(NotificationManager::class.java)?.cancel(expiryName(subId), 2)
         context.getSystemService(NotificationManager::class.java)?.cancel(expiryName(subId), 1)
     }
 
@@ -76,13 +85,25 @@ object SubscriptionUpdater {
 
     private fun expiryName(id: String) = "$EXPIRY_CHANNEL:$id"
 
+    private fun trafficKey(id: String) = "${expiryName(id)}:traffic"
+
+    internal fun globalInterval(): Long =
+        MmkvManager.decodeSettingsString(AppConfig.PREF_RELAY_SUB_INTERVAL)?.toLongOrNull() ?: 0L
+
+    internal fun effectiveInterval(item: SubscriptionItem, common: Long = if (item.inheritUpdateInterval) globalInterval() else 0L): Long =
+        when {
+            item.inheritUpdateInterval -> common.takeIf(intervalChoices::contains) ?: 0L
+            item.autoUpdate -> item.updateInterval.coerceAtLeast(AppConfig.SUBSCRIPTION_MIN_INTERVAL_MINUTES)
+            else -> 0L
+        }
+
     private fun scheduleUpdate(context: Context, id: String, item: SubscriptionItem, policy: ExistingPeriodicWorkPolicy) {
         val manager = RemoteWorkManager.getInstance(context)
-        if (!item.enabled || !item.autoUpdate || item.url.isBlank()) {
+        val interval = effectiveInterval(item)
+        if (!item.enabled || interval == 0L || item.url.isBlank()) {
             manager.cancelUniqueWork(updateName(id))
             return
         }
-        val interval = item.updateInterval.coerceAtLeast(AppConfig.SUBSCRIPTION_MIN_INTERVAL_MINUTES)
         val delay = if (item.lastUpdated <= 0L) 0 else
             (item.lastUpdated + TimeUnit.MINUTES.toMillis(interval) - System.currentTimeMillis()).coerceAtLeast(0)
         val constraints = Constraints.Builder()
@@ -105,9 +126,13 @@ object SubscriptionUpdater {
     internal fun syncExpiry(id: String, item: SubscriptionItem, context: Context = AngApplication.application) {
         val manager = RemoteWorkManager.getInstance(context)
         val expires = item.usageInfo?.expire ?: 0L
-        if (!item.enabled || item.expiryReminders == false || expires !in 1..253402300799L ||
-            expires <= System.currentTimeMillis() / 1000
-        ) {
+        val monitorExpiry = item.expiryReminders != false && expires in 1..253402300799L &&
+            expires > System.currentTimeMillis() / 1000
+        val monitorTraffic = item.lowTrafficReminder && item.usageInfo?.remainingBytes != null
+        val notifications = context.getSystemService(NotificationManager::class.java)
+        if (!item.enabled || !monitorExpiry) notifications?.cancel(expiryName(id), 1)
+        if (!item.enabled || !monitorTraffic) notifications?.cancel(expiryName(id), 2)
+        if (!item.enabled || (!monitorExpiry && !monitorTraffic)) {
             manager.cancelUniqueWork(expiryName(id))
             context.getSystemService(NotificationManager::class.java)?.cancel(expiryName(id), 1)
             return
@@ -172,7 +197,7 @@ object SubscriptionUpdater {
             lease.use {
                 val id = inputData.getString(SUB_ID) ?: return@withContext Result.failure()
                 val item = MmkvManager.decodeSubscription(id) ?: return@withContext Result.success()
-                if (!item.enabled || !item.autoUpdate || item.url.isBlank()) return@withContext Result.success()
+                if (!item.enabled || effectiveInterval(item) == 0L || item.url.isBlank()) return@withContext Result.success()
                 val connectivity = applicationContext.getSystemService(ConnectivityManager::class.java)
                     ?: return@withContext Result.success()
                 val updateNetwork = if (item.autoUpdateWifiOnly) {
@@ -205,15 +230,24 @@ object SubscriptionUpdater {
                 val expires = item?.usageInfo?.expire ?: 0L
                 val now = System.currentTimeMillis() / 1000
                 val key = expiryName(id)
-                if (item?.enabled != true || item.expiryReminders == false ||
-                    expires !in 1..253402300799L || expires <= now
-                ) {
+                if (item?.enabled != true) return@withContext Result.success()
+                val usage = item.usageInfo
+                val remaining = usage?.remainingBytes
+                val monitorTraffic = item.lowTrafficReminder && remaining != null
+                if (item.expiryReminders == false || expires !in (now + 1)..253402300799L) {
                     applicationContext.getSystemService(NotificationManager::class.java)?.cancel(key, 1)
-                    RemoteWorkManager.getInstance(applicationContext).cancelUniqueWork(key)
-                    return@withContext Result.success()
+                    if (!monitorTraffic) {
+                        RemoteWorkManager.getInstance(applicationContext).cancelUniqueWork(key)
+                        return@withContext Result.success()
+                    }
                 }
-                val days = expiryThreshold(expires, now) ?: return@withContext Result.success()
-                if (!shouldNotifyExpiry(MmkvManager.decodeSettingsString(key), expires, days)) return@withContext Result.success()
+                val days = expiryThreshold(expires, now).takeIf { item.expiryReminders != false }
+                val notifyExpiry = days != null && shouldNotifyExpiry(MmkvManager.decodeSettingsString(key), expires, days)
+                val trafficKey = trafficKey(id)
+                val quotaCycle = usage?.let { "${it.expire}:${it.total}" }
+                val lowTraffic = monitorTraffic && remaining != null && usage != null && remaining <= usage.total / 10
+                val notifyTraffic = lowTraffic && quotaCycle != MmkvManager.decodeSettingsString(trafficKey)
+                if (!notifyExpiry && !notifyTraffic) return@withContext Result.success()
                 val context = AppLocaleManager.localizedContext(applicationContext)
                 val manager = context.getSystemService(NotificationManager::class.java) ?: return@withContext Result.success()
                 if (!manager.areNotificationsEnabled()) return@withContext Result.success()
@@ -224,14 +258,23 @@ object SubscriptionUpdater {
                         return@withContext Result.success()
                     }
                 }
-                manager.notify(key, 1, NotificationCompat.Builder(context, EXPIRY_CHANNEL)
-                    .setSmallIcon(R.drawable.ic_relay_status)
-                    .setContentTitle(title)
-                    .setContentText(context.resources.getQuantityString(R.plurals.relay_sub_expiry_days, days, days))
-                    .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-                    .setAutoCancel(true)
-                    .build())
-                MmkvManager.encodeSettings(key, "$expires:$days")
+                fun notify(number: Int, heading: String, message: String) {
+                    manager.notify(key, number, NotificationCompat.Builder(context, EXPIRY_CHANNEL)
+                        .setSmallIcon(R.drawable.ic_relay_status)
+                        .setContentTitle(heading)
+                        .setContentText(message)
+                        .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                        .setAutoCancel(true)
+                        .build())
+                }
+                if (notifyExpiry && days != null) {
+                    notify(1, title, context.resources.getQuantityString(R.plurals.relay_sub_expiry_days, days, days))
+                    MmkvManager.encodeSettings(key, "$expires:$days")
+                }
+                if (notifyTraffic) {
+                    notify(2, context.getString(R.string.relay_sub_traffic_alert), context.getString(R.string.relay_sub_low_traffic_message))
+                    MmkvManager.encodeSettings(trafficKey, quotaCycle)
+                }
                 Result.success()
             }
         }

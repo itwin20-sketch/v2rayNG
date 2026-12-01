@@ -114,6 +114,8 @@ object MmkvManager {
     internal fun portableBackupSettings(): Map<String, Any> = readPortableSettings(settingsStorage)
 
     private val portableStrings = listOf(
+        AppConfig.PREF_RELAY_ACCENT,
+        AppConfig.PREF_RELAY_SUB_INTERVAL,
         AppConfig.PREF_LOCAL_DNS_PORT,
         AppConfig.PREF_VPN_DNS,
         AppConfig.PREF_VPN_BYPASS_LAN,
@@ -171,6 +173,7 @@ object MmkvManager {
         AppConfig.PREF_APPEND_HTTP_PROXY,
         AppConfig.PREF_MUX_ENABLED,
         AppConfig.PREF_FRAGMENT_ENABLED,
+        AppConfig.PREF_RELAY_COUNTRY_GROUPS,
         AppConfig.PREF_RELAY_COMPACT_CATALOG,
         AppConfig.PREF_RELAY_TAB_SWIPES,
         AppConfig.PREF_RELAY_SECURE_SCREEN,

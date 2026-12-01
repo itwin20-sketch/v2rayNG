@@ -52,6 +52,9 @@ object AppConfig {
     const val PREF_OBSERVATORY_LEAST_LOAD_TIMEOUT = "pref_observatory_least_load_timeout"
     const val SUBSCRIPTION_UPDATE_TASK_NAME = "subscription_updater"
     const val SUBSCRIPTION_MIN_INTERVAL_MINUTES = 15L
+    const val PREF_RELAY_COUNTRY_GROUPS = "relay_country_groups"
+    const val PREF_RELAY_ACCENT = "relay_interface_accent"
+    const val PREF_RELAY_SUB_INTERVAL = "relay_subscription_interval"
     const val PREF_RELAY_COMPACT_CATALOG = "relay_compact_catalog"
     const val PREF_RELAY_TAB_SWIPES = "relay_tab_swipes"
     const val PREF_RELAY_SECURE_SCREEN = "relay_secure_screen"

@@ -18,5 +18,7 @@ data class SubscriptionItem(
     var autoUpdateWifiOnly: Boolean = false,
     var expiryReminders: Boolean? = null,
     val catalogColor: Int? = null,
+    var inheritUpdateInterval: Boolean = false,
+    var lowTrafficReminder: Boolean = false,
 )
 

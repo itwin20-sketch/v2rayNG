@@ -342,4 +342,32 @@
     <string name="relay_backup_error_format">Формат или версия резервной копии не поддерживается.</string>
     <string name="relay_backup_error_content">Содержимое резервной копии не прошло проверку.</string>
     <string name="relay_backup_error_io">Не удалось прочитать файл. Проверьте, доступен ли он.</string>
+    <string name="relay_sub_inherit_interval">Общие настройки</string>
+    <string name="relay_sub_global_interval">Общий интервал обновления</string>
+    <string name="relay_sub_manual_only">Только вручную</string>
+    <string name="relay_sub_three_days">Каждые 3 дня</string>
+    <string name="relay_sub_seven_days">Каждые 7 дней</string>
+    <string name="relay_sub_traffic_alert">Предупреждение об остатке трафика</string>
+    <string name="relay_sub_low_traffic_message">Осталось 10% лимита трафика или меньше.</string>
+    <string name="relay_sub_traffic_remaining">Осталось %1$s</string>
+    <string name="relay_sub_expired">Истекла %1$s</string>
+    <string name="relay_interface_accent">Цветовой акцент</string>
+    <string name="relay_accent_standard">Стандартный RELAY</string>
+    <string name="relay_accent_teal">Приглушённый бирюзовый</string>
+    <string name="relay_accent_blue">Синий</string>
+    <string name="relay_accent_green">Зелёный</string>
+    <string name="relay_accent_purple">Фиолетовый</string>
+    <string name="relay_accent_graphite">Графитовый</string>
+    <string name="relay_accent_amber">Янтарный</string>
+    <string name="relay_find_duplicates">Найти дубликаты серверов</string>
+    <string name="relay_no_duplicates">Совпадающие конфигурации не найдены.</string>
+    <string name="relay_server_no_subscription">Без подписки</string>
+    <string name="relay_country_groups">Группировка по странам</string>
+    <string name="relay_country_unknown">Страна не определена</string>
+    <plurals name="relay_sub_days_remaining">
+        <item quantity="one">Остался %1$d день · %2$s</item>
+        <item quantity="few">Осталось %1$d дня · %2$s</item>
+        <item quantity="many">Осталось %1$d дней · %2$s</item>
+        <item quantity="other">Осталось %1$d дня · %2$s</item>
+    </plurals>
 </resources>

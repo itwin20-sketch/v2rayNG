@@ -171,7 +171,7 @@ class SubscriptionsViewModel(application: Application) : BaseViewModel(applicati
     internal val backgroundRefresh = flow {
         var previouslyRunning = emptySet<String>()
         while (true) {
-            if (_subsFlow.value.any { it.subscription.enabled && it.subscription.autoUpdate }) {
+            if (_subsFlow.value.any { it.subscription.enabled && SubscriptionUpdater.effectiveInterval(it.subscription) > 0 }) {
                 val running = try {
                     SubscriptionUpdater.runningUpdates(app)
                 } catch (cancelled: CancellationException) {

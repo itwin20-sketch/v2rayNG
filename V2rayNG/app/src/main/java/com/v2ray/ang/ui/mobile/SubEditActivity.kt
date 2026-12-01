@@ -122,8 +122,9 @@ fun SubEditScreen(
     var requestHeaders by rememberSaveable { mutableStateOf(initial.requestHeaders.orEmpty()) }
     var filter by rememberSaveable { mutableStateOf(initial.filter ?: "") }
     var enabled by rememberSaveable { mutableStateOf(initial.enabled) }
-    var updateInterval by rememberSaveable { mutableStateOf(if (initial.autoUpdate) initial.updateInterval else 0L) }
+    var updateInterval by rememberSaveable { mutableStateOf(if (initial.inheritUpdateInterval) SubscriptionUpdater.INHERIT_INTERVAL else if (initial.autoUpdate) initial.updateInterval else 0L) }
     var wifiOnly by rememberSaveable { mutableStateOf(initial.autoUpdateWifiOnly) }
+    var lowTrafficReminder by rememberSaveable { mutableStateOf(initial.lowTrafficReminder) }
     var expiryReminders by rememberSaveable { mutableStateOf(initial.expiryReminders != false) }
     var allowInsecureUrl by rememberSaveable { mutableStateOf(initial.allowInsecureUrl) }
     var prevProfile by rememberSaveable { mutableStateOf(initial.prevProfile ?: "") }
@@ -149,7 +150,9 @@ fun SubEditScreen(
         subItem.requestHeaders = requestHeaders
         subItem.filter = filter
         subItem.enabled = enabled
+        subItem.inheritUpdateInterval = updateInterval == SubscriptionUpdater.INHERIT_INTERVAL
         subItem.autoUpdate = updateInterval > 0
+        subItem.lowTrafficReminder = lowTrafficReminder
         if (subItem.autoUpdate) subItem.updateInterval = updateInterval
         subItem.autoUpdateWifiOnly = wifiOnly
         subItem.expiryReminders = expiryReminders
@@ -236,26 +239,23 @@ fun SubEditScreen(
                             color = palette.secondary, style = MaterialTheme.typography.bodySmall)
                     }
 
-                    val presets = SubscriptionUpdater.intervalChoices
+                    val presets = listOf(SubscriptionUpdater.INHERIT_INTERVAL) + SubscriptionUpdater.intervalChoices
                     val intervals = if (updateInterval in presets) presets else presets + updateInterval
                     SettingsListItem(
                         title = stringResource(R.string.sub_auto_update),
                         entries = intervals.map { interval ->
-                            when (interval) {
-                                0L -> stringResource(R.string.relay_sub_disabled)
-                                10080L -> stringResource(R.string.relay_sub_weekly)
-                                360L, 720L, 1440L, 2880L -> stringResource(R.string.relay_sub_hours, interval / 60)
-                                else -> stringResource(R.string.relay_sub_minutes, interval)
-                            }
+                            subscriptionIntervalLabel(interval)
                         },
                         values = intervals.map(Long::toString),
                         selectedValue = updateInterval.toString(),
                         onSelected = { updateInterval = it.toLong() },
                     )
                     SettingsSwitchItem(title = stringResource(R.string.relay_sub_wifi_only),
-                        checked = wifiOnly, enabled = updateInterval > 0, onCheckedChange = { wifiOnly = it })
+                        checked = wifiOnly, enabled = updateInterval != 0L, onCheckedChange = { wifiOnly = it })
                     SettingsSwitchItem(title = stringResource(R.string.relay_sub_expiry_title),
                         checked = expiryReminders, onCheckedChange = { expiryReminders = it })
+                    SettingsSwitchItem(title = stringResource(R.string.relay_sub_traffic_alert),
+                        checked = lowTrafficReminder, onCheckedChange = { lowTrafficReminder = it })
 
                     SettingsSwitchItem(
                         title = stringResource(R.string.sub_allow_insecure_url),

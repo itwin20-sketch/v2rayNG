@@ -1,5 +1,10 @@
 package com.v2ray.ang.ui.mobile
 
+import com.v2ray.ang.handler.SubscriptionUpdater
+import com.v2ray.ang.handler.MmkvManager
+import com.v2ray.ang.ui.mobile.compose.SettingsListItem
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.viewModels
@@ -290,14 +295,20 @@ fun SubSettingScreen(
                                         if (usage.total == 0L) stringResource(R.string.sub_info_unlimited)
                                         else stringResource(R.string.relay_traffic_limit, Formatter.formatShortFileSize(context, usage.total))
                                     } else null
-                                    val trafficLabel = listOfNotNull(used, quota).joinToString(" · ")
+                                    val remaining = usage.remainingBytes?.let {
+                                        stringResource(R.string.relay_sub_traffic_remaining, Formatter.formatShortFileSize(context, it))
+                                    }
+                                    val trafficLabel = listOfNotNull(remaining ?: used, quota).joinToString(" · ")
                                     if (trafficLabel.isNotEmpty()) Text(trafficLabel,
                                         color = palette.secondary, style = MaterialTheme.typography.labelMedium)
                                     if (usage.expire in 1..253402300799L) {
                                         val expires = remember(usage.expire) {
                                             DateFormat.getDateInstance(DateFormat.SHORT).format(Date(usage.expire * 1000))
                                         }
-                                        Text(stringResource(R.string.relay_expires, expires),
+                                        val days = usage.remainingDays(System.currentTimeMillis() / 1000) ?: 0
+                                        val label = if (days == 0) stringResource(R.string.relay_sub_expired, expires)
+                                            else pluralStringResource(R.plurals.relay_sub_days_remaining, days, days, expires)
+                                        Text(label,
                                             color = palette.secondary, style = MaterialTheme.typography.labelMedium)
                                     }
                                 }
@@ -426,13 +437,27 @@ fun SubSettingScreen(
 
 @Composable
 internal fun RelaySubscriptionUpdateOptions(onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    var interval by remember { mutableStateOf(SubscriptionUpdater.globalInterval()) }
     var autoTest by rememberMmkvBool(AppConfig.PREF_AUTO_TEST_AFTER_UPDATE_SUBSCRIPTION, false)
     var autoSort by rememberMmkvBool(AppConfig.PREF_AUTO_SORT_AFTER_TEST, false)
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.relay_subscription_settings)) },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                SettingsListItem(
+                    title = stringResource(R.string.relay_sub_global_interval),
+                    entries = SubscriptionUpdater.intervalChoices.map { subscriptionIntervalLabel(it) },
+                    values = SubscriptionUpdater.intervalChoices.map(Long::toString),
+                    selectedValue = interval.toString(),
+                    onSelected = {
+                        if (MmkvManager.encodeSettings(AppConfig.PREF_RELAY_SUB_INTERVAL, it)) {
+                            interval = it.toLong()
+                            SubscriptionUpdater.syncInherited(context)
+                        }
+                    },
+                )
                 SettingsSwitchItem(
                     title = stringResource(R.string.title_pref_auto_test_after_update_subscription),
                     summary = stringResource(R.string.summary_pref_auto_test_after_update_subscription),
@@ -457,4 +482,14 @@ private fun RowScope.SubscriptionActionLabel(icon: Int, label: Int) {
     Icon(painterResource(icon), null, Modifier.size(17.dp))
     Spacer(Modifier.width(5.dp))
     Text(stringResource(label), Modifier.weight(1f, fill = false))
+}
+
+@Composable
+internal fun subscriptionIntervalLabel(interval: Long): String = when (interval) {
+    SubscriptionUpdater.INHERIT_INTERVAL -> stringResource(R.string.relay_sub_inherit_interval)
+    0L -> stringResource(R.string.relay_sub_manual_only)
+    4320L -> stringResource(R.string.relay_sub_three_days)
+    10080L -> stringResource(R.string.relay_sub_seven_days)
+    360L, 720L, 1440L, 2880L -> stringResource(R.string.relay_sub_hours, interval / 60)
+    else -> stringResource(R.string.relay_sub_minutes, interval)
 }

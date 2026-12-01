@@ -1,6 +1,7 @@
 package com.v2ray.ang.ui.mobile.compose
 
 import android.app.ActivityManager
+import com.v2ray.ang.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.CircleShape
@@ -63,7 +64,25 @@ private val darkGlass = GlassPalette(
     navigationSurface = Color(0xFF191B21),
 )
 
-internal fun glassPalette(dark: Boolean): GlassPalette = if (dark) darkGlass else lightGlass
+internal enum class RelayAccent(val label: Int, val light: Long, val dark: Long) {
+    Standard(R.string.relay_accent_standard, 0xFF346E64, 0xFFA9A6D0),
+    Teal(R.string.relay_accent_teal, 0xFF2D6B65, 0xFF84BEB4),
+    Blue(R.string.relay_accent_blue, 0xFF375E96, 0xFFA4B9E4),
+    Green(R.string.relay_accent_green, 0xFF4F6A42, 0xFFA1BB92),
+    Purple(R.string.relay_accent_purple, 0xFF754B87, 0xFFC9A7D8),
+    Graphite(R.string.relay_accent_graphite, 0xFF515A64, 0xFFADB8C2),
+    Amber(R.string.relay_accent_amber, 0xFF80591D, 0xFFD9B478);
+
+    fun color(darkTheme: Boolean) = Color(if (darkTheme) dark else light)
+}
+
+internal val LocalRelayAccent = androidx.compose.runtime.compositionLocalOf { RelayAccent.Standard }
+
+@Composable
+internal fun glassPalette(dark: Boolean): GlassPalette =
+    baseGlassPalette(dark).copy(accent = LocalRelayAccent.current.color(dark))
+
+internal fun baseGlassPalette(dark: Boolean): GlassPalette = if (dark) darkGlass else lightGlass
 
 @Composable
 internal fun rememberReducedGlassEffects(): Boolean {

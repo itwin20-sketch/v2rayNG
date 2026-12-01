@@ -26,5 +26,15 @@ data class SubscriptionUsageInfo(
     val quotaReported: Boolean? = null,
 ) {
     /** Bytes consumed so far (upload + download). */
-    val used: Long get() = upload + download
+    val used: Long get() = if (upload > Long.MAX_VALUE - download) Long.MAX_VALUE else upload + download
+
+    val remainingBytes: Long?
+        get() = if (total > 0 && quotaReported != false && (trafficReported ?: (used > 0))) {
+            (total - used).coerceAtLeast(0)
+        } else null
+
+    fun remainingDays(now: Long): Int? =
+        expire.takeIf { it in 1..253402300799L }?.let {
+            ((it - now).coerceAtLeast(0) + 86_399L).div(86_400L).toInt()
+        }
 }

@@ -342,4 +342,30 @@
     <string name="relay_backup_error_format">This backup format or version is unsupported.</string>
     <string name="relay_backup_error_content">The backup contents failed validation.</string>
     <string name="relay_backup_error_io">Could not read the backup. Check that the file is accessible.</string>
+    <string name="relay_sub_inherit_interval">Use global settings</string>
+    <string name="relay_sub_global_interval">Default update interval</string>
+    <string name="relay_sub_manual_only">Manually only</string>
+    <string name="relay_sub_three_days">Every 3 days</string>
+    <string name="relay_sub_seven_days">Every 7 days</string>
+    <string name="relay_sub_traffic_alert">Low subscription data</string>
+    <string name="relay_sub_low_traffic_message">10% or less of the data allowance remains.</string>
+    <string name="relay_sub_traffic_remaining">Remaining %1$s</string>
+    <string name="relay_sub_expired">Expired %1$s</string>
+    <string name="relay_interface_accent">Interface accent</string>
+    <string name="relay_accent_standard">RELAY default</string>
+    <string name="relay_accent_teal">Muted teal</string>
+    <string name="relay_accent_blue">Blue</string>
+    <string name="relay_accent_green">Green</string>
+    <string name="relay_accent_purple">Purple</string>
+    <string name="relay_accent_graphite">Graphite</string>
+    <string name="relay_accent_amber">Amber</string>
+    <string name="relay_find_duplicates">Find duplicate servers</string>
+    <string name="relay_no_duplicates">No matching configurations found.</string>
+    <string name="relay_server_no_subscription">No subscription</string>
+    <string name="relay_country_groups">Group by country</string>
+    <string name="relay_country_unknown">Unknown country</string>
+    <plurals name="relay_sub_days_remaining">
+        <item quantity="one">%1$d day left · %2$s</item>
+        <item quantity="other">%1$d days left · %2$s</item>
+    </plurals>
 </resources>
