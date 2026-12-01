@@ -16,7 +16,7 @@ internal data class SmartOptions(
 
 internal enum class SmartProbe { Healthy, Dns, Server, Request }
 internal enum class SmartPhase { Unstable, Recovering, CheckingPrimary, Reserve, NoInternet, ProtectionRequired, Error }
-internal enum class SmartEvent { Outage, Recovered, Reserve, Protection, Exhausted, NoNetwork, Handover, Restored, RetryFailed, Attempt, StartedUnverified, CheckingPrimary, SwitchedWifi, SwitchedMobile, ReserveConnected, NetworkAvailable, NetworkLost, NetworkCapabilities, NetworkMonitorFailed, SettingsReceived, SettingsApplied }
+internal enum class SmartEvent { Outage, Recovered, Reserve, Protection, Exhausted, NoNetwork, Handover, Restored, RetryFailed, Attempt, StartedUnverified, CheckingPrimary, SwitchedWifi, SwitchedMobile, ReserveConnected, NetworkAvailable, NetworkLost, NetworkCapabilities, NetworkMonitorFailed, SettingsReceived, SettingsApplied, NetworkLosing, NetworkChoice, WifiHealthUnknown }
 
 internal sealed interface RecoveryAction {
     data object Offline : RecoveryAction

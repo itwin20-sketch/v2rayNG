@@ -66,6 +66,7 @@ internal data class ProfileLink(
     val validated: Boolean = false,
     val physicalNetwork: Network? = null,
     val upstreamRevision: Long = 0,
+    val wifiSuspect: Boolean = false,
 ) {
     fun sameUpstream(other: ProfileLink): Boolean =
         upstreamRevision == other.upstreamRevision && physicalNetwork == other.physicalNetwork &&

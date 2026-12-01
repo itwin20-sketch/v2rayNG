@@ -3,6 +3,7 @@ package com.v2ray.ang.vm
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.handler.MmkvManager
+import com.v2ray.ang.service.PhysicalChoice
 import com.v2ray.ang.ui.mobile.main.ProfileMode
 import com.v2ray.ang.ui.mobile.main.ProfileNetwork
 import com.v2ray.ang.ui.mobile.main.SmartEvent
@@ -35,6 +36,7 @@ internal data class SmartJournalEntry(
     val verified: Boolean? = null, val failure: SmartJournalFailure? = null,
     val previousNetwork: ProfileNetwork? = null, val observedNetwork: ProfileNetwork? = null,
     val validated: Boolean? = null, val durationMs: Long? = null, val audit: SmartSwitchAudit? = null,
+    val networkChoice: PhysicalChoice? = null,
 )
 
 internal data class SmartSwitchAudit(
@@ -64,7 +66,7 @@ internal object SmartJournal {
 
     internal fun encodeEntry(entry: SmartJournalEntry): String = with(entry) {
         listOf(time, event.name, reason?.name, from, to, network?.name, profile?.name, mode?.name,
-            actual, verified, failure?.name, previousNetwork?.name, observedNetwork?.name, validated, durationMs, audit?.protectedMode, audit?.alwaysOn, audit?.lockdown, audit?.allowed, audit?.savedProtectedMode)
+            actual, verified, failure?.name, previousNetwork?.name, observedNetwork?.name, validated, durationMs, audit?.protectedMode, audit?.alwaysOn, audit?.lockdown, audit?.allowed, audit?.savedProtectedMode, networkChoice?.name)
             .joinToString("|") { it?.toString().orEmpty() }
     }
 
@@ -84,7 +86,7 @@ internal object SmartJournal {
                 fields.getOrNull(17)?.toBooleanStrictOrNull(), fields.getOrNull(18)?.toBooleanStrictOrNull(),
                 fields.getOrNull(19)?.toBooleanStrictOrNull()).takeIf {
                 it.protectedMode != null || it.savedProtectedMode != null
-            })
+            }, PhysicalChoice.entries.firstOrNull { it.name == fields.getOrNull(20) })
     }
 
     suspend fun clear() = withContext(Dispatchers.IO) { storage.withLock { write { "" } } }
@@ -124,4 +126,20 @@ internal fun SmartEvent.label(): Int = when (this) {
     SmartEvent.NetworkMonitorFailed -> R.string.relay_journal_monitor_failed
     SmartEvent.SettingsReceived -> R.string.relay_journal_settings_received
     SmartEvent.SettingsApplied -> R.string.relay_journal_settings_applied
+    SmartEvent.NetworkLosing -> R.string.relay_network_losing
+    SmartEvent.NetworkChoice -> R.string.relay_network_choice
+    SmartEvent.WifiHealthUnknown -> R.string.relay_network_probe_unknown
+}
+
+internal fun PhysicalChoice.label(): Int = when (this) {
+    PhysicalChoice.NoNetwork -> R.string.smart_no_internet
+    PhysicalChoice.PreferredWifi -> R.string.relay_network_preferred_wifi
+    PhysicalChoice.PhysicalLoss -> R.string.relay_network_physical_loss
+    PhysicalChoice.HoldingWifi -> R.string.relay_network_holding_wifi
+    PhysicalChoice.WaitingMobile -> R.string.relay_network_waiting_mobile
+    PhysicalChoice.WaitingWifiRecovery -> R.string.relay_network_wifi_recovery
+    PhysicalChoice.StabilizingWifi -> R.string.relay_network_stabilizing_wifi
+    PhysicalChoice.ConfirmedWifiFailure -> R.string.relay_network_wifi_failed
+    PhysicalChoice.StableWifiReturn -> R.string.relay_network_wifi_return
+    PhysicalChoice.AndroidDefaultsToMobile -> R.string.relay_network_android_mobile
 }

@@ -11,6 +11,15 @@ import org.junit.jupiter.api.Test
 
 class SmartJournalTest {
     @Test
+    fun `physical selection reasons survive journal storage`() {
+        val choice = SmartJournalEntry(100L, SmartEvent.NetworkChoice,
+            network = ProfileNetwork.Mobile, previousNetwork = ProfileNetwork.Wifi,
+            observedNetwork = ProfileNetwork.Wifi,
+            networkChoice = com.v2ray.ang.service.PhysicalChoice.ConfirmedWifiFailure)
+        assertEquals(choice, SmartJournal.decodeEntry(SmartJournal.encodeEntry(choice)))
+    }
+
+    @Test
     fun `network and timed outcomes survive a round trip`() {
         val event = SmartJournalEntry(100L, SmartEvent.NetworkLost,
             network = ProfileNetwork.Mobile, mode = ProfileMode.Auto,

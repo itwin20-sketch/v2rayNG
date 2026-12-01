@@ -33,7 +33,7 @@ class SmartConnectEngineTest {
         assertTrue(smartSwitchAllowed(false, false, false, false, true))
 
         upstreams.update("wifi-return", PhysicalCandidate(ProfileNetwork.Wifi, false, Unit))
-        assertEquals("wifi-return", upstreams.selected)
+        assertEquals("lte", upstreams.selected)
         upstreams.remove("lte")
         assertEquals("wifi-return", upstreams.selected)
     }
@@ -54,6 +54,57 @@ class SmartConnectEngineTest {
         assertFalse(requireNotNull(before).validated)
         assertEquals("lte", upstreams.selected)
         assertTrue(canEvaluateHandover(ProfileNetwork.Mobile, true, requireNotNull(upstreams.current).validated, assigned = false))
+    }
+
+    @Test
+    fun `loss of validation or a losing callback does not alone choose LTE`() {
+        val upstreams = PhysicalUpstreams<String, Unit>()
+        upstreams.update("wifi", PhysicalCandidate(ProfileNetwork.Wifi, true, Unit))
+        upstreams.update("lte", PhysicalCandidate(ProfileNetwork.Mobile, true, Unit))
+        upstreams.update("wifi", PhysicalCandidate(ProfileNetwork.Wifi, false, Unit))
+        upstreams.losing("wifi")
+        assertTrue(upstreams.wifiSuspect)
+        assertEquals("wifi", upstreams.selected)
+        assertEquals(PhysicalChoice.HoldingWifi, upstreams.choice)
+    }
+
+    @Test
+    fun `confirmed failure waits for LTE and switches when it is usable`() {
+        val upstreams = PhysicalUpstreams<String, Unit>()
+        upstreams.update("wifi", PhysicalCandidate(ProfileNetwork.Wifi, false, Unit))
+        assertFalse(upstreams.confirmWifiFailure("wifi"))
+        upstreams.update("lte", PhysicalCandidate(ProfileNetwork.Mobile, false, Unit))
+        assertEquals("wifi", upstreams.selected)
+        assertEquals(PhysicalChoice.WaitingMobile, upstreams.choice)
+        upstreams.update("lte", PhysicalCandidate(ProfileNetwork.Mobile, true, Unit))
+        assertEquals("lte", upstreams.selected)
+        assertEquals(PhysicalChoice.ConfirmedWifiFailure, upstreams.choice)
+    }
+
+    @Test
+    fun `wifi with a fluctuating signal cannot return before it stabilizes`() {
+        var clock = 0L
+        val upstreams = PhysicalUpstreams<String, Unit> { clock }
+        fun wifi(signal: Int) = PhysicalCandidate(ProfileNetwork.Wifi, true, Unit, signal)
+        upstreams.update("wifi", wifi(-82))
+        upstreams.update("lte", PhysicalCandidate(ProfileNetwork.Mobile, true, Unit))
+        assertTrue(upstreams.confirmWifiFailure("wifi"))
+        upstreams.update("wifi", wifi(-75))
+        assertEquals(PhysicalChoice.WaitingWifiRecovery, upstreams.choice)
+        upstreams.update("wifi", wifi(-65))
+        assertEquals(12_000L, upstreams.reconsiderAt)
+        clock = 9_000L
+        upstreams.update("wifi", wifi(-80))
+        assertNull(upstreams.reconsiderAt)
+        clock = 12_000L
+        upstreams.update("wifi", wifi(-65))
+        clock = 23_999L
+        upstreams.reconsider()
+        assertEquals("lte", upstreams.selected)
+        clock = 24_000L
+        upstreams.reconsider()
+        assertEquals("wifi", upstreams.selected)
+        assertEquals(PhysicalChoice.StableWifiReturn, upstreams.choice)
     }
 
     @Test

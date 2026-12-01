@@ -263,4 +263,16 @@
     <string name="relay_sub_color">Subscription color</string>
     <string name="relay_sub_color_option">Color %1$d</string>
     <string name="relay_sub_color_reset">Reset color</string>
+    <string name="relay_network_losing">Android reported a network may be lost</string>
+    <string name="relay_network_choice">Physical network selection</string>
+    <string name="relay_network_probe_unknown">The active tunnel cannot be checked safely</string>
+    <string name="relay_network_preferred_wifi">Wi-Fi preferred for the initial connection</string>
+    <string name="relay_network_physical_loss">Using the available physical network after a loss</string>
+    <string name="relay_network_holding_wifi">Keeping Wi-Fi until tunnel failure is confirmed</string>
+    <string name="relay_network_waiting_mobile">Tunnel checks failed on Wi-Fi. Waiting for usable mobile data</string>
+    <string name="relay_network_wifi_recovery">Keeping mobile data until Wi-Fi shows recovery</string>
+    <string name="relay_network_stabilizing_wifi">Keeping mobile data while Wi-Fi stabilizes</string>
+    <string name="relay_network_wifi_failed">Two tunnel checks failed on Wi-Fi and mobile data is usable</string>
+    <string name="relay_network_wifi_return">Wi-Fi has stabilized after mobile data</string>
+    <string name="relay_network_android_mobile">Android selected mobile data as the app default. Checking the tunnel</string>
 </resources>

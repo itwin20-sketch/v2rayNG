@@ -141,10 +141,26 @@ class SmartHandoverIntegrationTest {
         assertEquals(SmartJournalFailure.ManualStop, rig.log.last().failure)
     }
 
+    @Test
+    fun `degrading wifi uses two checks and the assigned LTE profile then returns to stable wifi`() = runBlocking {
+        val rig = Rig(lockdown = false, protected = false)
+        rig.connect(ProfileNetwork.Wifi)
+        rig.observeWeakWifi(SmartProbe.Dns, SmartProbe.Healthy)
+        assertTrue(rig.started.isEmpty())
+        assertEquals(ProfileNetwork.Wifi, rig.network)
+        rig.observeWeakWifi(SmartProbe.Dns, SmartProbe.Request)
+        rig.reevaluate()
+        assertEquals(listOf("mobile"), rig.started)
+        assertEquals("mobile", rig.active)
+        rig.restoreWifi()
+        rig.reevaluate()
+        assertEquals(listOf("mobile", "wifi"), rig.started)
+    }
+
     private class Rig(
         lockdown: Boolean, protected: Boolean, rejectMobilePrimary: Boolean = false, persisted: String? = null,
     ) {
-        private val monitor = PhysicalUpstreams<Network, Unit>()
+        private val monitor = PhysicalUpstreams<Network, Unit> { clock }
         private val wifi = mock(Network::class.java)
         private val mobile = mock(Network::class.java)
         private val transition = CoreTransition()
@@ -162,6 +178,10 @@ class SmartHandoverIntegrationTest {
         private val tunnel = Any()
         private var revision = 0L
         private lateinit var link: ProfileLink
+        val network get() = link.network
+        private val scripted = ArrayDeque<SmartProbe>()
+        private var boundedWifiProbe = false
+        private var waits = 0
         var restarting = false
         var protectDuringShutdown = false
         var held = false
@@ -182,7 +202,7 @@ class SmartHandoverIntegrationTest {
             override fun paused() = paused
             override fun powerSave() = false
             override fun elapsed() = clock
-            override suspend fun wait(millis: Long) { clock += millis }
+            override suspend fun wait(millis: Long) { clock += millis; if (boundedWifiProbe) waits++ }
             override fun pinCountry(profile: ProfileMode, rules: ProfileRules, country: String) = false
             override suspend fun record(entry: SmartJournalEntry) { log += entry }
             override fun publish(phase: SmartPhase?) = Unit
@@ -219,15 +239,49 @@ class SmartHandoverIntegrationTest {
                     finish = {},
                 )
             },
-            health = { if (rejectMobilePrimary && active == "mobile") SmartProbe.Server else SmartProbe.Healthy },
+            health = { scripted.removeFirstOrNull()
+                ?: if (rejectMobilePrimary && active == "mobile") SmartProbe.Server else SmartProbe.Healthy },
+            confirmWifiFailure = { observed ->
+                val wifiNetwork = requireNotNull(observed.physicalNetwork)
+                monitor.confirmWifiFailure(wifiNetwork).also { switched ->
+                    if (switched) publishLink()
+                }
+            },
+            confirmWifiHealth = { observed -> observed.physicalNetwork?.let(monitor::confirmWifiHealth) },
         )
 
         suspend fun connect(network: ProfileNetwork) {
             val current = if (network == ProfileNetwork.Wifi) wifi else mobile
-            if (network == ProfileNetwork.Mobile) monitor.remove(wifi)
+            monitor.remove(if (network == ProfileNetwork.Mobile) wifi else mobile)
             monitor.update(current, PhysicalCandidate(network, false, Unit))
-            link = ProfileLink(network, ++revision, physicalNetwork = monitor.selected, upstreamRevision = revision)
+            publishLink()
             reevaluate()
+        }
+
+        private fun publishLink(wifiSuspect: Boolean = false) {
+            val candidate = requireNotNull(monitor.current)
+            val selected = requireNotNull(monitor.selected)
+            if (!::link.isInitialized || link.physicalNetwork != selected) revision++
+            link = ProfileLink(candidate.network, selected.hashCode().toLong(), validated = candidate.validated,
+                physicalNetwork = selected, upstreamRevision = revision, wifiSuspect = wifiSuspect)
+        }
+
+        suspend fun observeWeakWifi(vararg results: SmartProbe) {
+            monitor.update(mobile, PhysicalCandidate(ProfileNetwork.Mobile, true, Unit))
+            monitor.update(wifi, PhysicalCandidate(ProfileNetwork.Wifi, true, Unit, -84))
+            publishLink(wifiSuspect = monitor.wifiSuspect)
+            scripted.addAll(results)
+            boundedWifiProbe = true
+            waits = 0
+            reevaluate()
+            boundedWifiProbe = false
+        }
+
+        fun restoreWifi() {
+            monitor.update(wifi, PhysicalCandidate(ProfileNetwork.Wifi, true, Unit, -60))
+            clock += 12_000L
+            monitor.reconsider()
+            publishLink()
         }
 
         private fun persistProtection(choice: Boolean) {
@@ -246,7 +300,7 @@ class SmartHandoverIntegrationTest {
         suspend fun reevaluate() {
             val savedRevision = settingsRevision
             val observed = link
-            engine.evaluate(observed) { observed.upstreamRevision == revision && savedRevision == settingsRevision }
+            engine.evaluate(observed) { observed.upstreamRevision == revision && savedRevision == settingsRevision && (!boundedWifiProbe || waits < 2) }
         }
     }
 }

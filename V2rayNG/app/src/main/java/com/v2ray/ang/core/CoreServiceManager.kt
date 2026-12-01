@@ -398,6 +398,8 @@ object CoreServiceManager {
                     }
                 },
                 switch = { guid, link, requireLockdown, current -> switchProfile(service, monitor, guid, link, requireLockdown, current) },
+                confirmWifiFailure = { link -> monitor.confirmWifiFailure(link.physicalNetwork, link.upstreamRevision) },
+                confirmWifiHealth = { link -> monitor.confirmWifiHealth(link.physicalNetwork, link.upstreamRevision) },
                 health = { fresh ->
                     sampleHealth(fresh = fresh)?.let { sample ->
                         when {
@@ -432,7 +434,8 @@ object CoreServiceManager {
                         }
                         owner.link.value = ProfileLink(type, network?.networkHandle ?: -1L,
                             if (type == ProfileNetwork.Wifi) capabilities?.let { readWifiName(service, it) } else null,
-                            capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true, network, monitor.revision)
+                            capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true, network, monitor.revision,
+                            wifiSuspect = monitor.wifiNeedsHealthCheck())
                     }
                 }
             },

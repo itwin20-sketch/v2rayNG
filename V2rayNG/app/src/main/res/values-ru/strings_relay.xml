@@ -263,4 +263,16 @@
     <string name="relay_sub_color">Цвет подписки</string>
     <string name="relay_sub_color_option">Цвет %1$d</string>
     <string name="relay_sub_color_reset">Сбросить цвет</string>
+    <string name="relay_network_losing">Android предупредил о возможной потере сети</string>
+    <string name="relay_network_choice">Выбор физической сети</string>
+    <string name="relay_network_probe_unknown">Текущий туннель нельзя безопасно проверить</string>
+    <string name="relay_network_preferred_wifi">Wi-Fi выбран для начального подключения</string>
+    <string name="relay_network_physical_loss">Используется доступная физическая сеть после потери подключения</string>
+    <string name="relay_network_holding_wifi">Wi-Fi сохраняется до подтверждения отказа туннеля</string>
+    <string name="relay_network_waiting_mobile">Проверки туннеля на Wi-Fi не прошли. Ожидание пригодной мобильной сети</string>
+    <string name="relay_network_wifi_recovery">Мобильная сеть сохраняется до признаков восстановления Wi-Fi</string>
+    <string name="relay_network_stabilizing_wifi">Мобильная сеть сохраняется, пока Wi-Fi стабилизируется</string>
+    <string name="relay_network_wifi_failed">Две проверки туннеля на Wi-Fi не прошли, мобильная сеть пригодна</string>
+    <string name="relay_network_wifi_return">Wi-Fi стабилизировался после мобильной сети</string>
+    <string name="relay_network_android_mobile">Android выбрал мобильную сеть по умолчанию для приложения. Проверяется туннель</string>
 </resources>

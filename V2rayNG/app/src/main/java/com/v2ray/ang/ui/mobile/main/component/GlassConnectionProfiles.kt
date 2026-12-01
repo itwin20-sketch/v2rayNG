@@ -727,7 +727,7 @@ private fun SmartProfileOverview(
             TextButton(onClick = onAndroidSettings) { Text(stringResource(R.string.title_system_vpn_settings)) }
         }
         last?.let { entry ->
-            val reason = when (entry.reason) {
+            val reason = entry.networkChoice?.label() ?: when (entry.reason) {
                 SmartProbe.Dns -> R.string.relay_sc_dns
                 SmartProbe.Server -> R.string.relay_sc_server
                 SmartProbe.Request -> R.string.relay_sc_request
@@ -801,7 +801,7 @@ private fun SwitchJournalDialog(palette: GlassPalette, onClose: () -> Unit) {
         aliases.getOrPut(it) { aliases.size + 1 }) } ?: "—"
     val formatter = DateFormat.getDateTimeInstance()
     val body = entries.joinToString("\n\n") { entry ->
-        val reason = when (entry.reason) {
+        val reason = entry.networkChoice?.label() ?: when (entry.reason) {
             SmartProbe.Dns -> R.string.relay_sc_dns
             SmartProbe.Server -> R.string.relay_sc_server
             SmartProbe.Request -> R.string.relay_sc_request

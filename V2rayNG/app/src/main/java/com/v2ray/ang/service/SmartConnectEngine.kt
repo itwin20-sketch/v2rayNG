@@ -139,6 +139,8 @@ internal class SmartConnectEngine(
     private val plainHandover: suspend (link: ProfileLink, current: () -> Boolean) -> Unit,
     private val switch: suspend (String, ProfileLink, Boolean, () -> Boolean) -> SmartSwitchResult,
     private val health: suspend (fresh: Boolean) -> SmartProbe?,
+    private val confirmWifiFailure: (ProfileLink) -> Boolean = { false },
+    private val confirmWifiHealth: (ProfileLink) -> Unit = {},
 ) {
     private var journalMode: ProfileMode? = null
     @Volatile private var protectedMode: Boolean? = null
@@ -165,7 +167,8 @@ internal class SmartConnectEngine(
         platform.record(SmartJournalEntry(observation.time, observation.event,
             network = observation.current, mode = settings.mode, actual = currentServer().takeIf { running() },
             previousNetwork = observation.previous, observedNetwork = observation.observed,
-            validated = observation.validated, audit = audit(protectedMode, null, settings.requireLockdown)))
+            validated = observation.validated, audit = audit(protectedMode, null, settings.requireLockdown),
+            networkChoice = observation.choice))
         publish()
     }
 
@@ -298,13 +301,27 @@ internal class SmartConnectEngine(
                 }
             }
         }
-        if (!rules.smart.enabled || !link.validated) return
+        val recoverProfile = rules.smart.enabled && link.validated
+        val watchWifi = link.wifiSuspect && profile == ProfileMode.Wifi &&
+            settings.mode == ProfileMode.Auto && settings.mobile.configured
+        if (!recoverProfile && !watchWifi) return
 
+        var immediate = watchWifi
+        var probeUnavailable = false
+        var noMobileCandidateReported = false
         while (enabled() && running()) {
-            platform.wait(interval())
+            if (!immediate) platform.wait(interval())
+            immediate = false
             if (!enabled()) return
-            val first = health(false) ?: continue
+            val first = health(watchWifi)
+            if (first == null) {
+                if (watchWifi && !probeUnavailable) record(SmartEvent.WifiHealthUnknown, link, profile)
+                probeUnavailable = true
+                continue
+            }
+            probeUnavailable = false
             if (first == SmartProbe.Healthy) {
+                if (watchWifi && enabled()) confirmWifiHealth(link)
                 if (phase == SmartPhase.Unstable) report(SmartEvent.Recovered, null, link, profile)
                 continue
             }
@@ -314,10 +331,14 @@ internal class SmartConnectEngine(
             if (!enabled()) return
             val second = health(true)
             if (second == SmartProbe.Healthy) {
+                if (watchWifi && enabled()) confirmWifiHealth(link)
                 report(SmartEvent.Recovered, null, link, profile)
                 continue
             }
-            if (!confirmsSmartFailure(first, second)) continue
+            if (!enabled()) return
+            val wifiFailure = watchWifi && second != null
+            val profileFailure = recoverProfile && confirmsSmartFailure(first, second)
+            if (!wifiFailure && !profileFailure) continue
             if (!permitted()) {
                 if (lastProtection != epoch) {
                     lastProtection = epoch
@@ -325,6 +346,23 @@ internal class SmartConnectEngine(
                 }
                 continue
             }
+            if (wifiFailure) {
+                val mobile = settings.mobile
+                val eligible = mobile.ranked(platform.servers(mobile), ProfileNetwork.Mobile, System.currentTimeMillis())
+                val latest = platform.settings()
+                if (enabled() && latest.mode == settings.mode && latest.requireLockdown == settings.requireLockdown &&
+                    latest.mobile == mobile && permitted()) {
+                    if (eligible.isNotEmpty()) {
+                        noMobileCandidateReported = false
+                        if (confirmWifiFailure(link)) return
+                    } else if (!noMobileCandidateReported) {
+                        record(SmartEvent.NetworkChoice, link, ProfileMode.Mobile, to = mobile.primary,
+                            failure = SmartJournalFailure.NoEligibleServer, allowed = false)
+                        noMobileCandidateReported = true
+                    }
+                }
+            }
+            if (!profileFailure) continue
             val targets = listOfNotNull(currentServer()?.takeIf { it in candidates }) + candidates
             when (tryCandidates(targets, rules, link, profile, first, settings.requireLockdown, ::blocked)) {
                 AttemptOutcome.Connected -> Unit
