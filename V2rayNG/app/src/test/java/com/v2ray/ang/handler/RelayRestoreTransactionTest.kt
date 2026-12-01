@@ -1,6 +1,7 @@
 package com.v2ray.ang.handler
 
 import com.google.gson.JsonParser
+import com.v2ray.ang.AppConfig
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
@@ -39,15 +40,67 @@ class RelayRestoreTransactionTest {
              "relay_smart_app_presets_v1":"{\"presets\":[]}",
              "pref_connection_profiles":"{\"version\":1,\"wifi\":{\"primary\":\"server-id\"}}"}}
         """.trimIndent()).asJsonObject
-        RelayBackupInspection.inspect(payload, null, { false }, false)
-        val state = RelayRestoreState.from(payload)
-        val disk = FakeDisk(state.copy(main = emptyMap()))
+        payload.getAsJsonObject("settings").add(
+            AppConfig.PREF_PER_APP_PROXY_SET, JsonParser.parseString("""["android","com.example.client"]""")
+        )
+        val password = "тестовый пароль".toCharArray()
+        val original = RelayRestoreState.from(payload).copy(main = emptyMap())
+        val disk = FakeDisk(original)
+        for (version in listOf("1.8.9", "1.8.10")) {
+            payload.addProperty("appVersion", version)
+            val backup = RelayPortableBackup.encode(payload, password)
+            val document = File(directory, "fixture-$version.relay")
+            document.outputStream().use { it.write(backup) }
+            val prepared = document.inputStream().use {
+                RelayPortableBackup.prepare(it, password, setOf("android", "com.example.client"))
+            }
+            assertEquals(version, prepared.preview.appVersion)
+            assertEquals(1, prepared.preview.servers)
+            assertEquals(0, prepared.preview.missingApps)
+            disk.failure = IOException("disk write")
+            assertThrows(RelayRestoreTransaction.RolledBack::class.java) {
+                disk.transaction().apply(prepared.state)
+            }
+            assertEquals(original, disk.value)
+        }
+        val state = directory.resolve("fixture-1.8.10.relay").inputStream().use {
+            RelayPortableBackup.prepare(it, password).state
+        }
         disk.transaction().apply(state)
         assertEquals(state, disk.value)
         assertEquals("server-id", state.main[RelayRestoreState.SELECTED])
         assertEquals("[\"server-id\"]", state.main[RelayRestoreState.INDEX_PREFIX + "sub-id"])
         assertEquals("name", state.aliases[RelayRestoreState.ALIAS_PREFIX + "server-id"])
         assertEquals(payload["settings"], state.settings)
+    }
+
+    @Test
+    fun reportsReadAuthenticationFormatAndContentFailuresSeparately() {
+        val password = "test password".toCharArray()
+        val invalidContents = RelayPortableBackup.encode(emptyMap<String, Any>(), password)
+
+        fun assertReason(reason: RelayBackupReadException.Reason, block: () -> Unit) {
+            assertEquals(reason, assertThrows(RelayBackupReadException::class.java) { block() }.reason)
+        }
+
+        assertReason(RelayBackupReadException.Reason.Authentication) {
+            RelayPortableBackup.prepare(invalidContents.inputStream(), "wrong password".toCharArray())
+        }
+        assertReason(RelayBackupReadException.Reason.Damaged) {
+            RelayPortableBackup.prepare(invalidContents.copyOf(invalidContents.size - 1).inputStream(), password)
+        }
+        assertReason(RelayBackupReadException.Reason.Unsupported) {
+            val unsupported = invalidContents.copyOf().apply { this[4] = 127 }
+            RelayPortableBackup.prepare(unsupported.inputStream(), password)
+        }
+        assertReason(RelayBackupReadException.Reason.Content) {
+            RelayPortableBackup.prepare(invalidContents.inputStream(), password)
+        }
+        assertReason(RelayBackupReadException.Reason.Read) {
+            RelayPortableBackup.prepare(object : java.io.InputStream() {
+                override fun read(): Int = throw IOException("test read error")
+            }, password)
+        }
     }
 
     @Test

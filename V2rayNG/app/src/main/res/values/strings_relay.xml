@@ -13,7 +13,7 @@
     <string name="relay_apps">Choose apps</string>
     <string name="relay_smart_connect">Smart Connect</string>
     <string name="relay_xray">Xray core</string>
-    <string name="relay_backup">Backup</string>
+    <string name="relay_backup">Backups</string>
     <string name="relay_update">Update</string>
     <string name="relay_manual_add">Add a server manually</string>
     <string name="relay_subscription_settings">Subscription update options</string>
@@ -275,9 +275,9 @@
     <string name="relay_network_wifi_failed">Two tunnel checks failed on Wi-Fi and mobile data is usable</string>
     <string name="relay_network_wifi_return">Wi-Fi has stabilized after mobile data</string>
     <string name="relay_network_android_mobile">Android selected mobile data as the app default. Checking the tunnel</string>
-    <string name="relay_backup_create">Create .relay backup</string>
-    <string name="relay_backup_share">Share .relay backup</string>
-    <string name="relay_backup_preview">Preview .relay file</string>
+    <string name="relay_backup_create">Create backup</string>
+    <string name="relay_backup_share">Share backup</string>
+    <string name="relay_backup_preview">Restore from backup</string>
     <string name="relay_backup_version">%1$s · RELAY %2$s · Format %3$d</string>
     <string name="relay_backup_counts">Subscriptions: %1$d · Servers: %2$d · Favorites: %3$d</string>
     <string name="relay_backup_sc_yes">Smart Connect profiles included</string>
@@ -291,7 +291,7 @@
     <string name="relay_backup_plain_warning">Anyone with this file can read subscription links, VPN credentials and trusted network names. Continue?</string>
     <string name="relay_backup_read_failed">Could not read the backup. Check the password and file.</string>
     <string name="relay_backup_missing_resources">Resource files missing when the backup was created: %1$d</string>
-    <string name="relay_backup_preview_zip">Preview ZIP or WebDAV backup</string>
+    <string name="relay_backup_preview_zip">Restore legacy backup</string>
     <string name="relay_backup_legacy">Legacy ZIP backup</string>
     <string name="relay_backup_missing_here">Required resource files missing on this device: %1$d</string>
     <string name="relay_backup_missing_apps">Apps not found on this device: %1$d</string>
@@ -335,4 +335,11 @@
     <string name="relay_backup_password_long">Use no more than 256 UTF-16 units. Some emoji take more than one unit.</string>
     <string name="relay_backup_password_confirm_required">Enter the same password again.</string>
     <string name="relay_backup_password_mismatch">Passwords differ. Check the keyboard layout, case, and spaces.</string>
+    <string name="relay_backup_apply">Restore</string>
+    <string name="relay_backup_contents">Backup contents</string>
+    <string name="relay_backup_error_authentication">The password is incorrect or the file could not be authenticated.</string>
+    <string name="relay_backup_error_damaged">The backup file is damaged or incomplete.</string>
+    <string name="relay_backup_error_format">This backup format or version is unsupported.</string>
+    <string name="relay_backup_error_content">The backup contents failed validation.</string>
+    <string name="relay_backup_error_io">Could not read the backup. Check that the file is accessible.</string>
 </resources>

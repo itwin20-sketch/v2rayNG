@@ -13,7 +13,7 @@
     <string name="relay_apps">Выбор приложений</string>
     <string name="relay_smart_connect">Smart Connect</string>
     <string name="relay_xray">Ядро Xray</string>
-    <string name="relay_backup">Резервное копирование</string>
+    <string name="relay_backup">Резервные копии</string>
     <string name="relay_update">Обновление</string>
     <string name="relay_manual_add">Добавить сервер вручную</string>
     <string name="relay_subscription_settings">Настройки обновления подписок</string>
@@ -275,9 +275,9 @@
     <string name="relay_network_wifi_failed">Две проверки туннеля на Wi-Fi не прошли, мобильная сеть пригодна</string>
     <string name="relay_network_wifi_return">Wi-Fi стабилизировался после мобильной сети</string>
     <string name="relay_network_android_mobile">Android выбрал мобильную сеть по умолчанию для приложения. Проверяется туннель</string>
-    <string name="relay_backup_create">Создать копию .relay</string>
-    <string name="relay_backup_share">Поделиться копией .relay</string>
-    <string name="relay_backup_preview">Просмотреть файл .relay</string>
+    <string name="relay_backup_create">Создать резервную копию</string>
+    <string name="relay_backup_share">Поделиться копией</string>
+    <string name="relay_backup_preview">Восстановить из копии</string>
     <string name="relay_backup_version">%1$s · RELAY %2$s · Формат %3$d</string>
     <string name="relay_backup_counts">Подписки: %1$d · Серверы: %2$d · Избранное: %3$d</string>
     <string name="relay_backup_sc_yes">Профили Smart Connect включены</string>
@@ -291,7 +291,7 @@
     <string name="relay_backup_plain_warning">Любой, у кого есть этот файл, сможет прочитать ссылки подписок, данные доступа к VPN и имена доверенных сетей. Продолжить?</string>
     <string name="relay_backup_read_failed">Не удалось прочитать копию. Проверьте пароль и файл.</string>
     <string name="relay_backup_missing_resources">Файлов ресурсов не найдено при создании копии: %1$d</string>
-    <string name="relay_backup_preview_zip">Просмотреть копию ZIP или WebDAV</string>
+    <string name="relay_backup_preview_zip">Восстановить старую копию</string>
     <string name="relay_backup_legacy">Копия старого формата ZIP</string>
     <string name="relay_backup_missing_here">Необходимых файлов ресурсов нет на устройстве: %1$d</string>
     <string name="relay_backup_missing_apps">Приложений не найдено на устройстве: %1$d</string>
@@ -335,4 +335,11 @@
     <string name="relay_backup_password_long">Максимум 256 единиц UTF‑16. Некоторые эмодзи занимают несколько единиц.</string>
     <string name="relay_backup_password_confirm_required">Введите тот же пароль ещё раз.</string>
     <string name="relay_backup_password_mismatch">Пароли различаются. Проверьте раскладку, регистр и пробелы.</string>
+    <string name="relay_backup_apply">Восстановить</string>
+    <string name="relay_backup_contents">Содержимое резервной копии</string>
+    <string name="relay_backup_error_authentication">Неверный пароль или файл не прошёл проверку подлинности.</string>
+    <string name="relay_backup_error_damaged">Файл резервной копии повреждён или записан не полностью.</string>
+    <string name="relay_backup_error_format">Формат или версия резервной копии не поддерживается.</string>
+    <string name="relay_backup_error_content">Содержимое резервной копии не прошло проверку.</string>
+    <string name="relay_backup_error_io">Не удалось прочитать файл. Проверьте, доступен ли он.</string>
 </resources>

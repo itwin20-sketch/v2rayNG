@@ -5,6 +5,7 @@ import android.app.Activity
 import android.provider.DocumentsContract
 import android.os.Bundle
 import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -32,6 +33,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Scaffold
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -132,7 +134,8 @@ class BackupActivity : HelperBaseComponentActivity() {
     @Composable
     override fun ScreenContent() {
         var export by remember { mutableStateOf<Boolean?>(null) }
-        var previewUri by remember { mutableStateOf<Uri?>(null) }
+        var previewUri by rememberSaveable { mutableStateOf<Uri?>(null) }
+        val openRelayDocument = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { previewUri = it }
         val preview by viewModel.preview.collectAsState()
         val restoring by viewModel.restoring.collectAsState()
         val busy by viewModel.isLoading.collectAsState()
@@ -140,7 +143,7 @@ class BackupActivity : HelperBaseComponentActivity() {
             automaticSection = { AutomaticBackupSection(busy) },
             onRelayExport = { if (!busy) export = false },
             onRelayShare = { if (!busy) export = true },
-            onRelayPreview = { if (!busy) launchFileChooser { previewUri = it } },
+            onRelayPreview = { if (!busy) openRelayDocument.launch(arrayOf("*/*")) },
             isLoadingState = viewModel.isLoading,
             webDavConfigState = viewModel.webDavConfig,
             onBackupOptionSelected = { location ->
@@ -190,7 +193,7 @@ class BackupActivity : HelperBaseComponentActivity() {
         preview?.let { info ->
             AlertDialog(
                 onDismissRequest = viewModel::clearPreview,
-                title = { Text(stringResource(R.string.relay_backup_preview)) },
+                title = { Text(stringResource(R.string.relay_backup_contents)) },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (info.legacy) Text(stringResource(R.string.relay_backup_legacy))
@@ -208,7 +211,7 @@ class BackupActivity : HelperBaseComponentActivity() {
                 },
                 confirmButton = {
                     TextButton(onClick = viewModel::restorePreview, enabled = !busy) {
-                        Text(stringResource(R.string.title_configuration_restore))
+                        Text(stringResource(R.string.relay_backup_apply))
                     }
                 },
                 dismissButton = {
@@ -387,13 +390,13 @@ fun BackupScreen(
                     .padding(horizontal = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                GlassPreferenceGroup(".relay") {
+                GlassPreferenceGroup(stringResource(R.string.relay_backup)) {
                     SettingsMenuItem(title = stringResource(R.string.relay_backup_create), onClick = onRelayExport)
                     SettingsMenuItem(title = stringResource(R.string.relay_backup_share), onClick = onRelayShare)
                     SettingsMenuItem(title = stringResource(R.string.relay_backup_preview), onClick = onRelayPreview)
                 }
                 automaticSection()
-                GlassPreferenceGroup(stringResource(R.string.title_configuration_backup_restore)) {
+                GlassPreferenceGroup(stringResource(R.string.title_advanced)) {
                     SettingsMenuItem(
                         icon = painterResource(R.drawable.ic_backup_24dp),
                         title = stringResource(R.string.title_configuration_backup),
@@ -409,8 +412,6 @@ fun BackupScreen(
                         title = stringResource(R.string.relay_backup_preview_zip),
                         onClick = { showRestoreDialog = true },
                     )
-                }
-                GlassPreferenceGroup(stringResource(R.string.title_advanced)) {
                     SettingsMenuItem(
                         icon = painterResource(R.drawable.ic_settings_24dp),
                         title = stringResource(R.string.title_webdav_config_setting),

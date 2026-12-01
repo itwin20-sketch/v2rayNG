@@ -79,7 +79,7 @@ internal object RelayBackupInspection {
                 preset.asJsonObject.getAsJsonArray("packages")?.forEach { packageNames.add(it.asString) }
             }
         }
-        require(packageNames.size <= MAX_RECORDS && packageNames.all(packagePattern::matches))
+        require(packageNames.size <= MAX_RECORDS && packageNames.all { it == "android" || packagePattern.matches(it) })
         settings[AppConfig.PREF_ROUTING_RULESET]?.asString?.let(rawSources::add)
         payload["customRouting"]?.takeUnless { it.isJsonNull }?.let { rawSources.add(it.toString()) }
         val assets = payload.getAsJsonArray("assetSources")

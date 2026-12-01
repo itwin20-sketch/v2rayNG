@@ -78,7 +78,16 @@ internal object RelayPortableBackup {
             policy.favorites.count(servers::containsKey),
             customRules, hasExternalDependencies, missing,
         )
-        return RelayBackupEnvelope.encode(gson.toJson(payload).encodeToByteArray(), password)
+        return encode(payload, password)
+    }
+
+    internal fun encode(payload: Any, password: CharArray?): ByteArray {
+        val data = gson.toJson(payload).encodeToByteArray()
+        return try {
+            RelayBackupEnvelope.encode(data, password)
+        } finally {
+            data.fill(0)
+        }
     }
 
     internal data class Prepared(val preview: RelayBackupPreview, val state: RelayRestoreState)
@@ -97,12 +106,30 @@ internal object RelayPortableBackup {
         resourceAvailable: (String) -> Boolean = { false },
     ): Prepared {
         val file = ByteArrayOutputStream()
-        copyBounded(input, file, MAX_FILE_BYTES.toLong())
-        val data = RelayBackupEnvelope.decode(file.toByteArray(), password)
+        try {
+            copyBounded(input, file, MAX_FILE_BYTES.toLong())
+        } catch (_: java.io.IOException) {
+            throw RelayBackupReadException(RelayBackupReadException.Reason.Read)
+        } catch (_: IllegalArgumentException) {
+            throw RelayBackupReadException(RelayBackupReadException.Reason.Damaged)
+        }
+        val data = try {
+            RelayBackupEnvelope.decode(file.toByteArray(), password)
+        } catch (error: RelayBackupReadException) {
+            throw error
+        } catch (_: javax.crypto.BadPaddingException) {
+            throw RelayBackupReadException(RelayBackupReadException.Reason.Authentication)
+        } catch (_: IllegalArgumentException) {
+            throw RelayBackupReadException(RelayBackupReadException.Reason.Damaged)
+        }
         try {
             val payload = gson.fromJson(data.decodeToString(throwOnInvalidSequence = true), com.google.gson.JsonObject::class.java)
             return Prepared(RelayBackupInspection.inspect(payload, installed, resourceAvailable, legacy = false),
                 RelayRestoreState.from(payload))
+        } catch (_: java.nio.charset.CharacterCodingException) {
+            throw RelayBackupReadException(RelayBackupReadException.Reason.Content)
+        } catch (_: RuntimeException) {
+            throw RelayBackupReadException(RelayBackupReadException.Reason.Content)
         } finally {
             data.fill(0)
         }

@@ -6,6 +6,7 @@ import com.tencent.mmkv.MMKV
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.dto.entities.WebDavConfig
+import com.v2ray.ang.handler.RelayBackupReadException
 import com.v2ray.ang.handler.RelayPortableBackup
 import com.v2ray.ang.handler.RelayAutomaticBackup
 import com.v2ray.ang.handler.RelayAutoBackupResult
@@ -187,6 +188,7 @@ class BackupViewModel(application: Application) : BaseViewModel(application) {
                 val shared = withContext(Dispatchers.IO) {
                     val bytes = RelayPortableBackup.export(app, password)
                     try {
+                        RelayPortableBackup.preview(bytes.inputStream(), password)
                         if (uri != null) {
                             checkNotNull(app.contentResolver.openOutputStream(uri, "wt")).use { it.write(bytes) }
                             null
@@ -208,6 +210,8 @@ class BackupViewModel(application: Application) : BaseViewModel(application) {
                 else toastSuccess(R.string.toast_success)
             } catch (error: kotlinx.coroutines.CancellationException) {
                 throw error
+            } catch (_: RelayBackupReadException) {
+                toastError(R.string.relay_backup_error_content)
             } catch (_: Exception) {
                 toastError(R.string.toast_failure)
             } finally {
@@ -228,8 +232,14 @@ class BackupViewModel(application: Application) : BaseViewModel(application) {
                 })
             } catch (error: kotlinx.coroutines.CancellationException) {
                 throw error
-            } catch (_: Exception) {
-                toastError(R.string.relay_backup_read_failed)
+            } catch (error: Exception) {
+                toastError(when ((error as? RelayBackupReadException)?.reason) {
+                    RelayBackupReadException.Reason.Authentication -> R.string.relay_backup_error_authentication
+                    RelayBackupReadException.Reason.Damaged -> R.string.relay_backup_error_damaged
+                    RelayBackupReadException.Reason.Unsupported -> R.string.relay_backup_error_format
+                    RelayBackupReadException.Reason.Content -> R.string.relay_backup_error_content
+                    RelayBackupReadException.Reason.Read, null -> R.string.relay_backup_error_io
+                })
             } finally {
                 password?.fill('\u0000')
             }

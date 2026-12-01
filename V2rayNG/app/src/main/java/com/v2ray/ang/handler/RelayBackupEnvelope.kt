@@ -11,6 +11,10 @@ import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.PBEKeySpec
 import javax.crypto.spec.SecretKeySpec
 
+internal class RelayBackupReadException(val reason: Reason) : IllegalArgumentException() {
+    enum class Reason { Damaged, Unsupported, Authentication, Read, Content }
+}
+
 internal object RelayBackupEnvelope {
     const val VERSION = 1
     const val MAX_PAYLOAD_BYTES = 32 * 1024 * 1024
@@ -58,10 +62,10 @@ internal object RelayBackupEnvelope {
         require(file.size in (HEADER_BYTES + 1 + TAG_BYTES)..(HEADER_BYTES + MAX_PAYLOAD_BYTES + CHECKSUM_BYTES))
         val header = file.copyOfRange(0, HEADER_BYTES)
         val fields = ByteBuffer.wrap(header)
-        require(fields.int == MAGIC) { "Invalid backup signature" }
-        require(fields.get().toInt() == VERSION) { "Unsupported backup version" }
+        if (fields.int != MAGIC) throw RelayBackupReadException(RelayBackupReadException.Reason.Unsupported)
+        if (fields.get().toInt() != VERSION) throw RelayBackupReadException(RelayBackupReadException.Reason.Unsupported)
         val mode = fields.get().toInt()
-        require(mode == PLAIN || mode == ENCRYPTED) { "Unsupported backup protection" }
+        if (mode != PLAIN && mode != ENCRYPTED) throw RelayBackupReadException(RelayBackupReadException.Reason.Unsupported)
         val iterations = fields.int
         val payloadBytes = fields.int
         require(payloadBytes in 1..MAX_PAYLOAD_BYTES)
@@ -70,7 +74,7 @@ internal object RelayBackupEnvelope {
         if (mode == ENCRYPTED) {
             require(iterations in MIN_ITERATIONS..MAX_ITERATIONS)
             require(file.size == HEADER_BYTES + payloadBytes + TAG_BYTES)
-            require(password != null && password.isNotEmpty()) { "Password required" }
+            if (password == null || password.isEmpty()) throw RelayBackupReadException(RelayBackupReadException.Reason.Authentication)
             return cipher(Cipher.DECRYPT_MODE, password, salt, nonce, iterations, header)
                 .doFinal(file, HEADER_BYTES, payloadBytes + TAG_BYTES)
         }
