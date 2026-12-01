@@ -68,8 +68,8 @@ android {
             if (glassRelease.get()) {
                 applicationIdSuffix = ".glass"
                 resValue("string", "shortcut_target_package", "com.v2ray.ang.glass")
-                versionName = "1.8.10"
-                versionCode = 786
+                versionName = "1.8.11"
+                versionCode = 787
             }
             buildConfigField("String", "DISTRIBUTION", "\"Play Store\"")
         }
