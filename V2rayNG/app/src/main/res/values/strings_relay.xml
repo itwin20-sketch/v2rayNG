@@ -200,4 +200,12 @@
     <string name="relay_tool_dns">DNS check</string>
     <string name="relay_vpn_tunnel_running">VPN tunnel running</string>
     <string name="relay_sc_mode_status">Mode: %1$s</string>
+    <string name="relay_switch_journal">Switching log</string>
+    <string name="relay_journal_server">Server %1$d</string>
+    <string name="relay_journal_launch_failure">Core could not start</string>
+    <string name="relay_journal_cancelled">Attempt cancelled or superseded</string>
+    <string name="relay_journal_verified">Internet check passed</string>
+    <string name="relay_journal_unverified">Tunnel started, internet unverified</string>
+    <string name="relay_journal_entry">%1$s\nNetwork: %2$s · Mode: %3$s\nPrevious: %4$s · Target: %5$s\nRunning: %6$s\nTrigger: %7$s\nResult: %8$s\nFailure: %9$s</string>
+    <string name="relay_journal_clear">Clear the switching log?</string>
 </resources>

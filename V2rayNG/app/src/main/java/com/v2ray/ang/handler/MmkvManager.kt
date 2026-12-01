@@ -14,6 +14,7 @@ import com.tencent.mmkv.MMKVLogLevel
 import com.tencent.mmkv.MMKVRecoverStrategic
 import com.v2ray.ang.AppConfig.DEFAULT_SUBSCRIPTION_ID
 import com.v2ray.ang.AppConfig.PREF_CONNECTION_PROFILES
+import com.v2ray.ang.AppConfig.PREF_SMART_JOURNAL
 import com.v2ray.ang.AppConfig.PREF_IS_BOOTED
 import com.v2ray.ang.AppConfig.PREF_ROUTING_RULESET
 import com.v2ray.ang.AppConfig.TAG
@@ -99,6 +100,15 @@ object MmkvManager {
             val previous = settingsStorage.decodeString(PREF_CONNECTION_PROFILES)
             val next = update(previous)
             next.takeIf { it == previous || settingsStorage.encode(PREF_CONNECTION_PROFILES, it) }
+        } finally {
+            settingsStorage.unlock()
+        }
+    }
+
+    internal fun updateSmartJournal(update: (String) -> String): Boolean = synchronized(settingsStorage) {
+        settingsStorage.lock()
+        try {
+            settingsStorage.encode(PREF_SMART_JOURNAL, update(settingsStorage.decodeString(PREF_SMART_JOURNAL).orEmpty()))
         } finally {
             settingsStorage.unlock()
         }

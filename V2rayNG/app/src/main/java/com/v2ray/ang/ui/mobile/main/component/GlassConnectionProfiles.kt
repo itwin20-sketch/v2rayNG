@@ -2,6 +2,8 @@ package com.v2ray.ang.ui.mobile.main.component
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -195,6 +197,7 @@ private fun ProfileEditor(
     var trustedInput by rememberSaveable { mutableStateOf("") }
     var renamingWifi by rememberSaveable { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
+    var showJournal by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val serverNames = remember(state.servers) { state.servers.associateBy(ProfileServer::guid) }
     val rules = draft.rules(editing)
@@ -209,7 +212,10 @@ private fun ProfileEditor(
             contentPadding = PaddingValues(bottom = 6.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            if (inlineEditor) item { SmartProfileOverview(state, palette, serverNames, onAndroidSettings) }
+            if (inlineEditor) item {
+                SmartProfileOverview(state, palette, serverNames, onAndroidSettings)
+                SettingsMenuItem(title = stringResource(R.string.relay_switch_journal), onClick = { showJournal = true })
+            }
             item {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     for (option in listOf(ProfileMode.Wifi, ProfileMode.Mobile)) {
@@ -423,6 +429,7 @@ private fun ProfileEditor(
     } else {
         ProfileDialog(stringResource(R.string.profile_setup), palette, { if (!saving) onClose() }, content)
     }
+    if (showJournal) SwitchJournalDialog(palette) { showJournal = false }
     when (picker) {
         "primary", "reserve" -> ProfileServerPicker(
             state.servers.filter { picker != "reserve" || it.guid != rules.primary },
@@ -748,6 +755,73 @@ private fun ExcludedCountriesDialog(
         }
         TextButton(onClick = onClose) { Text(stringResource(R.string.browser_done)) }
     }
+}
+
+@Composable
+private fun SwitchJournalDialog(palette: GlassPalette, onClose: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val revision by SmartJournal.revision.collectAsStateWithLifecycle()
+    val entries by produceState(emptyList<SmartJournalEntry>(), revision) { value = SmartJournal.read() }
+    var confirmClear by remember { mutableStateOf(false) }
+    val aliases = mutableMapOf<String, Int>()
+    fun server(id: String?) = id?.let { context.getString(R.string.relay_journal_server,
+        aliases.getOrPut(it) { aliases.size + 1 }) } ?: "—"
+    val formatter = DateFormat.getDateTimeInstance()
+    val body = entries.joinToString("\n\n") { entry ->
+        val reason = when (entry.reason) {
+            SmartProbe.Dns -> R.string.relay_sc_dns
+            SmartProbe.Server -> R.string.relay_sc_server
+            SmartProbe.Request -> R.string.relay_sc_request
+            else -> if (entry.to != null) R.string.relay_sc_handover else entry.event.label()
+        }
+        val refusal = when (entry.failure) {
+            com.v2ray.ang.vm.SmartJournalFailure.Protection -> R.string.profile_protection_required
+            com.v2ray.ang.vm.SmartJournalFailure.Exhausted -> R.string.smart_event_exhausted
+            com.v2ray.ang.vm.SmartJournalFailure.NoNetwork -> R.string.smart_no_internet
+            com.v2ray.ang.vm.SmartJournalFailure.Launch -> R.string.relay_journal_launch_failure
+            com.v2ray.ang.vm.SmartJournalFailure.Cancelled -> R.string.relay_journal_cancelled
+            com.v2ray.ang.vm.SmartJournalFailure.Dns -> R.string.relay_sc_dns
+            com.v2ray.ang.vm.SmartJournalFailure.Server -> R.string.relay_sc_server
+            com.v2ray.ang.vm.SmartJournalFailure.Request -> R.string.relay_sc_request
+            null -> null
+        }
+        val result = when {
+            entry.verified == true -> R.string.relay_journal_verified
+            entry.failure == null && entry.actual != null && entry.actual == entry.to &&
+                entry.event in setOf(SmartEvent.SwitchedWifi, SmartEvent.SwitchedMobile, SmartEvent.ReserveConnected, SmartEvent.StartedUnverified) ->
+                R.string.relay_journal_unverified
+            else -> entry.event.label()
+        }
+        context.getString(R.string.relay_journal_entry, formatter.format(Date(entry.time)),
+            entry.network?.let { context.getString(it.title()) } ?: "—",
+            entry.mode?.let { context.getString(it.title()) } ?: "—",
+            server(entry.from), server(entry.to), server(entry.actual), context.getString(reason),
+            context.getString(result), refusal?.let(context::getString) ?: "—")
+    }
+    ProfileDialog(stringResource(R.string.relay_switch_journal), palette, onClose) {
+        Text(body.ifEmpty { stringResource(R.string.smart_history_empty) },
+            Modifier.fillMaxWidth().heightIn(max = 320.dp).verticalScroll(rememberScrollState()),
+            color = palette.foreground, style = MaterialTheme.typography.bodySmall)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            TextButton(enabled = body.isNotEmpty(), onClick = { com.v2ray.ang.util.Utils.setClipboard(context, body) }) {
+                Text(stringResource(android.R.string.copy))
+            }
+            TextButton(enabled = body.isNotEmpty(), onClick = { confirmClear = true }) {
+                Text(stringResource(R.string.action_clear))
+            }
+        }
+    }
+    if (confirmClear) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { confirmClear = false },
+        title = { Text(stringResource(R.string.relay_journal_clear)) },
+        confirmButton = { TextButton(onClick = { confirmClear = false; scope.launch { SmartJournal.clear() } }) {
+            Text(stringResource(R.string.action_clear))
+        } },
+        dismissButton = { TextButton(onClick = { confirmClear = false }) {
+            Text(stringResource(android.R.string.cancel))
+        } },
+    )
 }
 
 @Composable

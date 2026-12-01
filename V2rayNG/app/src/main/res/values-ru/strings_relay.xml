@@ -200,4 +200,12 @@
     <string name="relay_tool_dns">Проверка DNS</string>
     <string name="relay_vpn_tunnel_running">VPN-туннель запущен</string>
     <string name="relay_sc_mode_status">Режим: %1$s</string>
+    <string name="relay_switch_journal">Журнал переключений</string>
+    <string name="relay_journal_server">Сервер %1$d</string>
+    <string name="relay_journal_launch_failure">Ядро не запустилось</string>
+    <string name="relay_journal_cancelled">Попытка отменена или устарела</string>
+    <string name="relay_journal_verified">Доступ в интернет подтверждён</string>
+    <string name="relay_journal_unverified">Туннель запущен, интернет не подтверждён</string>
+    <string name="relay_journal_entry">%1$s\nСеть: %2$s · Режим: %3$s\nПредыдущий: %4$s · Назначенный: %5$s\nЗапущенный: %6$s\nПричина переключения: %7$s\nРезультат: %8$s\nПричина отказа: %9$s</string>
+    <string name="relay_journal_clear">Очистить журнал переключений?</string>
 </resources>
