@@ -111,98 +111,110 @@ object MmkvManager {
         }
     }
 
-    internal fun portableBackupSettings(): Map<String, Any> = buildMap {
-        val strings = listOf(
-            AppConfig.PREF_LOCAL_DNS_PORT,
-            AppConfig.PREF_VPN_DNS,
-            AppConfig.PREF_VPN_BYPASS_LAN,
-            AppConfig.PREF_VPN_INTERFACE_ADDRESS_CONFIG_INDEX,
-            AppConfig.PREF_VPN_MTU,
-            AppConfig.PREF_ROUTING_DOMAIN_STRATEGY,
-            AppConfig.PREF_ROUTING_RULESET,
-            AppConfig.PREF_MUX_CONCURRENCY,
-            AppConfig.PREF_MUX_XUDP_CONCURRENCY,
-            AppConfig.PREF_MUX_XUDP_QUIC,
-            AppConfig.PREF_FRAGMENT_PACKETS,
-            AppConfig.PREF_FRAGMENT_LENGTH,
-            AppConfig.PREF_FRAGMENT_INTERVAL,
-            AppConfig.PREF_FRAGMENT_MAXSPLIT,
-            AppConfig.PREF_HYSTERIA_PORT_HOPPING_INTERVAL,
-            AppConfig.PREF_OBSERVATORY_LEAST_PING_INTERVAL,
-            AppConfig.PREF_OBSERVATORY_LEAST_LOAD_INTERVAL,
-            AppConfig.PREF_OBSERVATORY_LEAST_LOAD_METHOD,
-            AppConfig.PREF_OBSERVATORY_LEAST_LOAD_SAMPLING,
-            AppConfig.PREF_OBSERVATORY_LEAST_LOAD_TIMEOUT,
-            AppConfig.PREF_HOME_LAYOUT,
-            AppConfig.PREF_CONNECTION_PROFILES,
-            AppConfig.PREF_SERVICE_LAYOUT,
-            AppConfig.PREF_SERVER_BROWSER,
-            AppConfig.PREF_LANGUAGE,
-            AppConfig.PREF_UI_MODE_NIGHT,
-            AppConfig.PREF_SOCKS_PORT,
-            AppConfig.PREF_SOCKS_USERNAME,
-            AppConfig.PREF_SOCKS_PASSWORD,
-            AppConfig.PREF_REMOTE_DNS,
-            AppConfig.PREF_DOMESTIC_DNS,
-            AppConfig.PREF_DNS_HOSTS,
-            AppConfig.PREF_DELAY_TEST_URL,
-            AppConfig.PREF_IP_API_URL,
-            AppConfig.PREF_LOGLEVEL,
-            AppConfig.PREF_OUTBOUND_DOMAIN_RESOLVE_METHOD,
-            AppConfig.PREF_MODE,
-            AppConfig.PREF_CHECK_UPDATE_PRE_RELEASE,
-            AppConfig.PREF_GEO_FILES_SOURCES,
-            AppConfig.PREF_HEV_TUNNEL_LOGLEVEL,
-            AppConfig.PREF_HEV_TUNNEL_RW_TIMEOUT,
-            AppConfig.PREF_AUTO_REMOVE_INVALID_AFTER_TEST,
-            AppConfig.PREF_PING_METHOD,
-            AppConfig.PREF_PING_TIMEOUT,
-            AppConfig.PREF_REAL_PING_CONCURRENCY,
-            "relay_smart_app_presets_v1", "relay_ota_skip", RECENT_SERVERS_KEY,
-        )
-        val switches = listOf(
-            AppConfig.PREF_SNIFFING_ENABLED,
-            AppConfig.PREF_ROUTE_ONLY_ENABLED,
-            AppConfig.PREF_PER_APP_PROXY,
-            AppConfig.PREF_BYPASS_APPS,
-            AppConfig.PREF_LOCAL_DNS_ENABLED,
-            AppConfig.PREF_FAKE_DNS_ENABLED,
-            AppConfig.PREF_APPEND_HTTP_PROXY,
-            AppConfig.PREF_MUX_ENABLED,
-            AppConfig.PREF_FRAGMENT_ENABLED,
-            AppConfig.PREF_RELAY_COMPACT_CATALOG,
-            AppConfig.PREF_RELAY_TAB_SWIPES,
-            AppConfig.PREF_RELAY_SECURE_SCREEN,
-            AppConfig.PREF_RELAY_GESTURES,
-            AppConfig.PREF_RELAY_HAPTICS,
-            AppConfig.PREF_SPEED_ENABLED,
-            AppConfig.PREF_DOCTOR_MONITOR,
-            AppConfig.PREF_CONFIRM_REMOVE,
-            AppConfig.PREF_DOUBLE_COLUMN_DISPLAY,
-            AppConfig.PREF_GROUP_ALL_DISPLAY,
-            AppConfig.PREF_DYNAMIC_COLOR,
-            AppConfig.PREF_IPV6_ENABLED,
-            AppConfig.PREF_PREFER_IPV6,
-            AppConfig.PREF_PROXY_SHARING,
-            AppConfig.PREF_ENABLE_LOCAL_PROXY,
-            AppConfig.PREF_DYNAMIC_SOCKS_PORT,
-            AppConfig.PREF_SOCKS_ENABLE_UDP,
-            AppConfig.PREF_DNS_VALIDATE_REGION,
-            AppConfig.PREF_DNS_PARALLEL_QUERY,
-            AppConfig.PREF_DNS_SERVE_STALE,
-            AppConfig.PREF_ROOT_MODE_ENABLE,
-            AppConfig.PREF_ROOT_LAN_SHARING,
-            AppConfig.PREF_USE_HEV_TUNNEL,
-            AppConfig.PREF_UPDATE_SUBSCRIPTION,
-            AppConfig.PREF_AUTO_TEST_AFTER_UPDATE_SUBSCRIPTION,
-            AppConfig.PREF_AUTO_SORT_AFTER_TEST,
-            AppConfig.PREF_PING_UNAVAILABLE_LAST,
-            "relay_ota_automatic",
-        )
-        strings.forEach { key -> decodeSettingsString(key)?.let { put(key, it) } }
-        switches.forEach { key -> if (settingsStorage.containsKey(key)) put(key, decodeSettingsBool(key)) }
-        decodeSettingsStringSet(AppConfig.PREF_PER_APP_PROXY_SET)?.let { put(AppConfig.PREF_PER_APP_PROXY_SET, it.sorted()) }
-        decodeSettingsStringSet(AppConfig.PREF_FAVORITE_SERVERS)?.let { put(AppConfig.PREF_FAVORITE_SERVERS, it.toList()) }
+    internal fun portableBackupSettings(): Map<String, Any> = readPortableSettings(settingsStorage)
+
+    private val portableStrings = listOf(
+        AppConfig.PREF_LOCAL_DNS_PORT,
+        AppConfig.PREF_VPN_DNS,
+        AppConfig.PREF_VPN_BYPASS_LAN,
+        AppConfig.PREF_VPN_INTERFACE_ADDRESS_CONFIG_INDEX,
+        AppConfig.PREF_VPN_MTU,
+        AppConfig.PREF_ROUTING_DOMAIN_STRATEGY,
+        AppConfig.PREF_ROUTING_RULESET,
+        AppConfig.PREF_MUX_CONCURRENCY,
+        AppConfig.PREF_MUX_XUDP_CONCURRENCY,
+        AppConfig.PREF_MUX_XUDP_QUIC,
+        AppConfig.PREF_FRAGMENT_PACKETS,
+        AppConfig.PREF_FRAGMENT_LENGTH,
+        AppConfig.PREF_FRAGMENT_INTERVAL,
+        AppConfig.PREF_FRAGMENT_MAXSPLIT,
+        AppConfig.PREF_HYSTERIA_PORT_HOPPING_INTERVAL,
+        AppConfig.PREF_OBSERVATORY_LEAST_PING_INTERVAL,
+        AppConfig.PREF_OBSERVATORY_LEAST_LOAD_INTERVAL,
+        AppConfig.PREF_OBSERVATORY_LEAST_LOAD_METHOD,
+        AppConfig.PREF_OBSERVATORY_LEAST_LOAD_SAMPLING,
+        AppConfig.PREF_OBSERVATORY_LEAST_LOAD_TIMEOUT,
+        AppConfig.PREF_HOME_LAYOUT,
+        AppConfig.PREF_CONNECTION_PROFILES,
+        AppConfig.PREF_SERVICE_LAYOUT,
+        AppConfig.PREF_SERVER_BROWSER,
+        AppConfig.PREF_LANGUAGE,
+        AppConfig.PREF_UI_MODE_NIGHT,
+        AppConfig.PREF_SOCKS_PORT,
+        AppConfig.PREF_SOCKS_USERNAME,
+        AppConfig.PREF_SOCKS_PASSWORD,
+        AppConfig.PREF_REMOTE_DNS,
+        AppConfig.PREF_DOMESTIC_DNS,
+        AppConfig.PREF_DNS_HOSTS,
+        AppConfig.PREF_DELAY_TEST_URL,
+        AppConfig.PREF_IP_API_URL,
+        AppConfig.PREF_LOGLEVEL,
+        AppConfig.PREF_OUTBOUND_DOMAIN_RESOLVE_METHOD,
+        AppConfig.PREF_MODE,
+        AppConfig.PREF_CHECK_UPDATE_PRE_RELEASE,
+        AppConfig.PREF_GEO_FILES_SOURCES,
+        AppConfig.PREF_HEV_TUNNEL_LOGLEVEL,
+        AppConfig.PREF_HEV_TUNNEL_RW_TIMEOUT,
+        AppConfig.PREF_AUTO_REMOVE_INVALID_AFTER_TEST,
+        AppConfig.PREF_PING_METHOD,
+        AppConfig.PREF_PING_TIMEOUT,
+        AppConfig.PREF_REAL_PING_CONCURRENCY,
+        "relay_smart_app_presets_v1", "relay_ota_skip", RECENT_SERVERS_KEY,
+    )
+    private val portableSwitches = listOf(
+        AppConfig.PREF_SNIFFING_ENABLED,
+        AppConfig.PREF_ROUTE_ONLY_ENABLED,
+        AppConfig.PREF_PER_APP_PROXY,
+        AppConfig.PREF_BYPASS_APPS,
+        AppConfig.PREF_LOCAL_DNS_ENABLED,
+        AppConfig.PREF_FAKE_DNS_ENABLED,
+        AppConfig.PREF_APPEND_HTTP_PROXY,
+        AppConfig.PREF_MUX_ENABLED,
+        AppConfig.PREF_FRAGMENT_ENABLED,
+        AppConfig.PREF_RELAY_COMPACT_CATALOG,
+        AppConfig.PREF_RELAY_TAB_SWIPES,
+        AppConfig.PREF_RELAY_SECURE_SCREEN,
+        AppConfig.PREF_RELAY_GESTURES,
+        AppConfig.PREF_RELAY_HAPTICS,
+        AppConfig.PREF_SPEED_ENABLED,
+        AppConfig.PREF_DOCTOR_MONITOR,
+        AppConfig.PREF_CONFIRM_REMOVE,
+        AppConfig.PREF_DOUBLE_COLUMN_DISPLAY,
+        AppConfig.PREF_GROUP_ALL_DISPLAY,
+        AppConfig.PREF_DYNAMIC_COLOR,
+        AppConfig.PREF_IPV6_ENABLED,
+        AppConfig.PREF_PREFER_IPV6,
+        AppConfig.PREF_PROXY_SHARING,
+        AppConfig.PREF_ENABLE_LOCAL_PROXY,
+        AppConfig.PREF_DYNAMIC_SOCKS_PORT,
+        AppConfig.PREF_SOCKS_ENABLE_UDP,
+        AppConfig.PREF_DNS_VALIDATE_REGION,
+        AppConfig.PREF_DNS_PARALLEL_QUERY,
+        AppConfig.PREF_DNS_SERVE_STALE,
+        AppConfig.PREF_ROOT_MODE_ENABLE,
+        AppConfig.PREF_ROOT_LAN_SHARING,
+        AppConfig.PREF_USE_HEV_TUNNEL,
+        AppConfig.PREF_UPDATE_SUBSCRIPTION,
+        AppConfig.PREF_AUTO_TEST_AFTER_UPDATE_SUBSCRIPTION,
+        AppConfig.PREF_AUTO_SORT_AFTER_TEST,
+        AppConfig.PREF_PING_UNAVAILABLE_LAST,
+        "relay_ota_automatic",
+    )
+
+    internal fun isPortableSetting(key: String, value: com.google.gson.JsonElement): Boolean = when (key) {
+        in portableStrings -> value.isJsonPrimitive && value.asJsonPrimitive.isString
+        in portableSwitches -> value.isJsonPrimitive && value.asJsonPrimitive.isBoolean
+        AppConfig.PREF_PER_APP_PROXY_SET, AppConfig.PREF_FAVORITE_SERVERS ->
+            value.isJsonArray && value.asJsonArray.size() <= 20_000 &&
+                value.asJsonArray.all { it.isJsonPrimitive && it.asJsonPrimitive.isString && it.asString.length <= 255 }
+        else -> false
+    }
+
+    private fun readPortableSettings(store: MMKV): Map<String, Any> = buildMap {
+        portableStrings.forEach { key -> store.decodeString(key)?.let { put(key, it) } }
+        portableSwitches.forEach { key -> if (store.containsKey(key)) put(key, store.decodeBool(key)) }
+        store.decodeStringSet(AppConfig.PREF_PER_APP_PROXY_SET)?.let { put(AppConfig.PREF_PER_APP_PROXY_SET, it.sorted()) }
+        store.decodeStringSet(AppConfig.PREF_FAVORITE_SERVERS)?.let { put(AppConfig.PREF_FAVORITE_SERVERS, it.toList()) }
     }
 
     internal fun portableBackupCatalog(): Triple<List<SubscriptionCache>, Map<String, List<String>>, Map<String, RelayBackupServer>> =
@@ -217,6 +229,62 @@ object MmkvManager {
             }
             Triple(subscriptions, order, servers)
         }
+
+    internal fun readLegacyBackup(directory: java.io.File): RelayPortableBackup.Payload {
+        val opened = mutableListOf<MMKV>()
+        fun store(id: String): MMKV? {
+            val data = directory.resolve(id)
+            if (!data.exists()) return null
+            check(data.isFile && directory.resolve("$id.crc").isFile)
+            check(MMKV.isFileValid(id, directory.absolutePath))
+            return checkNotNull(MMKV.mmkvWithID(id, MMKV.SINGLE_PROCESS_MODE, null, directory.absolutePath))
+                .also(opened::add)
+        }
+
+        return try {
+            val main = store(ID_MAIN)
+            val subscriptions = store(ID_SUB)
+            val profiles = store(ID_PROFILE_FULL_CONFIG)
+            val raw = store(ID_SERVER_RAW)
+            val affiliation = store(ID_SERVER_AFF)
+            val assetUrls = store(ID_ASSET)
+            val settings = store(ID_SETTING)
+            check(opened.isNotEmpty())
+            fun index(key: String) = main?.decodeString(key)?.let {
+                checkNotNull(JsonUtil.fromJsonSafe(it, Array<String>::class.java)).toList()
+            }.orEmpty()
+            val ids = index(KEY_SUB_IDS).ifEmpty { subscriptions?.allKeys().orEmpty().toList() }
+            val subscriptionsList = ids.map { id ->
+                SubscriptionCache(id, checkNotNull(JsonUtil.fromJsonSafe(
+                    checkNotNull(subscriptions?.decodeString(id)), SubscriptionItem::class.java,
+                )))
+            }
+            val order = (listOf(DEFAULT_SUBSCRIPTION_ID) + ids).distinct().associateWith { index(serverListKey(it)) }
+            val migratedOrder = if (order.values.all(List<String>::isEmpty) && index(KEY_ANG_CONFIGS).isNotEmpty()) {
+                mapOf(DEFAULT_SUBSCRIPTION_ID to index(KEY_ANG_CONFIGS)) + order.filterKeys { it != DEFAULT_SUBSCRIPTION_ID }
+            } else order
+            val servers = migratedOrder.values.flatten().distinct().associateWith { guid ->
+                val profile = checkNotNull(JsonUtil.fromJsonSafe(
+                    checkNotNull(profiles?.decodeString(guid)), ProfileItem::class.java,
+                ))
+                RelayBackupServer(profile, raw?.decodeString(guid), settings?.decodeString("relay_server_alias_$guid"),
+                    affiliation?.decodeString(guid)?.let { JsonUtil.fromJsonSafe(it, ServerAffiliationInfo::class.java) })
+            }
+            val preferences = settings?.let(::readPortableSettings).orEmpty()
+            val assets = assetUrls?.allKeys().orEmpty().map { id ->
+                AssetUrlCache(id, checkNotNull(JsonUtil.fromJsonSafe(
+                    checkNotNull(assetUrls?.decodeString(id)), AssetUrlItem::class.java,
+                )))
+            }
+            RelayPortableBackup.Payload(
+                directory.lastModified(), null, subscriptionsList, migratedOrder, servers, preferences,
+                assets, main?.decodeString(KEY_SELECTED_SERVER), 0, null,
+                assets.isNotEmpty() || servers.values.any { it.raw != null }, 0,
+            )
+        } finally {
+            opened.asReversed().forEach(MMKV::close)
+        }
+    }
 
     private const val RECENT_SERVERS_KEY = "relay_recent_servers"
     private val recentServerDispatcher = Dispatchers.IO.limitedParallelism(1)

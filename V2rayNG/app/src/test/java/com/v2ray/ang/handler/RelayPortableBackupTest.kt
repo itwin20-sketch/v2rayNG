@@ -13,14 +13,29 @@ class RelayPortableBackupTest {
     fun previewsCountsWithoutExposingProfileContents() {
         val payload = """
             {"createdAt":1000,"appVersion":"1.8.9","favorites":1,"resourceWarning":true,"missingResources":1,
-             "servers":{"kept-guid":{"raw":"private"}},"subscriptions":[{}],
-             "settings":{"pref_connection_profiles":"private"}}
+             "servers":{"kept-guid":{"profile":{"subscriptionId":"subscription-id","configType":"CUSTOM"},
+                "raw":"{\"routing\":{\"domain\":[\"ext:site.dat:example\"]}}"}},
+             "subscriptions":[{"guid":"subscription-id","subscription":{"enabled":true}}],
+             "serverOrder":{"__default_subscription__":[],"subscription-id":["kept-guid"]},
+             "assetSources":[],
+             "settings":{"pref_favorite_servers":["kept-guid"],"pref_per_app_proxy_set":["org.example.app"],
+               "pref_connection_profiles":"{\"version\":1,\"wifi\":{\"primary\":\"kept-guid\"}}"}}
         """.trimIndent()
         val file = RelayBackupEnvelope.encode(payload.encodeToByteArray(), null)
         assertEquals(
-            RelayBackupPreview(1000, "1.8.9", 1, 1, 1, true, true, 1),
-            RelayPortableBackup.preview(file.inputStream(), null),
+            RelayBackupPreview(1000, "1.8.9", 1, 1, 1, true, true, 1, missingApps = 1),
+            RelayPortableBackup.preview(file.inputStream(), null, emptySet()),
         )
+        for (invalid in listOf(
+            payload.replace("subscription-id\",\"configType", "other-group\",\"configType"),
+            payload.replace("pref_per_app_proxy_set", "pref_vpn_stop_token"),
+            payload.replace("\"assetSources\":[]", "\"assetSources\":[{}]"),
+        )) {
+            val invalidFile = RelayBackupEnvelope.encode(invalid.encodeToByteArray(), null)
+            assertThrows(RuntimeException::class.java) {
+                RelayPortableBackup.preview(invalidFile.inputStream(), null)
+            }
+        }
         assertThrows(IllegalArgumentException::class.java) {
             RelayPortableBackup.preview(file.copyOf(file.size - 1).inputStream(), null)
         }

@@ -291,4 +291,11 @@
     <string name="relay_backup_plain_warning">Anyone with this file can read subscription links, VPN credentials and trusted network names. Continue?</string>
     <string name="relay_backup_read_failed">Could not read the backup. Check the password and file.</string>
     <string name="relay_backup_missing_resources">Resource files missing when the backup was created: %1$d</string>
+    <string name="relay_backup_preview_zip">Preview ZIP or WebDAV backup</string>
+    <string name="relay_backup_legacy">Legacy ZIP backup</string>
+    <string name="relay_backup_missing_here">Required resource files missing on this device: %1$d</string>
+    <string name="relay_backup_missing_apps">Apps not found on this device: %1$d</string>
+    <string name="relay_backup_missing_profiles">Smart Connect points to missing servers: %1$d</string>
+    <string name="relay_backup_missing_favorites">Favorite servers missing from the backup: %1$d</string>
+    <string name="relay_backup_preview_only">Preview only. Your current data has not changed.</string>
 </resources>

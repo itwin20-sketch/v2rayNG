@@ -9,9 +9,10 @@ import com.v2ray.ang.dto.entities.WebDavConfig
 import com.v2ray.ang.handler.RelayPortableBackup
 import com.v2ray.ang.handler.RelayBackupPreview
 import com.v2ray.ang.handler.MmkvManager
-import com.v2ray.ang.handler.SettingsChangeManager
 import com.v2ray.ang.handler.WebDavManager
 import com.v2ray.ang.util.LogUtil
+import com.v2ray.ang.util.AppManagerUtil
+import com.v2ray.ang.util.Utils
 import com.v2ray.ang.util.ZipUtil
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,7 +31,6 @@ class BackupViewModel(application: Application) : BaseViewModel(application) {
 
     sealed interface BackupViewModelEvent : ViewModelEvent {
         data class ShareFile(val filePath: String) : BackupViewModelEvent
-        object RestoreSuccess : BackupViewModelEvent
     }
 
     private val _preview = MutableStateFlow<RelayBackupPreview?>(null)
@@ -95,7 +95,11 @@ class BackupViewModel(application: Application) : BaseViewModel(application) {
         launchLoading {
             try {
                 _preview.value = withContext(Dispatchers.IO) {
-                    checkNotNull(app.contentResolver.openInputStream(uri)).use { RelayPortableBackup.preview(it, password) }
+                    val installed = installedPackages()
+                    val assets = File(Utils.userAssetPath(app))
+                    checkNotNull(app.contentResolver.openInputStream(uri)).use { input ->
+                        RelayPortableBackup.preview(input, password, installed) { name -> File(assets, name).isFile }
+                    }
                 }
             } catch (error: kotlinx.coroutines.CancellationException) {
                 throw error
@@ -178,34 +182,25 @@ class BackupViewModel(application: Application) : BaseViewModel(application) {
         }
     }
 
-    fun restoreFromUri(cacheDir: File, uri: Uri) {
+    fun previewLegacyFromUri(uri: Uri) {
         launchLoading {
-            withContext(Dispatchers.IO) {
-                var tempFile: File? = null
-                try {
-                    tempFile = File(cacheDir.absolutePath, "${System.currentTimeMillis()}.zip")
-                    app.contentResolver.openInputStream(uri)?.use { input ->
-                        tempFile.outputStream().use { fileOut ->
-                            input.copyTo(fileOut)
-                        }
-                    } ?: throw IOException("Unable to open input stream for Uri: $uri")
-
-                    val success = performRestore(cacheDir, tempFile)
-                    if (success) {
-                        toastSuccess(R.string.toast_success)
-                        _viewModelEvent.send(BackupViewModelEvent.RestoreSuccess)
-                    } else {
-                        toastError(R.string.toast_failure)
+            try {
+                _preview.value = withContext(Dispatchers.IO) {
+                    val installed = installedPackages()
+                    checkNotNull(app.contentResolver.openInputStream(uri)).use { input ->
+                        RelayPortableBackup.previewLegacy(app, input, installed)
                     }
-                } catch (e: Exception) {
-                    LogUtil.e(AppConfig.TAG, "Error during file restore from Uri", e)
-                    toastError(R.string.toast_failure)
-                } finally {
-                    tempFile?.delete()
                 }
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                toastError(R.string.relay_backup_read_failed)
             }
         }
     }
+
+    private suspend fun installedPackages(): Set<String>? =
+        AppManagerUtil.loadNetworkAppList(app).map { it.packageName }.toSet().takeUnless { it.isEmpty() }
 
     fun backupViaWebDav(cacheDir: File, appName: String) {
         val config = _webDavConfig.value
@@ -247,35 +242,30 @@ class BackupViewModel(application: Application) : BaseViewModel(application) {
         }
     }
 
-    fun restoreViaWebDav(cacheDir: File) {
+    fun previewViaWebDav() {
         val config = _webDavConfig.value
-        if (config == null || (config.baseUrl.isEmpty())) {
+        if (config == null || config.baseUrl.isEmpty()) {
             toastError(R.string.title_webdav_config_setting_unknown)
             return
         }
 
         launchLoading {
-            var target: File? = null
             try {
-                target = File(cacheDir, "download_${System.currentTimeMillis()}.zip")
-                WebDavManager.init(config)
-                val ok = WebDavManager.downloadFile(AppConfig.WEBDAV_BACKUP_FILE_NAME, target)
-                if (!ok) {
-                    toastError(R.string.toast_failure)
-                    return@launchLoading
+                _preview.value = withContext(Dispatchers.IO) {
+                    val file = File.createTempFile("relay-webdav-", ".zip", app.noBackupFilesDir)
+                    try {
+                        WebDavManager.init(config)
+                        check(WebDavManager.downloadFile(AppConfig.WEBDAV_BACKUP_FILE_NAME, file))
+                        val installed = installedPackages()
+                        file.inputStream().use { RelayPortableBackup.previewLegacy(app, it, installed) }
+                    } finally {
+                        file.delete()
+                    }
                 }
-
-                if (performRestore(cacheDir, target)) {
-                    toastSuccess(R.string.toast_success)
-                    _viewModelEvent.send(BackupViewModelEvent.RestoreSuccess)
-                } else {
-                    toastError(R.string.toast_failure)
-                }
-            } catch (e: Exception) {
-                LogUtil.e(AppConfig.TAG, "WebDAV download error", e)
-                toastError(R.string.toast_failure)
-            } finally {
-                target?.delete()
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                toastError(R.string.relay_backup_read_failed)
             }
         }
     }
@@ -300,21 +290,4 @@ class BackupViewModel(application: Application) : BaseViewModel(application) {
             Pair(false, "")
         }
     }
-
-    private suspend fun performRestore(cacheDir: File, zipFile: File): Boolean =
-        withContext(Dispatchers.IO) {
-            val backupDir = File(cacheDir, "restore_${System.nanoTime()}")
-            try {
-                if (!ZipUtil.unzipToFolder(zipFile, backupDir.absolutePath)) {
-                    return@withContext false
-                }
-
-                val count = MMKV.restoreAllFromDirectory(backupDir.absolutePath)
-                SettingsChangeManager.makeSetupGroupTab()
-                SettingsChangeManager.makeRestartService()
-                count > 0
-            } finally {
-                backupDir.deleteRecursively()
-            }
-        }
 }

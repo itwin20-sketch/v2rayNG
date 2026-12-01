@@ -44,7 +44,6 @@ import com.v2ray.ang.AppConfig
 import com.v2ray.ang.BuildConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.dto.entities.WebDavConfig
-import com.v2ray.ang.handler.SettingsManager
 import com.v2ray.ang.ui.mobile.base.HelperBaseComponentActivity
 import com.v2ray.ang.ui.mobile.compose.GlassPreferenceGroup
 import com.v2ray.ang.ui.mobile.compose.GlassSectionControls
@@ -91,10 +90,6 @@ class BackupActivity : HelperBaseComponentActivity() {
                             handleShareFile(event.filePath)
                         }
 
-                        is BackupViewModel.BackupViewModelEvent.RestoreSuccess -> {
-                            SettingsManager.initApp(this@BackupActivity)
-                        }
-
                         else -> {}
                     }
                 }
@@ -123,8 +118,8 @@ class BackupActivity : HelperBaseComponentActivity() {
             onShareClick = { viewModel.shareBackup(cacheDir, getString(R.string.app_name)) },
             onRestoreOptionSelected = { location ->
                 when (location) {
-                    BackupLocation.Local -> restoreViaLocal()
-                    BackupLocation.WebDav -> viewModel.restoreViaWebDav(cacheDir)
+                    BackupLocation.Local -> launchFileChooser { uri -> uri?.let(viewModel::previewLegacyFromUri) }
+                    BackupLocation.WebDav -> viewModel.previewViaWebDav()
                 }
             },
             onCleanupProfiles = viewModel::cleanupProfileStorage,
@@ -155,12 +150,17 @@ class BackupActivity : HelperBaseComponentActivity() {
                 title = { Text(stringResource(R.string.relay_backup_preview)) },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(stringResource(R.string.relay_backup_version, Utils.formatTimestamp(info.createdAt),
-                            info.appVersion, RelayBackupEnvelope.VERSION))
+                        if (info.legacy) Text(stringResource(R.string.relay_backup_legacy))
+                        else Text(stringResource(R.string.relay_backup_version, Utils.formatTimestamp(info.createdAt),
+                            info.appVersion.orEmpty(), RelayBackupEnvelope.VERSION))
                         Text(stringResource(R.string.relay_backup_counts, info.subscriptions, info.servers, info.favorites))
                         Text(stringResource(if (info.smartConnect) R.string.relay_backup_sc_yes else R.string.relay_backup_sc_no))
                         if (info.resourceWarning) Text(stringResource(R.string.relay_backup_resource_warning))
-                        if (info.missingResources > 0) Text(stringResource(R.string.relay_backup_missing_resources, info.missingResources))
+                        if (info.missingResources > 0) Text(stringResource(R.string.relay_backup_missing_here, info.missingResources))
+                        if ((info.missingApps ?: 0) > 0) Text(stringResource(R.string.relay_backup_missing_apps, info.missingApps ?: 0))
+                        if (info.missingProfiles > 0) Text(stringResource(R.string.relay_backup_missing_profiles, info.missingProfiles))
+                        if (info.danglingFavorites > 0) Text(stringResource(R.string.relay_backup_missing_favorites, info.danglingFavorites))
+                        Text(stringResource(R.string.relay_backup_preview_only))
                     }
                 },
                 confirmButton = { TextButton(onClick = viewModel::clearPreview) { Text(stringResource(android.R.string.ok)) } },
@@ -197,13 +197,7 @@ class BackupActivity : HelperBaseComponentActivity() {
         }
     }
 
-    private fun restoreViaLocal() {
-        launchFileChooser { uri ->
-            if (uri != null) {
-                viewModel.restoreFromUri(cacheDir, uri)
-            }
-        }
-    }
+
 }
 
 @Composable
@@ -266,7 +260,7 @@ fun BackupScreen(
                     )
                     SettingsMenuItem(
                         icon = painterResource(R.drawable.ic_restore_24dp),
-                        title = stringResource(R.string.title_configuration_restore),
+                        title = stringResource(R.string.relay_backup_preview_zip),
                         onClick = { showRestoreDialog = true },
                     )
                 }
@@ -301,7 +295,7 @@ fun BackupScreen(
         }
         if (showRestoreDialog) {
             SelectListDialog(
-                title = stringResource(R.string.title_configuration_restore),
+                title = stringResource(R.string.relay_backup_preview_zip),
                 options = BackupLocation.entries,
                 optionText = { stringResource(it.labelRes) },
                 onSelected = { location ->

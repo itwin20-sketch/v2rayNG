@@ -1,7 +1,8 @@
 package com.v2ray.ang.handler
 
 import android.content.Context
-import com.google.gson.Gson
+import com.google.gson.GsonBuilder
+import com.google.gson.Strictness
 import com.google.gson.JsonParser
 import com.google.gson.JsonElement
 import com.v2ray.ang.dto.entities.AssetUrlCache
@@ -12,10 +13,12 @@ import com.v2ray.ang.dto.entities.ServerAffiliationInfo
 import com.v2ray.ang.dto.entities.SubscriptionCache
 import com.v2ray.ang.enums.EConfigType
 import com.v2ray.ang.util.Utils
+import com.v2ray.ang.util.ZipUtil
 import com.v2ray.ang.ui.mobile.main.ServerBrowserPolicy
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
+import java.io.OutputStream
 
 internal data class RelayBackupServer(
     val profile: ProfileItem,
@@ -25,18 +28,22 @@ internal data class RelayBackupServer(
 )
 
 internal data class RelayBackupPreview(
-    val createdAt: Long,
-    val appVersion: String,
+    val createdAt: Long?,
+    val appVersion: String?,
     val subscriptions: Int,
     val servers: Int,
     val favorites: Int,
     val smartConnect: Boolean,
     val resourceWarning: Boolean,
     val missingResources: Int,
+    val missingApps: Int? = null,
+    val missingProfiles: Int = 0,
+    val danglingFavorites: Int = 0,
+    val legacy: Boolean = false,
 )
 
 internal object RelayPortableBackup {
-    private val gson = Gson()
+    private val gson = GsonBuilder().setStrictness(Strictness.STRICT).create()
     private const val MAX_FILE_BYTES = RelayBackupEnvelope.MAX_PAYLOAD_BYTES + 128
 
     fun export(context: Context, password: CharArray?): ByteArray {
@@ -74,32 +81,64 @@ internal object RelayPortableBackup {
         return RelayBackupEnvelope.encode(gson.toJson(payload).encodeToByteArray(), password)
     }
 
-    fun preview(input: InputStream, password: CharArray?): RelayBackupPreview {
+    fun preview(
+        input: InputStream,
+        password: CharArray?,
+        installed: Set<String>? = null,
+        resourceAvailable: (String) -> Boolean = { false },
+    ): RelayBackupPreview {
         val file = ByteArrayOutputStream()
+        copyBounded(input, file, MAX_FILE_BYTES.toLong())
+        val data = RelayBackupEnvelope.decode(file.toByteArray(), password)
+        try {
+            val payload = gson.fromJson(data.decodeToString(throwOnInvalidSequence = true), com.google.gson.JsonObject::class.java)
+            return RelayBackupInspection.inspect(payload, installed, resourceAvailable, legacy = false)
+        } finally {
+            data.fill(0)
+        }
+    }
+
+    private val legacyLimits = ZipUtil.ExtractionLimits(
+        maxArchiveBytes = 32L * 1024 * 1024,
+        maxEntries = 32,
+        maxEntryBytes = 32L * 1024 * 1024,
+        maxTotalBytes = 64L * 1024 * 1024,
+        maxCompressionRatio = 1000.0,
+    )
+
+    fun previewLegacy(context: Context, input: InputStream, installed: Set<String>?): RelayBackupPreview {
+        val directory = File(context.noBackupFilesDir, "relay-legacy-${java.util.UUID.randomUUID()}").also { check(it.mkdir()) }
+        try {
+            val archive = File(directory, "payload.zip")
+            archive.outputStream().use { copyBounded(input, it, legacyLimits.maxArchiveBytes) }
+            val mmkv = File(directory, "stores")
+            ZipUtil.extractArchive(archive, mmkv, legacyLimits)
+            val payload = MmkvManager.readLegacyBackup(mmkv)
+            val assets = File(Utils.userAssetPath(context))
+            return RelayBackupInspection.inspect(gson.toJsonTree(payload).asJsonObject, installed,
+                { name -> File(assets, name).isFile }, legacy = true)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    private fun copyBounded(input: InputStream, output: OutputStream, limit: Long) {
         val buffer = ByteArray(16 * 1024)
+        var remaining = limit
         while (true) {
             val count = input.read(buffer)
             if (count < 0) break
-            require(count <= MAX_FILE_BYTES - file.size())
-            file.write(buffer, 0, count)
+            require(count <= remaining)
+            output.write(buffer, 0, count)
+            remaining -= count
         }
-        val payload = JsonParser.parseString(RelayBackupEnvelope.decode(file.toByteArray(), password).decodeToString()).asJsonObject
-        val date = payload["createdAt"].asLong.also { require(it > 0) }
-        val version = payload["appVersion"].asString.also { require(it.matches(Regex("[0-9][0-9A-Za-z._+-]{0,39}"))) }
-        val servers = payload.getAsJsonObject("servers")
-        val subscriptions = payload.getAsJsonArray("subscriptions")
-        val settings = payload.getAsJsonObject("settings")
-        val favorites = payload["favorites"].asInt.also { require(it in 0..servers.size()) }
-        return RelayBackupPreview(date, version, subscriptions.size(), servers.size(), favorites,
-            settings.has(AppConfig.PREF_CONNECTION_PROFILES), payload["resourceWarning"].asBoolean,
-            payload["missingResources"].asInt.also { require(it >= 0) })
     }
 
     private val EXT_ASSET = Regex("ext:([A-Za-z0-9_][A-Za-z0-9_.-]{0,127}):", RegexOption.IGNORE_CASE)
 
-    private data class Payload(
-        val createdAt: Long,
-        val appVersion: String,
+    internal data class Payload(
+        val createdAt: Long?,
+        val appVersion: String?,
         val subscriptions: List<SubscriptionCache>,
         val serverOrder: Map<String, List<String>>,
         val servers: Map<String, RelayBackupServer>,

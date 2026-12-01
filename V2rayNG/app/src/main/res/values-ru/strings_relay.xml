@@ -291,4 +291,11 @@
     <string name="relay_backup_plain_warning">Любой, у кого есть этот файл, сможет прочитать ссылки подписок, данные доступа к VPN и имена доверенных сетей. Продолжить?</string>
     <string name="relay_backup_read_failed">Не удалось прочитать копию. Проверьте пароль и файл.</string>
     <string name="relay_backup_missing_resources">Файлов ресурсов не найдено при создании копии: %1$d</string>
+    <string name="relay_backup_preview_zip">Просмотреть копию ZIP или WebDAV</string>
+    <string name="relay_backup_legacy">Копия старого формата ZIP</string>
+    <string name="relay_backup_missing_here">Необходимых файлов ресурсов нет на устройстве: %1$d</string>
+    <string name="relay_backup_missing_apps">Приложений не найдено на устройстве: %1$d</string>
+    <string name="relay_backup_missing_profiles">В Smart Connect ссылок на отсутствующие серверы: %1$d</string>
+    <string name="relay_backup_missing_favorites">Избранных серверов нет в копии: %1$d</string>
+    <string name="relay_backup_preview_only">Только просмотр. Текущие данные сохранены.</string>
 </resources>
