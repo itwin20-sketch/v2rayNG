@@ -110,7 +110,7 @@ internal enum class RelaySettingsCategory(
     About(R.string.title_about, R.drawable.ic_about_24dp, 0xFF626239, 0xFFC3C69A),
     Speedtest(R.string.relay_tool_speedtest, R.drawable.ic_relay_ping, 0xFF286378, 0xFF93C5D6, "https://www.speedtest.net/"),
     ConnectionCheck(R.string.relay_tool_connection, R.drawable.ic_relay_globe, 0xFF116B65, 0xFF82C9BD, "https://www.google.com/"),
-    MyIp(R.string.relay_tool_my_ip, R.drawable.ic_privacy_24dp, 0xFF5D4D8C, 0xFFBEB1E0, "https://ipinfo.io/"),
+    MyIp(R.string.relay_tool_my_ip, R.drawable.ic_privacy_24dp, 0xFF5D4D8C, 0xFFBEB1E0, "https://2ip.io/"),
     DnsCheck(R.string.relay_tool_dns, R.drawable.ic_source_code_24dp, 0xFF3D5596, 0xFFA5B8E9, "https://www.dnsleaktest.com/"),
 }
 
