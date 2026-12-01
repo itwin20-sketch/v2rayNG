@@ -21,6 +21,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.alpha
 import java.text.DateFormat
@@ -96,6 +98,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -375,6 +378,7 @@ internal fun GlassServerBrowser(
                 favorite = row.guid in favorites,
                 selected = uiState.selectedGuid == row.guid ||
                     (uiState.selectedGuid?.let(index.rows::containsKey) != true && row.guid == rememberedServer),
+                connected = uiState.isRunning && uiState.runningServerGuid == row.guid,
                 dragging = dragging,
                 dragHandle = handle,
                 palette = palette,
@@ -639,6 +643,7 @@ private fun GlassBrowserServerRow(
     policy: ServerBrowserPolicy,
     favorite: Boolean,
     selected: Boolean,
+    connected: Boolean,
     dragging: Boolean,
     dragHandle: Modifier?,
     palette: GlassPalette,
@@ -660,9 +665,12 @@ private fun GlassBrowserServerRow(
     val pinned = row.guid in policy.pinned
     val country = candidate.country
     val flag = country?.let(::serverCountryFlag)
-    val rowSurface = remember(palette, selected, dragging) {
+    val rowSurface = remember(palette, selected, dragging, connected) {
         val tint = if (selected || dragging) 0.85f else 0.25f
-        Brush.verticalGradient(listOf(palette.surfaceTop, lerp(palette.surfaceTop, palette.surfaceBottom, tint)))
+        val base = palette.surfaceTop
+        val bottom = lerp(base, palette.surfaceBottom, tint)
+        Brush.verticalGradient(if (connected) listOf(lerp(base, palette.connected, 0.08f),
+            lerp(bottom, palette.connected, 0.10f)) else listOf(base, bottom))
     }
     val ping = remember(row.guid, pingRows) {
         derivedStateOf {
@@ -702,9 +710,21 @@ private fun GlassBrowserServerRow(
         country?.let(policy.excludedCountries::contains) == true
     Box {
         RelayServerSwipe(gestures && !dragging, canTest, palette, onFavorite, onTest) {
+        val connectionLabel = if (connected) stringResource(R.string.relay_vpn_connected_notice) else null
         Row(
             Modifier.fillMaxWidth().clip(GlassCardShape).background(rowSurface)
-                .semantics { this.selected = selected }
+                .then(if (connected) Modifier
+                    .border(1.dp, palette.connected.copy(alpha = 0.65f), GlassCardShape)
+                    .drawWithContent {
+                        drawContent()
+                        val inset = 11.dp.toPx()
+                        val x = if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Ltr) inset else size.width - inset
+                        drawCircle(palette.connected, radius = 2.5.dp.toPx(), center = Offset(x, inset))
+                    } else Modifier)
+                .semantics {
+                    this.selected = selected
+                    if (connectionLabel != null) stateDescription = connectionLabel
+                }
                 .combinedClickable(onLongClickLabel = stringResource(R.string.acc_more),
                     onLongClick = { expanded = true }, onClick = onSelect)
                 .heightIn(min = if (policy.compact) 50.dp else 52.dp)
