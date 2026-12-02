@@ -54,6 +54,10 @@ open class WidgetProvider : AppWidgetProvider() {
             VpnSurfaceState.Connecting -> R.string.relay_widget_starting_short
         }
         views.setTextViewText(R.id.widget_status, localized.getString(label))
+        val scale = ThemeManager.readFontSize().multiplier
+        val unit = android.util.TypedValue.COMPLEX_UNIT_SP
+        views.setTextViewTextSize(R.id.widget_status, unit, (if (small) 10f else 11f) * scale)
+        if (!small) views.setTextViewTextSize(R.id.widget_server, unit, 11f * scale)
         val dark = when (MmkvManager.decodeSettingsString(AppConfig.PREF_UI_MODE_NIGHT)) {
             "1" -> false
             "2" -> true

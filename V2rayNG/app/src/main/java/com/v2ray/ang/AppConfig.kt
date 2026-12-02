@@ -54,6 +54,7 @@ object AppConfig {
     const val SUBSCRIPTION_MIN_INTERVAL_MINUTES = 15L
     const val PREF_RELAY_COUNTRY_GROUPS = "relay_country_groups"
     const val PREF_RELAY_CONTROL_PANEL = "relay_control_panel"
+    const val PREF_RELAY_FONT_SIZE = "relay_font_size_percent"
     const val PREF_RELAY_ACCENT = "relay_interface_accent"
     const val PREF_RELAY_SUB_INTERVAL = "relay_subscription_interval"
     const val PREF_RELAY_COMPACT_CATALOG = "relay_compact_catalog"

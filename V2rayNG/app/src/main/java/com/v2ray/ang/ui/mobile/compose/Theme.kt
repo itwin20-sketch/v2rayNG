@@ -22,6 +22,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import com.v2ray.ang.AppConfig
@@ -113,7 +114,19 @@ object ThemeManager {
         }
     }
 
+    internal fun readFontSize() = RelayFontSize.read(MmkvManager.decodeSettingsString(AppConfig.PREF_RELAY_FONT_SIZE))
+    private val fontSizeState = MutableStateFlow(readFontSize())
+    internal val fontSize = fontSizeState.asStateFlow()
+
+    internal fun setFontSize(size: RelayFontSize) {
+        if (MmkvManager.encodeSettings(AppConfig.PREF_RELAY_FONT_SIZE, size.percent.toString())) {
+            fontSizeState.value = size
+            com.v2ray.ang.receiver.WidgetProvider.refresh(com.v2ray.ang.AngApplication.application)
+        }
+    }
+
     fun refresh() {
+        fontSizeState.value = readFontSize()
         accentState.value = readAccent()
         _themeMode.value =
             MmkvManager.decodeSettingsString(AppConfig.PREF_UI_MODE_NIGHT, "0") ?: "0"
@@ -141,6 +154,9 @@ fun AppTheme(
     content: @Composable () -> Unit
 ) {
     val accent by ThemeManager.accent.collectAsState()
+    val fontSize by ThemeManager.fontSize.collectAsState()
+    val systemDensity = LocalDensity.current
+    val typographyDensity = remember(systemDensity, fontSize) { systemDensity.withRelayFontSize(fontSize) }
     val colorScheme = remember(darkTheme, accent) {
         val base = if (darkTheme) DarkColor else LightColor
         base.copy(primary = accent.color(darkTheme), surfaceTint = accent.color(darkTheme))
@@ -160,6 +176,8 @@ fun AppTheme(
     var noticeClearance by remember { mutableIntStateOf(0) }
     val reserveNoticeSpace: (Int) -> Unit = remember { { noticeClearance = it } }
     CompositionLocalProvider(
+        LocalDensity provides typographyDensity,
+        LocalRelaySystemDensity provides systemDensity,
         LocalDarkTheme provides darkTheme,
         LocalRelayAccent provides accent,
         LocalRelayNoticeClearance provides reserveNoticeSpace

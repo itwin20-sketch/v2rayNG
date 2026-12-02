@@ -92,6 +92,7 @@ internal enum class RelaySettingsCategory(
 ) {
     Privacy(R.string.relay_lock_privacy, R.drawable.ic_privacy_24dp, 0xFF116B65, 0xFF82C9BD),
     ControlPanel(R.string.relay_control_panel, R.drawable.ic_outline_filter_alt_24, 0xFF2B5786, 0xFF9BBCE1),
+    FontSize(R.string.relay_font_size, R.drawable.ic_settings_24dp, 0xFF2B5786, 0xFF9BBCE1),
     Density(R.string.relay_catalog_density, R.drawable.ic_nav_servers_24dp, 0xFF2B5786, 0xFF9BBCE1),
     Gestures(R.string.relay_appearance_gestures_widgets, R.drawable.ic_settings_24dp, 0xFF2B5786, 0xFF9BBCE1),
     Doctor(R.string.doctor_title, R.drawable.ic_stopwatch_24dp, 0xFF286378, 0xFF93C5D6),
@@ -314,7 +315,7 @@ private fun RelaySettingsGrid(onBack: () -> Unit, onSelect: (RelaySettingsCatego
     val palette = glassPalette(dark)
     val groups = listOf(
         R.string.relay_settings_main_group to listOf(RelaySettingsCategory.Vpn, RelaySettingsCategory.Smart, RelaySettingsCategory.Apps, RelaySettingsCategory.Routing),
-        R.string.relay_settings_appearance_group to listOf(RelaySettingsCategory.Interface, RelaySettingsCategory.Density, RelaySettingsCategory.ControlPanel, RelaySettingsCategory.Gestures),
+        R.string.relay_settings_appearance_group to listOf(RelaySettingsCategory.Interface, RelaySettingsCategory.FontSize, RelaySettingsCategory.Density, RelaySettingsCategory.ControlPanel, RelaySettingsCategory.Gestures),
         R.string.relay_settings_tools_group to listOf(RelaySettingsCategory.Ping, RelaySettingsCategory.Doctor, RelaySettingsCategory.Speedtest, RelaySettingsCategory.ConnectionCheck, RelaySettingsCategory.MyIp, RelaySettingsCategory.DnsCheck),
         R.string.relay_settings_system_group to listOf(RelaySettingsCategory.Backup, RelaySettingsCategory.Privacy, RelaySettingsCategory.Battery, RelaySettingsCategory.Update, RelaySettingsCategory.Core, RelaySettingsCategory.Advanced, RelaySettingsCategory.About),
     )
@@ -523,6 +524,11 @@ internal fun SettingsScreen(
                         checked = browser.sortByDelay, onCheckedChange = { storedPolicy = browser.copy(sortByDelay = it).encode() })
                     SettingsSwitchItem(title = stringResource(R.string.browser_hide_unavailable),
                         checked = browser.hideUnavailable, onCheckedChange = { storedPolicy = browser.copy(hideUnavailable = it).encode() })
+                }
+            }
+            if (category == RelaySettingsCategory.FontSize) {
+                GlassPreferenceGroup(stringResource(R.string.relay_font_preview)) {
+                    com.v2ray.ang.ui.mobile.compose.RelayFontSizePicker()
                 }
             }
             if (category == RelaySettingsCategory.ControlPanel) {

@@ -433,4 +433,12 @@
     <string name="relay_appearance_gestures_widgets">Gestures and widgets</string>
     <string name="relay_appearance_theme_colors">Theme and colors</string>
     <string name="relay_settings_widget_hint">Add RELAY widgets from the Android home-screen widget menu.</string>
+    <string name="relay_font_size">Font size</string>
+    <string name="relay_font_preview">Text preview</string>
+    <string name="relay_font_extra_small">Extra small</string>
+    <string name="relay_font_small">Small</string>
+    <string name="relay_font_standard">Standard</string>
+    <string name="relay_font_large">Large</string>
+    <string name="relay_font_option">%1$s · %2$d%%</string>
+    <string name="relay_font_sample">Connect to your favorite server</string>
 </resources>

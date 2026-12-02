@@ -30,6 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -135,6 +136,7 @@ fun AboutScreen(
     }
 
     if (showOssDialog) {
+        val fontSize by com.v2ray.ang.ui.mobile.compose.ThemeManager.fontSize.collectAsStateWithLifecycle()
         AlertDialog(
             onDismissRequest = { showOssDialog = false },
             title = { Text(stringResource(R.string.title_oss_license)) },
@@ -142,9 +144,11 @@ fun AboutScreen(
                 AndroidView(
                     factory = { ctx ->
                         WebView(ctx).apply {
+                            tag = settings.textZoom
                             loadUrl("file:///android_asset/open_source_licenses.html")
                         }
                     },
+                    update = { web -> web.settings.textZoom = (web.tag as Int) * fontSize.percent / 100 },
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 300.dp)

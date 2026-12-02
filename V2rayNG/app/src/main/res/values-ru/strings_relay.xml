@@ -435,4 +435,12 @@
     <string name="relay_appearance_gestures_widgets">Жесты и виджеты</string>
     <string name="relay_appearance_theme_colors">Тема и цвета</string>
     <string name="relay_settings_widget_hint">Добавляйте виджеты RELAY через меню виджетов на рабочем столе Android.</string>
+    <string name="relay_font_size">Размер шрифта</string>
+    <string name="relay_font_preview">Предпросмотр текста</string>
+    <string name="relay_font_extra_small">Очень мелкий</string>
+    <string name="relay_font_small">Мелкий</string>
+    <string name="relay_font_standard">Стандартный</string>
+    <string name="relay_font_large">Увеличенный</string>
+    <string name="relay_font_option">%1$s · %2$d%%</string>
+    <string name="relay_font_sample">Подключиться к избранному серверу</string>
 </resources>
