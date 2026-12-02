@@ -88,7 +88,8 @@ object UpdateCheckerManager {
                     ?: Regex("""(?im)^SHA-256(?: APK)?\s+`?([a-f0-9]{64})`?""").find(body)?.groupValues?.get(1)
                         ?.takeIf { asset == null || release.assets.orEmpty().count { it.name.endsWith(".apk") } == 1 }
                 return CheckUpdateResult(true, version, releaseNotes(body), url, abi = abi,
-                    size = asset?.size ?: -1, sha256 = digest, checksumUrl = checksum)
+                    size = asset?.size ?: -1, sha256 = digest, checksumUrl = checksum,
+                    releaseTitle = release.name?.trim()?.take(120))
             }
         }
         return CheckUpdateResult(false, latest, releaseNotes = releaseNotes(eligible.first().second.body.orEmpty()),

@@ -30,9 +30,9 @@ import com.v2ray.ang.ui.mobile.AboutActivity
 import com.v2ray.ang.ui.mobile.BackupActivity
 import com.v2ray.ang.ui.mobile.base.VpnConnectionActivity
 import com.v2ray.ang.ui.mobile.CheckUpdateActivity
-import com.v2ray.ang.ui.mobile.RelayUpdateOffer
 import com.v2ray.ang.ui.mobile.LogcatActivity
 import com.v2ray.ang.ui.mobile.DiagnosticsActivity
+import com.v2ray.ang.vm.CheckUpdateViewModel
 import com.v2ray.ang.vm.MainViewModel
 import com.v2ray.ang.vm.ServiceChecksViewModel
 import com.v2ray.ang.vm.ConnectionProfilesViewModel
@@ -70,6 +70,8 @@ open class MainActivity : VpnConnectionActivity() {
     protected val mainViewModel: MainViewModel by viewModels {
         MainViewModel.Factory(application)
     }
+
+    private val updateViewModel: CheckUpdateViewModel by viewModels()
 
     override val connectionViewModel: MainViewModel get() = mainViewModel
 
@@ -137,7 +139,6 @@ open class MainActivity : VpnConnectionActivity() {
     override fun ScreenContent() {
         BackHandler { moveTaskToBack(false) }
         MainContent(mainViewModel, ::handleMainAction, ::navigateTo)
-        RelayUpdateOffer()
     }
 
     @Composable
@@ -159,7 +160,7 @@ open class MainActivity : VpnConnectionActivity() {
             }
         }
         MainScreen(
-            mainViewModel, onAction, onNavigate, requestedGroup, groupRequest,
+            mainViewModel, onAction, onNavigate, requestedGroup, groupRequest, updateViewModel,
         )
     }
 

@@ -772,4 +772,7 @@
     <string name="relay_score_outages">Обрывы соединения</string>
     <string name="relay_ping_endpoint">Адрес HTTPS для Smart Ping</string>
     <string name="relay_ping_2_timeout_description">Тайм-аут TCP-подключения. Xray использует собственные интервалы ожидания для проверки прокси.</string>
+    <string name="relay_banner_dismiss">Скрыть эту версию</string>
+    <string name="relay_banner_retry">Повторить</string>
+    <string name="relay_banner_version">RELAY %1$s</string>
 </resources>

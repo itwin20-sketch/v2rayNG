@@ -17,6 +17,7 @@ import com.v2ray.ang.ui.mobile.compose.glassBackdrop
 import com.v2ray.ang.ui.mobile.compose.glassPalette
 import com.v2ray.ang.ui.mobile.compose.rememberReducedGlassEffects
 import com.v2ray.ang.ui.mobile.main.MainAction
+import com.v2ray.ang.vm.CheckUpdateViewModel
 import com.v2ray.ang.vm.MainViewModel
 
 @Composable
@@ -26,6 +27,7 @@ internal fun MainScreen(
     onNavigate: (MainDestination) -> Unit,
     requestedGroup: String?,
     groupRequest: Int,
+    updateViewModel: CheckUpdateViewModel,
 ) {
     val uiState by mainViewModel.uiState.collectAsStateWithLifecycle()
     val loading by mainViewModel.isLoading.collectAsStateWithLifecycle()
@@ -96,6 +98,7 @@ internal fun MainScreen(
         loading = loading,
         dark = dark,
         palette = palette,
+        updateViewModel = updateViewModel,
         onConnectionDetails = { showStatistics = true },
         onAction = onAction,
         onNavigate = onNavigate,

@@ -22,6 +22,7 @@ internal data class RelayDownload(
     val total: Long = -1,
     val file: File? = null,
     val error: String? = null,
+    val version: String? = null,
 )
 
 class CheckUpdateViewModel(application: Application) : BaseViewModel(application) {
@@ -32,6 +33,13 @@ class CheckUpdateViewModel(application: Application) : BaseViewModel(application
     private val _download = MutableStateFlow<RelayDownload?>(null)
     internal val download = _download.asStateFlow()
     private var transfer: Job? = null
+
+    internal suspend fun checkForBanner(): CheckUpdateResult? {
+        val current = RelayUpdateSchedule.check(app, manual = false)
+        _snapshot.value = current
+        return withContext(Dispatchers.IO) { RelayUpdateSchedule.banner(current, version) }
+    }
+
 
     fun setAutomatic(enabled: Boolean) {
         _automatic.value = enabled
@@ -56,13 +64,13 @@ class CheckUpdateViewModel(application: Application) : BaseViewModel(application
     internal fun download(update: CheckUpdateResult) {
         if (transfer?.isActive == true) return
         val old = _download.value?.file
-        _download.value = RelayDownload(total = update.size)
+        _download.value = RelayDownload(total = update.size, version = update.latestVersion)
         transfer = viewModelScope.launch {
             try {
                 val file = withContext(Dispatchers.IO) {
                     old?.delete()
                     UpdateCheckerManager.download(app, update) { loaded, total ->
-                        _download.value = RelayDownload(loaded, total)
+                        _download.value = RelayDownload(loaded, total, version = update.latestVersion)
                     }
                 }
                 _download.value = _download.value?.copy(file = file)
@@ -74,7 +82,7 @@ class CheckUpdateViewModel(application: Application) : BaseViewModel(application
                     is UpdateCheckerManager.NoSpace -> "space"
                     is UpdateCheckerManager.Rejected -> "rejected"
                     else -> "download"
-                })
+                }, version = update.latestVersion)
             }
         }
     }
@@ -94,7 +102,7 @@ class CheckUpdateViewModel(application: Application) : BaseViewModel(application
             file
         } catch (error: Exception) {
             file.delete()
-            _download.value = RelayDownload(error = "rejected")
+            _download.value = RelayDownload(error = "rejected", version = release.latestVersion)
             null
         }
     }

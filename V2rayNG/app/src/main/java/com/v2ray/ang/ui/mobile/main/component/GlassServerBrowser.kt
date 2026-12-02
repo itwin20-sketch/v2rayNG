@@ -186,6 +186,7 @@ internal fun GlassServerBrowser(
     dark: Boolean,
     onConnectionDetails: () -> Unit,
     palette: GlassPalette,
+    updateViewModel: com.v2ray.ang.vm.CheckUpdateViewModel,
     onAction: (MainAction) -> Unit,
     onMore: (String, ProfileItem) -> Unit,
     onNavigate: (MainDestination) -> Unit,
@@ -518,6 +519,7 @@ internal fun GlassServerBrowser(
             val displayCountry = countryName?.takeUnless { country ->
                 hasCountryInTitle(selectedServer?.remarks.orEmpty(), activeCountry, country)
             }
+            RelayUpdateBanner(palette, updateViewModel)
             SoftVpnSummary(uiState, selectedServer, palette, onConnectionDetails, displayCountry,
                 onLocateServer = if (runningGuid != null && selectedServer?.guid == runningGuid) {
                     { locateActive = true }

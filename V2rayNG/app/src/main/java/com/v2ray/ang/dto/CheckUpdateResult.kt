@@ -10,4 +10,5 @@ data class CheckUpdateResult(
     val size: Long = -1,
     val sha256: String? = null,
     val checksumUrl: String? = null,
+    val releaseTitle: String? = null,
 )
