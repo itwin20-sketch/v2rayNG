@@ -28,6 +28,7 @@ internal object RelayUpdateSchedule {
     private const val LATER = "relay_ota_later"
     private const val BANNER_DISMISSED = "relay_ota_banner_dismissed"
     internal const val INTERVAL = 86_400_000L
+    private const val NO_UPDATE_INTERVAL = 21_600_000L
 
     fun automatic(): Boolean = MmkvManager.decodeSettingsBool(AUTOMATIC, true)
 
@@ -35,6 +36,13 @@ internal object RelayUpdateSchedule {
         ?.let { JsonUtil.fromJsonSafe(it, RelayUpdateSnapshot::class.java) }
 
     fun canCheck(last: Long, now: Long): Boolean = last <= 0 || now < last || now - last >= INTERVAL
+
+    internal fun shouldRefresh(previous: RelayUpdateSnapshot?, now: Long, manual: Boolean): Boolean {
+        if (manual || previous == null) return true
+        val interval = if (previous.result.hasUpdate) INTERVAL else NO_UPDATE_INTERVAL
+        val age = now - previous.checkedAt
+        return previous.checkedAt <= 0 || age < 0 || age >= interval
+    }
 
     fun skipped(): String? = MmkvManager.decodeSettingsString(SKIPPED)
 
@@ -80,9 +88,9 @@ internal object RelayUpdateSchedule {
         SubscriptionRefreshLock.tryRun(File(context.filesDir, "relay-update-check"), WORK) {
             val previous = snapshot()
             val now = System.currentTimeMillis()
-            if (!manual && (!automatic() || !canCheck(previous?.checkedAt ?: 0, now))) return@tryRun previous ?: RelayUpdateSnapshot(0, CheckUpdateResult(false))
+            if (!manual && (!automatic() || !shouldRefresh(previous, now, manual))) return@tryRun previous ?: RelayUpdateSnapshot(0, CheckUpdateResult(false))
             val result = try {
-                UpdateCheckerManager.findUpdate(context, skipped())
+                UpdateCheckerManager.findUpdate(context, skipped(), manual)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
