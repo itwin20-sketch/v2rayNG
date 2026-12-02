@@ -25,7 +25,7 @@ import java.util.zip.ZipFile
 object UpdateCheckerManager {
     const val REPOSITORY = "https://github.com/itwin20-sketch/v2rayNG"
     private const val MAX_APK = 256L * 1024 * 1024
-    private val relayTag = Regex("""relay-v(\d+\.\d+\.\d+)""")
+    private val relayTag = Regex("""relay-v(\d+\.\d+\.\d+(?:\.\d+)?)""")
     private val temporaryApk = Regex("""relay-[0-9]+\.apk""")
     private val sha = Regex("[0-9a-fA-F]{64}")
     private val client = OkHttpClient.Builder().followRedirects(false)
@@ -108,15 +108,33 @@ object UpdateCheckerManager {
         it.contains("raw.githubusercontent.com") || it.trimStart().startsWith("SHA-256", true)
     }.joinToString("\n").trim().take(6000)
 
-    internal fun findUpdate(context: Context, skipped: String?): CheckUpdateResult {
-        if (context.packageName != "com.v2ray.ang.glass") return CheckUpdateResult(false, error = "incompatible")
-        val releaseJson = open(AppConfig.APP_API_URL + "?per_page=100").use { response ->
-            readText(response, 4_000_000)
+    internal fun discoverRelease(
+        installed: String, abis: List<String>, skipped: String?, manual: Boolean,
+        list: () -> List<GitHubRelease>, latest: () -> GitHubRelease?,
+    ): CheckUpdateResult {
+        val primary = try { list() } catch (_: IOException) { null }
+        if (!manual && primary != null) {
+            val result = selectRelease(primary, installed, abis, skipped)
+            if (result.hasUpdate) return result
         }
-        val releases = JsonUtil.fromJsonSafe(releaseJson, Array<GitHubRelease>::class.java)
-            ?: throw IOException("Invalid release listing")
-        val result = selectRelease(releases.toList(), installedPackage(context).versionName.orEmpty(),
-            Build.SUPPORTED_ABIS.toList(), skipped)
+        val fallback = try { latest() } catch (_: IOException) { null }
+        if (primary == null && fallback == null) throw IOException("Release sources unavailable")
+        return selectRelease(primary.orEmpty() + listOfNotNull(fallback), installed, abis, skipped)
+    }
+
+    internal fun findUpdate(context: Context, skipped: String?, manual: Boolean = false): CheckUpdateResult {
+        if (context.packageName != "com.v2ray.ang.glass") return CheckUpdateResult(false, error = "incompatible")
+        val result = discoverRelease(installedPackage(context).versionName.orEmpty(),
+            Build.SUPPORTED_ABIS.toList(), skipped, manual,
+            list = {
+                val json = open(AppConfig.APP_API_URL + "?per_page=100").use { readText(it, 4_000_000) }
+                JsonUtil.fromJsonSafe(json, Array<GitHubRelease>::class.java)?.toList()
+                    ?: throw IOException("Invalid release listing")
+            },
+            latest = {
+                val json = open(AppConfig.APP_API_URL + "/latest").use { readText(it, 4_000_000) }
+                JsonUtil.fromJsonSafe(json, GitHubRelease::class.java)
+            })
         if (result.downloadUrl == null || result.size > 0) return result
         val size = try {
             open(result.downloadUrl, head = true).use { it.header("Content-Length")?.toLongOrNull() ?: -1 }

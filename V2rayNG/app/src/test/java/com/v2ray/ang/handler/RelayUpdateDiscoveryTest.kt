@@ -1,0 +1,60 @@
+package com.v2ray.ang.handler
+
+import com.v2ray.ang.dto.CheckUpdateResult
+import com.v2ray.ang.dto.GitHubRelease
+import java.io.IOException
+import org.junit.jupiter.api.Assertions.*
+import org.junit.jupiter.api.Test
+
+class RelayUpdateDiscoveryTest {
+    private val abi = "arm64-v8a"
+    private fun release(version: String) = GitHubRelease(
+        "relay-v$version", "", listOf(GitHubRelease.Asset("RELAY-$version-$abi.apk",
+            "${UpdateCheckerManager.REPOSITORY}/releases/download/relay-v$version/RELAY-$version-$abi.apk", 100)),
+    )
+
+    @Test
+    fun fallsBackWhenListLacksNewVersionAndAcceptsFourPartTags() {
+        var requests = 0
+        val result = UpdateCheckerManager.discoverRelease("1.9.2", listOf(abi), null, false,
+            { listOf(release("1.9.1")) }, { requests++; release("1.9.2.1") })
+        assertEquals("1.9.2.1", result.latestVersion)
+        assertTrue(result.hasUpdate)
+        assertEquals(1, requests)
+    }
+
+    @Test
+    fun manualChecksBothSourcesAndChoosesNewestCompatibleStableVersion() {
+        fun find(manual: Boolean, latest: GitHubRelease?) = UpdateCheckerManager.discoverRelease(
+            "1.9.2", listOf(abi), null, manual,
+            { listOf(release("1.9.2.1")) }, { check(manual); latest })
+        assertEquals("1.9.2.1", find(false, null).latestVersion)
+        assertEquals("1.9.3", find(true, release("1.9.3")).latestVersion)
+        assertEquals("1.9.2.1", find(true, release("1.9.3").copy(prerelease = true)).latestVersion)
+    }
+
+    @Test
+    fun aWorkingSourceSurvivesFailureOfTheOther() {
+        val failed: () -> Nothing = { throw IOException() }
+        val candidate = release("1.9.2.1")
+        assertTrue(UpdateCheckerManager.discoverRelease("1.9.2", listOf(abi), null, false,
+            failed, { candidate }).hasUpdate)
+        assertTrue(UpdateCheckerManager.discoverRelease("1.9.2", listOf(abi), null, true,
+            { listOf(candidate) }, failed).hasUpdate)
+        assertThrows(IOException::class.java) {
+            UpdateCheckerManager.discoverRelease("1.9.2", listOf(abi), null, true, failed, failed)
+        }
+    }
+
+    @Test
+    fun negativeCacheExpiresAfterSixHoursAndCanThenDiscoverUpdate() {
+        val saved = RelayUpdateSnapshot(1000, CheckUpdateResult(false))
+        val sixHours = 21_600_000L
+        assertFalse(RelayUpdateSchedule.shouldRefresh(saved, 999 + sixHours, false))
+        assertTrue(RelayUpdateSchedule.shouldRefresh(saved, 1000 + sixHours, false))
+        assertTrue(RelayUpdateSchedule.shouldRefresh(saved, 1000, true))
+        assertFalse(RelayUpdateSchedule.shouldRefresh(saved.copy(result = CheckUpdateResult(true)), 1000 + sixHours, false))
+        assertTrue(UpdateCheckerManager.discoverRelease("1.9.2", listOf(abi), null, false,
+            { listOf(release("1.9.2")) }, { release("1.9.2.1") }).hasUpdate)
+    }
+}
