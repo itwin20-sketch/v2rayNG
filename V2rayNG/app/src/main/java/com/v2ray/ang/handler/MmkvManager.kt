@@ -657,20 +657,12 @@ object MmkvManager {
                     selectedProfile = previousSelection?.let(previous::get),
                 )
 
-            val serverList = if (append) {
-                previousOrder.toMutableList()
+            val existing = if (append) {
+                previousOrder
             } else {
-                ProfileReplacement.findKeptGroups(
-                    replacedProfiles = previous,
-                    profiles = profiles.values,
-                ).toMutableList()
+                ProfileReplacement.findKeptGroups(replacedProfiles = previous, profiles = profiles.values)
             }
-            val indexedServers = serverList.toHashSet()
-            replacementProfiles.keys.forEach { guid ->
-                if (indexedServers.add(guid)) {
-                    serverList.add(0, guid)
-                }
-            }
+            val serverList = ProfileReplacement.prependNewProfiles(existing, replacementProfiles.keys)
 
             var indexPublished = false
             try {

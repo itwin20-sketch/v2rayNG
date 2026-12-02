@@ -67,7 +67,7 @@ internal fun RelayUpdateBanner(palette: GlassPalette, model: CheckUpdateViewMode
     if (version == dismissed) return
     val download by model.download.collectAsStateWithLifecycle()
     val state = download?.takeIf { it.version == version }
-    val busy = state != null && state.file == null && state.error == null
+    val busy = state?.let { it.file == null && it.error == null } == true
     val description = remember(update.releaseNotes) {
         val lines = update.releaseNotes.orEmpty().lineSequence().map(String::trim)
         lines.firstOrNull { it.startsWith("- ") }?.drop(2)?.take(220)
@@ -110,7 +110,7 @@ internal fun RelayUpdateBanner(palette: GlassPalette, model: CheckUpdateViewMode
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             val total = state?.total?.takeIf { it > 0 } ?: update.size
-            if (busy) {
+            if (busy && state != null) {
                 val fraction = if (total > 0) (state.loaded.toFloat() / total).coerceIn(0f, 1f) else null
                 if (fraction == null) LinearProgressIndicator(Modifier.fillMaxWidth())
                 else LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())

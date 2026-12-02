@@ -5,6 +5,12 @@ import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.extension.isGroupType
 
 internal object ProfileReplacement {
+    internal fun prependNewProfiles(existing: List<String>, incoming: Collection<String>): List<String> {
+        val indexed = existing.toHashSet()
+        val added = incoming.filter(indexed::add)
+        return added.asReversed() + existing
+    }
+
     fun sameRawPayload(previous: String?, incoming: String?): Boolean {
         if (previous == incoming) return true
         if (previous == null || incoming == null) return false
