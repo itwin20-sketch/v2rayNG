@@ -113,7 +113,7 @@ class RealPingWorkerService(
                                             if (onlyTcp) measure() else RealPingExecutionLimiter.run(profile.configType, measure)
                                         }
                                     }
-                                    }
+                                }
                             }
                         }
                         if (isActive) onEvent(RealPingEvent.Finish("0"))

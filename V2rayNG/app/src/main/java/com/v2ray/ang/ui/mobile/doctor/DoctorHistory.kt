@@ -97,10 +97,10 @@ internal data class DoctorReport(
 ) {
     companion object {
         fun from(
-            probe: com.v2ray.ang.dto.DoctorProbe?, causes: Set<DoctorCause>, samples: List<com.v2ray.ang.dto.DoctorSample>,
+            probe: com.v2ray.ang.dto.DoctorProbe?, causes: Set<DoctorCause>, samples: List<com.v2ray.ang.dto.DoctorSample>, observedOutages: Int = 0,
         ): DoctorReport {
             val good = samples.mapNotNull { it.latency }
-            return DoctorReport(connectionScore(samples)?.value, samples.size, good.size,
+            return DoctorReport(connectionScore(samples, now = System.currentTimeMillis(), observedOutages = observedOutages)?.value, samples.size, good.size,
                 good.takeIf { it.isNotEmpty() }?.average()?.toLong(), probe?.core, probe?.tunnel, probe?.lockdown, causes)
         }
     }

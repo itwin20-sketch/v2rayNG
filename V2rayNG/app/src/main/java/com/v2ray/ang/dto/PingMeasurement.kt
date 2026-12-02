@@ -45,6 +45,14 @@ internal fun ProfileItem.supportsTcpPing(): Boolean {
     }
 }
 
+data class PingHistorySample(val at: Long, val delayMillis: Long)
+
+internal const val PING_HISTORY_WINDOW = 7 * 86_400_000L
+
+internal fun retainPingHistory(history: List<PingHistorySample>, now: Long): List<PingHistorySample> =
+    history.filter { it.at in (now - PING_HISTORY_WINDOW)..now && (it.delayMillis > 0 || it.delayMillis == -1L) }
+        .distinctBy(PingHistorySample::at).sortedBy(PingHistorySample::at).takeLast(16)
+
 data class PingMeasurement(
     val delayMillis: Long,
     val measuredAt: Long,
@@ -52,6 +60,7 @@ data class PingMeasurement(
     val lastValidDelay: Long? = null,
     val lastValidAt: Long? = null,
     val failure: PingFailure? = null,
+    val history: List<PingHistorySample>? = null,
 ) {
     fun isStale(now: Long): Boolean = failedOnce || now - measuredAt >= 86_400_000L || now < measuredAt
 

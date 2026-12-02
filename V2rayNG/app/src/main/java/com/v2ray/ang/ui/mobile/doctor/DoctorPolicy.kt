@@ -6,12 +6,17 @@ import com.v2ray.ang.dto.ProbeFailure
 import com.v2ray.ang.handler.ServiceIssue
 
 internal enum class DoctorCause { Physical, Server, Dns, Tls, Unstable, Region, Routing, Service }
-internal enum class DoctorFactor { Availability, Latency, Variability }
+internal enum class DoctorFactor { Availability, Latency, Variability, Outages }
 
 internal data class DoctorScore(val value: Int, val deductions: Map<DoctorFactor, Int>)
 
-internal fun connectionScore(samples: List<DoctorSample>): DoctorScore? {
-    val measured = samples.filter { it.latency != null || it.failure != null }
+internal fun connectionScore(
+    samples: List<DoctorSample>,
+    now: Long = samples.maxOfOrNull(DoctorSample::at) ?: 0,
+    observedOutages: Int = 0,
+): DoctorScore? {
+    val measured = samples.filter { it.at in (now - com.v2ray.ang.dto.PING_HISTORY_WINDOW)..now &&
+        (it.latency != null || it.failure != null) }.distinctBy(DoctorSample::at)
     if (measured.size < 3) return null
     val sorted = measured.mapNotNull(DoctorSample::latency).sorted()
     val median = sorted.getOrNull(sorted.size / 2)
@@ -19,10 +24,17 @@ internal fun connectionScore(samples: List<DoctorSample>): DoctorScore? {
     val availability = 60 * (measured.size - sorted.size) / measured.size
     val latency = if (median == null) 25 else (((median - 100).coerceAtLeast(0) + 19) / 20).coerceAtMost(25).toInt()
     val variation = if (median == null) 15 else (((spread - 25).coerceAtLeast(0) + 14) / 15).coerceAtMost(15).toInt()
+    val outages = minOf(observedOutages.coerceIn(0, 5) * 2, 100 - availability - latency - variation)
     val deductions = mapOf(DoctorFactor.Availability to availability, DoctorFactor.Latency to latency,
-        DoctorFactor.Variability to variation).filterValues { it > 0 }
+        DoctorFactor.Variability to variation, DoctorFactor.Outages to outages).filterValues { it > 0 }
     return DoctorScore(100 - deductions.values.sum(), deductions)
 }
+
+internal fun catalogConnectionScore(history: List<com.v2ray.ang.dto.PingHistorySample>?, now: Long): Int? =
+    connectionScore(com.v2ray.ang.dto.retainPingHistory(history.orEmpty(), now).map {
+        if (it.delayMillis > 0) DoctorSample(it.at, latency = it.delayMillis)
+        else DoctorSample(it.at, failure = ProbeFailure.Other)
+    }, now)?.value
 
 internal fun likelyDoctorCauses(networkValidated: Boolean?, probe: DoctorProbe?): Set<DoctorCause> = buildSet {
     if (networkValidated == false) add(DoctorCause.Physical)

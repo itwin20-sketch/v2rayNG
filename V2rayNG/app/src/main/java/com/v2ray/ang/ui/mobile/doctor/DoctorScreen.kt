@@ -84,7 +84,8 @@ internal fun DoctorScreen(
     val palette = glassPalette(LocalDarkTheme.current)
     val reduced = rememberReducedGlassEffects()
     val snapshot = state.snapshot
-    val score = connectionScore(state.scoreSamples)
+    val score = connectionScore(state.scoreSamples, now = System.currentTimeMillis(),
+        observedOutages = state.scoreOutages)
     val causes = likelyDoctorCauses(snapshot?.physical?.validated, snapshot?.probe)
     var history by rememberSaveable { mutableStateOf(false) }
     var dialog by rememberSaveable { mutableStateOf<String?>(null) }
@@ -253,7 +254,7 @@ internal fun DoctorScreen(
                 }, dismissButton = { CloseDoctorDialog { dialog = null } })
         }
         "report" -> {
-            val text = formattedReport(DoctorReport.from(snapshot?.probe, causes, state.scoreSamples))
+            val text = formattedReport(DoctorReport.from(snapshot?.probe, causes, state.scoreSamples, state.scoreOutages))
             AlertDialog(onDismissRequest = { dialog = null },
                 title = { Text(stringResource(R.string.doctor_report)) },
                 text = { Column {
@@ -567,6 +568,7 @@ private fun DoctorFactor.title() = when (this) {
     DoctorFactor.Availability -> R.string.doctor_server
     DoctorFactor.Latency -> R.string.doctor_latency
     DoctorFactor.Variability -> R.string.doctor_stability
+    DoctorFactor.Outages -> R.string.relay_score_outages
 }
 
 private fun ServiceIssue.explanation() = when (this) {

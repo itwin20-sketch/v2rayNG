@@ -766,4 +766,8 @@
     <string name="relay_ping_invalid_endpoint">Enter a valid HTTPS address.</string>
     <string name="relay_ping_failure_timeout">Timeout</string>
     <string name="relay_ping_tcp_value">TCP %1$d</string>
+    <string name="relay_score_value">Reliability: %1$d/100</string>
+    <string name="relay_score_insufficient">Reliability: insufficient measurements</string>
+    <string name="relay_score_sort">Sort by reliability</string>
+    <string name="relay_score_outages">Connection interruptions</string>
 </resources>

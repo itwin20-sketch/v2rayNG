@@ -766,4 +766,8 @@
     <string name="relay_ping_invalid_endpoint">Укажите действительный адрес HTTPS.</string>
     <string name="relay_ping_failure_timeout">Истекло время ожидания</string>
     <string name="relay_ping_tcp_value">TCP %1$d</string>
+    <string name="relay_score_value">Надёжность: %1$d/100</string>
+    <string name="relay_score_insufficient">Надёжность: недостаточно замеров</string>
+    <string name="relay_score_sort">По надёжности</string>
+    <string name="relay_score_outages">Обрывы соединения</string>
 </resources>

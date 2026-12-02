@@ -58,6 +58,7 @@ internal data class DoctorSnapshot(
 internal data class DoctorState(
     val snapshot: DoctorSnapshot? = null,
     val scoreSamples: List<DoctorSample> = emptyList(),
+    val scoreOutages: Int = 0,
     val running: DoctorRequest? = null,
     val monitor: Boolean = false,
     val history: List<DoctorHistoryEntry> = emptyList(),
@@ -122,7 +123,8 @@ internal class DoctorViewModel(private val app: Application, private val vpn: Ma
                     val duration = (SystemClock.elapsedRealtime() - oldSession.first).coerceAtLeast(0)
                     val ended = DoctorHistoryEntry(now, DoctorObservation.Session, oldSession.second, duration)
                     // Count only observed automatic recovery signals as outages. A stop alone has no known cause.
-                    outagePending = stop == previousStop && SmartConnectStatus.switching()
+                    outagePending = stop == previousStop && network == oldSession.second &&
+                        network in setOf(ProfileNetwork.Wifi, ProfileNetwork.Mobile) && SmartConnectStatus.switching()
                     append(listOfNotNull(ended, DoctorHistoryEntry(now, DoctorObservation.Outage, network).takeIf { outagePending }))
                 }
             }
@@ -191,6 +193,9 @@ internal class DoctorViewModel(private val app: Application, private val vpn: Ma
                         snapshot = if (replace) snapshot else it.snapshot,
                         canRepair = probe?.lockdown == true,
                         scoreSamples = if (scoreSession == null) emptyList() else window,
+                        scoreOutages = it.history.count { event -> event.network == network &&
+                            event.type == DoctorObservation.Outage && event.at in
+                            (snapshot.at - com.v2ray.ang.dto.PING_HISTORY_WINDOW)..snapshot.at },
                     )
                 }
             } finally {

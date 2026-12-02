@@ -233,6 +233,7 @@ internal fun GlassServerBrowser(
     }
     val measurementKey = PingMeasurement.key(physicalLink.network.name, pingMethod)
     val tcpKey = PingMeasurement.key(physicalLink.network.name, PingMethod.Tcp)
+    val realKey = PingMeasurement.key(physicalLink.network.name, PingMethod.Real)
     val currentPolicy = policy ?: ServerBrowserPolicy()
     val favorites = remember(currentPolicy.favorites) { currentPolicy.favorites.toHashSet() }
     val disabledGroups = remember(uiState.groups) { uiState.groups.filterNot { it.enabled }.map { it.id }.toSet() }
@@ -263,7 +264,7 @@ internal fun GlassServerBrowser(
         viewModel.loadBrowserCatalog(catalogGroup)
         catalogReady = true
     }
-    val index by produceState(BrowserIndex(), available.rows, currentPolicy.countries, currentPolicy.networks, locale, catalogGroup, uiState.isTesting, measurementKey, now, disabledGroups, aliasesRevision) {
+    val index by produceState(BrowserIndex(), available.rows, currentPolicy.countries, currentPolicy.networks, locale, catalogGroup, uiState.isTesting, measurementKey, realKey, now, disabledGroups, aliasesRevision) {
         if (uiState.isTesting && value.group == catalogGroup && value.rows.isNotEmpty()) return@produceState
         val rawRows = available.rows.filterNot { it.profile.subscriptionId in disabledGroups }
         val aliases = withContext(Dispatchers.IO) {
@@ -284,7 +285,9 @@ internal fun GlassServerBrowser(
                 val stale = sample?.isStale(asOf) ?: (pingMethod == PingMethod.Real && row.pingMeasurements.isEmpty() && row.testDelayMillis != 0L)
                 val measuredDelay = sample?.takeUnless { stale || pingMethod == PingMethod.Tcp && !row.profile.supportsTcpPing() }
                     ?.delayMillis ?: 0L
-                ServerCandidate(row.guid, aliases[row.guid] ?: row.remarks, row.typeDescription, measuredDelay, country, displayName, network, stale)
+                val score = com.v2ray.ang.ui.mobile.doctor.catalogConnectionScore(row.pingMeasurements[realKey]?.history, asOf)
+                ServerCandidate(row.guid, aliases[row.guid] ?: row.remarks, row.typeDescription, measuredDelay,
+                    country, displayName, network, stale, score)
             }
             BrowserIndex(
                 catalogGroup, rows.associateBy(ServerRowUiModel::guid), candidates,
@@ -371,7 +374,7 @@ internal fun GlassServerBrowser(
     }
     val canReorder = revealedGroup != catalogGroup && policy != null && query.isBlank() && region == null && profileFilter == ProfileMode.Auto &&
         (if (favoritesOnly) currentPolicy.manualFavorites
-        else !currentPolicy.hideUnavailable && !currentPolicy.sortByDelay && !unavailableLast && catalogGroup.isNotEmpty())
+        else !currentPolicy.hideUnavailable && !currentPolicy.sortByDelay && !currentPolicy.sortByReliability && !unavailableLast && catalogGroup.isNotEmpty())
     fun move(from: Any?, to: Any?) {
         if (!canReorder || from !is String || to !is String) return
         if (groupCountries) {
@@ -714,7 +717,7 @@ internal fun GlassServerBrowser(
         }
         "ping-method" -> BrowserDialog(R.string.relay_ping_method, palette, { dialog = null }) {
             listOf(PingMethod.Real to R.string.relay_ping_real, PingMethod.Tcp to R.string.relay_ping_tcp).forEach { (method, title) ->
-                BrowserOption(if (method == PingMethod.Real) stringResource(R.string.relay_ping_automatic) else title, method == pingMethod, true, palette) {
+                BrowserOption(if (method == PingMethod.Real) R.string.relay_ping_automatic else title, method == pingMethod, true, palette) {
                     viewModel.setPingMethod(method)
                     dialog = null
                 }
@@ -1002,6 +1005,11 @@ private fun GlassBrowserServerRow(
                         }
                     }
                 }
+                if (policy.sortByReliability) {
+                    Text(candidate.score?.let { stringResource(R.string.relay_score_value, it) } ?: "—",
+                        color = palette.secondary, style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
                 if (pinned) Text(stringResource(R.string.browser_pinned), color = palette.accent,
                     style = MaterialTheme.typography.labelSmall)
                 if (excluded) Text(stringResource(R.string.browser_excluded), color = palette.secondary,
@@ -1054,6 +1062,10 @@ private fun GlassBrowserServerRow(
                 Text(stringResource(R.string.relay_ping_tcp_endpoint), Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
                     style = MaterialTheme.typography.labelSmall)
             }
+            Text(candidate.score?.let { stringResource(R.string.relay_score_value, it) }
+                ?: stringResource(R.string.relay_score_insufficient),
+                Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
+                color = palette.secondary, style = MaterialTheme.typography.labelSmall)
             previous?.failure?.let { failure ->
                 val reason = when (failure) {
                     com.v2ray.ang.dto.PingFailure.Dns -> "DNS"
@@ -1146,7 +1158,10 @@ private fun BrowserFilterDialog(
 ) {
     BrowserDialog(R.string.browser_filters, palette, onClose) {
         BrowserOption(R.string.browser_sort_ping, policy.sortByDelay, ready, palette) { checked ->
-            onChange { it.copy(sortByDelay = checked) }
+            onChange { it.copy(sortByDelay = checked, sortByReliability = if (checked) false else it.sortByReliability) }
+        }
+        BrowserOption(R.string.relay_score_sort, policy.sortByReliability, ready, palette) { checked ->
+            onChange { it.copy(sortByReliability = checked, sortByDelay = if (checked) false else it.sortByDelay) }
         }
         BrowserOption(R.string.browser_hide_unavailable, policy.hideUnavailable, ready, palette) { checked ->
             onChange { it.copy(hideUnavailable = checked) }

@@ -813,17 +813,27 @@ object MmkvManager {
     @Synchronized
     fun recordServerPing(guid: String, network: String, method: PingMethod, delay: Long, now: Long,
         failure: com.v2ray.ang.dto.PingFailure? = null, confirmed: Boolean = false): Long {
-        val aff = decodeServerAffiliationInfo(guid) ?: ServerAffiliationInfo()
-        val key = PingMeasurement.key(network, method)
-        val measurements = aff.pingMeasurements.orEmpty()
-        val result = PingMeasurement.record(measurements[key], delay, now, failure, confirmed)
-        aff.pingMeasurements = measurements + (key to result)
-        // Keep TCP out of the existing real-delay ranking and deletion criteria.
-        if (method == PingMethod.Real && !result.failedOnce) aff.testDelayMillis = result.delayMillis
-        if (!serverAffStorage.encode(guid, JsonUtil.toJson(aff))) {
-            LogUtil.w(TAG, "Failed to store server ping for profile $guid")
+        serverAffStorage.lock()
+        try {
+            if (decodeServerConfig(guid) == null) return 0
+            val aff = decodeServerAffiliationInfo(guid) ?: ServerAffiliationInfo()
+            val key = PingMeasurement.key(network, method)
+            val measurements = aff.pingMeasurements.orEmpty()
+            val previous = measurements[key]
+            if ((previous?.measuredAt ?: 0) > now) return 0
+            val measurement = PingMeasurement.record(previous, delay, now, failure, confirmed)
+            val result = if (method == PingMethod.Real && network in setOf("Wifi", "Mobile")) {
+                val history = previous?.history.orEmpty() + com.v2ray.ang.dto.PingHistorySample(now, if (delay < 0) -1 else delay.coerceAtLeast(1))
+                measurement.copy(history = com.v2ray.ang.dto.retainPingHistory(history, now))
+            } else measurement
+            aff.pingMeasurements = measurements + (key to result)
+            // Keep TCP out of the existing real-delay ranking and deletion criteria.
+            if (method == PingMethod.Real && !result.failedOnce) aff.testDelayMillis = result.delayMillis
+            if (!serverAffStorage.encode(guid, JsonUtil.toJson(aff))) return 0
+            return if (result.isStale(now)) 0 else result.delayMillis
+        } finally {
+            serverAffStorage.unlock()
         }
-        return if (result.isStale(now)) 0 else result.delayMillis
     }
 
     /**
