@@ -64,6 +64,7 @@ object NotificationManager {
      * Starts the speed notification.
      * @param currentConfig The current profile configuration.
      */
+    @Synchronized
     fun startSpeedNotification() {
         if (MmkvManager.decodeSettingsBool(AppConfig.PREF_SPEED_ENABLED) != true) return
         if (speedNotificationJob != null || CoreServiceManager.isRunning() == false) return
@@ -163,19 +164,20 @@ object NotificationManager {
      */
     @Synchronized
     fun cancelNotification() {
-        val service = getService() ?: return
-        service.stopForeground(Service.STOP_FOREGROUND_REMOVE)
+        getService()?.stopForeground(Service.STOP_FOREGROUND_REMOVE)
 
         mBuilder = null
         speedNotificationJob?.cancel()
         speedNotificationJob = null
         trafficMeter = ProxyTrafficMeter(SystemClock.elapsedRealtimeNanos())
         mNotificationManager = null
+        lastSample = null
     }
 
     /**
      * Stops the speed notification.
      */
+    @Synchronized
     fun stopSpeedNotification() {
         speedNotificationJob?.let {
             it.cancel()
@@ -327,13 +329,15 @@ object NotificationManager {
             if (meter !== trafficMeter || !connected) return@synchronized
             getService()?.let { service ->
                 val sample = meter.record(proxyDownlink, proxyUplink, sinceLastQueryIn)
-                MessageHelper.sendMsg2UI(service, AppConfig.MSG_PROXY_TRAFFIC_SAMPLE, sample)
-                lastSample = sample
+                if (sample != lastSample) {
+                    MessageHelper.sendMsg2UI(service, AppConfig.MSG_PROXY_TRAFFIC_SAMPLE, sample)
+                    lastSample = sample
+                }
                 showRate = true
                 if (!zeroSpeed || !lastZeroSpeed) render()
             }
+            lastQueryTime = queryTime
         }
-        lastQueryTime = queryTime
         return zeroSpeed
     }
 

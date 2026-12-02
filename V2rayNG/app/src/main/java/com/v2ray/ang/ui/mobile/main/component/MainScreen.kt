@@ -32,7 +32,6 @@ internal fun MainScreen(
     val uiState by mainViewModel.uiState.collectAsStateWithLifecycle()
     val loading by mainViewModel.isLoading.collectAsStateWithLifecycle()
     val serverPolicy by mainViewModel.serverBrowserPolicy.collectAsStateWithLifecycle()
-    val traffic by mainViewModel.homeTraffic.collectAsStateWithLifecycle()
     val dark = LocalDarkTheme.current
     val palette = glassPalette(dark)
     val reduced = rememberReducedGlassEffects()
@@ -114,6 +113,7 @@ internal fun MainScreen(
         modifier = Modifier.fillMaxSize().glassBackdrop(palette, reduced),
     )
     if (showStatistics) {
+        val traffic by mainViewModel.homeTraffic.collectAsStateWithLifecycle()
         val pause by mainViewModel.vpnPause.collectAsStateWithLifecycle()
         val stopDeadline by mainViewModel.vpnStopDeadline.collectAsStateWithLifecycle()
         GlassConnectionStatistics(

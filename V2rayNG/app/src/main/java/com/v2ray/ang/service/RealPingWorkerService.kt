@@ -34,6 +34,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import java.net.InetSocketAddress
 import java.util.concurrent.Executors
@@ -213,16 +214,24 @@ class RealPingWorkerService(
         }
     }
 
-    private fun startTcping(config: ProfileItem, timeout: Int, link: ProfileLink): ProbeOutcome {
+    private suspend fun startTcping(config: ProfileItem, timeout: Int, link: ProfileLink): ProbeOutcome {
         val host = config.server?.takeIf(String::isNotBlank) ?: return ProbeOutcome()
         val port = config.serverPort?.toIntOrNull()?.takeIf { it in 1..65535 } ?: return ProbeOutcome()
         val physical = link.physicalNetwork ?: return ProbeOutcome()
         return try {
             physical.socketFactory.createSocket().use { socket ->
-                val endpoint = InetSocketAddress(physical.getByName(host), port)
-                val start = TimeSource.Monotonic.markNow()
-                socket.connect(endpoint, timeout)
-                ProbeOutcome(start.elapsedNow().inWholeMilliseconds)
+                suspendCancellableCoroutine { continuation ->
+                    // Closing this probe's socket unblocks connect without touching the service or native core.
+                    continuation.invokeOnCancellation { runCatching { socket.close() } }
+                    val result = runCatching {
+                        val endpoint = InetSocketAddress(physical.getByName(host), port)
+                        if (!continuation.isActive) return@suspendCancellableCoroutine
+                        val start = TimeSource.Monotonic.markNow()
+                        socket.connect(endpoint, timeout)
+                        ProbeOutcome(start.elapsedNow().inWholeMilliseconds)
+                    }
+                    continuation.resumeWith(result)
+                }
             }
         } catch (_: java.net.UnknownHostException) {
             ProbeOutcome(failure = PingFailure.Dns)
