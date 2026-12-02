@@ -456,7 +456,11 @@ private fun doctorChecks(state: DoctorSnapshot?): List<DoctorCheck> {
         DoctorCheck(R.string.doctor_loss, CheckStatus.Unknown, R.string.doctor_loss_note, null),
         DoctorCheck(R.string.doctor_mtu, if (mtuWarning) CheckStatus.Warning else checkStatus(true.takeIf { link?.mtu != null }), R.string.doctor_mtu_note,
             link?.let { state.at }, link?.mtu?.let { stringResource(R.string.doctor_mtu_value, it) }),
-        DoctorCheck(R.string.doctor_route, if (probe?.diagnosticRoute == false) CheckStatus.Warning else checkStatus(probe?.diagnosticRoute),
+        DoctorCheck(R.string.doctor_route, when {
+            route != null -> CheckStatus.Good
+            probe?.diagnosticRoute == false && probe.core && probe.tunnel -> CheckStatus.Warning
+            else -> CheckStatus.Unknown
+        },
             if (probe?.customConfiguration == true && !probe.transportAvailable) R.string.svc_custom_no_route
             else R.string.doctor_route_note, probe?.at, route),
         DoctorCheck(R.string.doctor_kill, checkStatus(probe?.lockdown), R.string.profile_protection_hint, probe?.at),
