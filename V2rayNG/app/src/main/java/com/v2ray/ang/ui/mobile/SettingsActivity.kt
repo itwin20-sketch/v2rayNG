@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalView
@@ -188,9 +189,12 @@ class SettingsActivity : DockedSectionActivity() {
         }
         val searchAnchor = if (target == R.string.relay_ping_custom_endpoint &&
             MmkvManager.decodeSettingsString(AppConfig.PREF_SMART_PING_ENDPOINT) != "Custom"
-        ) R.string.relay_ping_endpoint else target
+        ) R.string.relay_ping_endpoint else settingsAnchorFor(target)
         val targetTitle = searchAnchor?.let { stringResource(it) }
-        CompositionLocalProvider(LocalSettingsSearchTarget provides targetTitle) {
+        CompositionLocalProvider(
+            LocalSettingsSearchTarget provides targetTitle,
+            LocalContentColor provides glassPalette(LocalDarkTheme.current).foreground,
+        ) {
             GlassSectionControls {
                 val palette = glassPalette(LocalDarkTheme.current)
                 when (val selected = category) {
@@ -444,6 +448,11 @@ internal fun SettingsScreen(
     openNested: (RelaySettingsCategory) -> Unit,
     advancedActions: @Composable () -> Unit,
 ) {
+    val advanced = category == RelaySettingsCategory.Advanced || category == RelaySettingsCategory.Core
+    val resources = LocalResources.current
+    val target = LocalSettingsSearchTarget.current
+    fun showDependent(enabled: Boolean, vararg titles: Int): Boolean =
+        enabled || target != null && titles.any { resources.getString(it) == target }
     val scrollState = rememberScrollState()
     val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
     val systemVpnSettingsAvailable by viewModel.systemVpnSettingsAvailable.collectAsStateWithLifecycle()
@@ -637,7 +646,7 @@ internal fun SettingsScreen(
                 Text(stringResource(R.string.relay_tool_browser_route), Modifier.padding(12.dp),
                     style = MaterialTheme.typography.bodySmall)
             }
-            if (category in setOf(RelaySettingsCategory.Interface, RelaySettingsCategory.Personalization)) GlassPreferenceGroup(
+            if (category == RelaySettingsCategory.Personalization) GlassPreferenceGroup(
                 title = stringResource(R.string.title_ui_settings)
             ) {
                 Column(Modifier.settingsSearchAnchor(stringResource(R.string.relay_appearance_theme_colors))) { com.v2ray.ang.ui.mobile.compose.AccentPicker() }
@@ -685,17 +694,17 @@ internal fun SettingsScreen(
                 SettingsMenuItem(title = stringResource(R.string.relay_notification_settings), onClick = onNotifications)
             }
 
-            if (category in setOf(RelaySettingsCategory.FontSize, RelaySettingsCategory.Personalization)) {
+            if (category == RelaySettingsCategory.Personalization) {
                 GlassPreferenceGroup(stringResource(R.string.relay_font_preview)) {
                     Column(Modifier.settingsSearchAnchor(stringResource(R.string.relay_font_size))) { com.v2ray.ang.ui.mobile.compose.RelayFontSizePicker() }
                 }
             }
-            if (category in setOf(RelaySettingsCategory.ControlPanel, RelaySettingsCategory.Personalization)) {
+            if (category == RelaySettingsCategory.Personalization) {
                 GlassPreferenceGroup(stringResource(R.string.relay_control_panel)) {
                     com.v2ray.ang.ui.mobile.main.component.ControlPanelPreference()
                 }
             }
-            if (category in setOf(RelaySettingsCategory.Density, RelaySettingsCategory.Personalization)) GlassPreferenceGroup(stringResource(R.string.relay_catalog_density)) {
+            if (category == RelaySettingsCategory.Personalization) GlassPreferenceGroup(stringResource(R.string.relay_server_row_preview)) {
                 var compactCatalog by rememberMmkvBool(AppConfig.PREF_RELAY_COMPACT_CATALOG)
                 SettingsListItem(
                     title = stringResource(R.string.relay_catalog_density),
@@ -704,8 +713,14 @@ internal fun SettingsScreen(
                     selectedValue = if (compactCatalog) "compact" else "standard",
                     onSelected = { compactCatalog = it == "compact" },
                 )
+                val concise = remember {
+                    com.v2ray.ang.ui.mobile.main.ServerBrowserPolicy.decode(
+                        MmkvManager.decodeSettingsString(AppConfig.PREF_SERVER_BROWSER),
+                    ).compact
+                }
+                RelayDensityPreview(compactCatalog, concise)
             }
-            if (category in setOf(RelaySettingsCategory.Gestures, RelaySettingsCategory.Personalization)) GlassPreferenceGroup(stringResource(R.string.relay_appearance_gestures_widgets)) {
+            if (category == RelaySettingsCategory.Personalization) GlassPreferenceGroup(stringResource(R.string.relay_appearance_gestures_widgets)) {
                 val tabSwipes by SettingsChangeManager.tabSwipes.collectAsStateWithLifecycle()
                 SettingsSwitchItem(title = stringResource(R.string.relay_tab_swipes), checked = tabSwipes ?: MmkvManager.decodeSettingsBool(AppConfig.PREF_RELAY_TAB_SWIPES, true),
                     onCheckedChange = SettingsChangeManager::setTabSwipes)
@@ -724,9 +739,7 @@ internal fun SettingsScreen(
                         onClick = { openNested(RelaySettingsCategory.Routing) })
                 }
             }
-            if (category == RelaySettingsCategory.Vpn) GlassPreferenceGroup(
-                title = stringResource(R.string.title_vpn_settings)
-            ) {
+            if (category == RelaySettingsCategory.Vpn) GlassPreferenceGroup(stringResource(R.string.title_vpn_settings)) {
                 SettingsSwitchItem(
                     title = stringResource(R.string.title_pref_ipv6_enabled),
                     summary = stringResource(R.string.summary_pref_ipv6_enabled),
@@ -738,33 +751,6 @@ internal fun SettingsScreen(
                     summary = stringResource(R.string.summary_pref_prefer_ipv6),
                     checked = preferIpv6,
                     onCheckedChange = { preferIpv6 = it }
-                )
-                SettingsSwitchItem(
-                    title = stringResource(R.string.title_pref_local_dns_enabled),
-                    summary = stringResource(R.string.summary_pref_local_dns_enabled),
-                    checked = localDns,
-                    enabled = isVpn,
-                    onCheckedChange = { localDns = it }
-                )
-                SettingsSwitchItem(
-                    title = stringResource(R.string.title_pref_fake_dns_enabled),
-                    summary = stringResource(R.string.summary_pref_fake_dns_enabled),
-                    checked = fakeDns,
-                    enabled = isVpn && localDns,
-                    onCheckedChange = { fakeDns = it }
-                )
-                SettingsEditItem(
-                    title = stringResource(R.string.title_pref_vpn_dns),
-                    value = vpnDns,
-                    enabled = isVpn && !localDns,
-                    onValueChanged = { vpnDns = it }
-                )
-                SettingsSwitchItem(
-                    title = stringResource(R.string.title_pref_append_http_proxy),
-                    summary = stringResource(R.string.summary_pref_append_http_proxy),
-                    checked = appendHttpProxy,
-                    enabled = effectiveLocalProxy,
-                    onCheckedChange = { appendHttpProxy = it }
                 )
                 SettingsListItem(
                     title = stringResource(R.string.title_pref_vpn_bypass_lan),
@@ -782,113 +768,37 @@ internal fun SettingsScreen(
                     enabled = isVpn,
                     onSelected = { vpnInterfaceAddress = it }
                 )
-                SettingsEditItem(
-                    title = stringResource(R.string.title_pref_vpn_mtu),
-                    value = vpnMtu,
-                    enabled = isVpn,
-                    keyboardNumber = true,
-                    onValueChanged = { vpnMtu = it }
-                )
-                SettingsSwitchItem(
-                    title = stringResource(R.string.title_pref_use_hev_tunnel),
-                    summary = stringResource(R.string.summary_pref_use_hev_tunnel),
-                    checked = useHevTun,
-                    enabled = isVpn,
-                    onCheckedChange = {
-                        useHevTun = it
-                        if (it && !enableLocalProxy) {
-                            enableLocalProxy = true
-                        }
-                    }
-                )
-                SettingsListItem(
-                    title = stringResource(R.string.title_pref_hev_tunnel_loglevel),
-                    entries = hevLogEntries,
-                    values = hevLogValues,
-                    selectedValue = hevTunLogLevel,
-                    enabled = hevTunEnabled,
-                    onSelected = { hevTunLogLevel = it }
-                )
-                SettingsEditItem(
-                    title = stringResource(R.string.title_pref_hev_tunnel_rw_timeout),
-                    value = hevTunRwTimeout,
-                    enabled = hevTunEnabled,
-                    keyboardNumber = true,
-                    onValueChanged = { hevTunRwTimeout = it }
-                )
             }
 
-            if (category in setOf(RelaySettingsCategory.Core, RelaySettingsCategory.Advanced)) GlassPreferenceGroup(
-                title = stringResource(R.string.title_core_settings)
-            ) {
-                SettingsMenuItem(title = stringResource(R.string.title_user_asset_setting), onClick = onCoreAssets)
+            if (advanced) GlassPreferenceGroup(stringResource(R.string.relay_advanced_dns)) {
                 SettingsSwitchItem(
-                    title = stringResource(R.string.title_pref_sniffing_enabled),
-                    summary = stringResource(R.string.summary_pref_sniffing_enabled),
-                    checked = sniffingEnabled,
-                    onCheckedChange = { sniffingEnabled = it }
+                    title = stringResource(R.string.title_pref_local_dns_enabled),
+                    summary = stringResource(R.string.summary_pref_local_dns_enabled),
+                    checked = localDns,
+                    enabled = isVpn,
+                    onCheckedChange = { localDns = it }
                 )
-                SettingsSwitchItem(
-                    title = stringResource(R.string.title_pref_route_only_enabled),
-                    summary = stringResource(R.string.summary_pref_route_only_enabled),
-                    checked = routeOnlyEnabled,
-                    onCheckedChange = { routeOnlyEnabled = it }
-                )
-                SettingsSwitchItem(
-                    title = stringResource(R.string.title_pref_enable_local_proxy),
-                    summary = stringResource(R.string.summary_pref_enable_local_proxy),
-                    checked = enableLocalProxy,
-                    enabled = !localProxyForced,
-                    onCheckedChange = {
-                        if (!localProxyForced) {
-                            enableLocalProxy = it
-                            if (!it && appendHttpProxy) {
-                                appendHttpProxy = false
-                            }
-                        }
-                    }
-                )
-                SettingsSwitchItem(
-                    title = stringResource(R.string.title_pref_proxy_sharing_enabled),
-                    summary = stringResource(R.string.summary_pref_proxy_sharing_enabled),
-                    checked = proxySharing,
-                    enabled = effectiveLocalProxy,
-                    onCheckedChange = { proxySharing = it }
-                )
-                SettingsSwitchItem(
-                    title = stringResource(R.string.title_pref_dynamic_socks_port),
-                    summary = stringResource(R.string.summary_pref_dynamic_socks_port),
-                    checked = dynamicSocksPort,
-                    enabled = effectiveLocalProxy,
-                    onCheckedChange = { dynamicSocksPort = it }
-                )
-                SettingsEditItem(
-                    title = stringResource(R.string.title_pref_socks_port),
-                    value = socksPort,
-                    enabled = effectiveLocalProxy && !dynamicSocksPort,
-                    keyboardNumber = true,
-                    onValueChanged = { socksPort = it }
-                )
-                SettingsEditItem(
-                    title = stringResource(R.string.title_pref_socks_username),
-                    value = socksUsername,
-                    enabled = effectiveLocalProxy,
-                    onValueChanged = { socksUsername = it }
-                )
-                SettingsEditItem(
-                    title = stringResource(R.string.title_pref_socks_password),
-                    value = socksPassword,
-                    enabled = effectiveLocalProxy,
-                    isPassword = true,
-                    onValueChanged = { socksPassword = it }
-                )
-                SettingsSwitchItem(
-                    title = stringResource(R.string.title_pref_socks_enable_udp),
-                    summary = stringResource(R.string.summary_pref_socks_enable_udp),
-                    checked = socksEnableUdp,
-                    enabled = effectiveLocalProxy,
-                    onCheckedChange = { socksEnableUdp = it }
-                )
+                if (showDependent(isVpn && localDns,
+                        R.string.title_pref_fake_dns_enabled,
+                    )) {
+                    SettingsSwitchItem(
+                        title = stringResource(R.string.title_pref_fake_dns_enabled),
+                        summary = stringResource(R.string.summary_pref_fake_dns_enabled),
+                        checked = fakeDns,
+                        enabled = isVpn && localDns,
+                        onCheckedChange = { fakeDns = it }
+                    )
+                }
+                if (showDependent(isVpn && !localDns,
+                        R.string.title_pref_vpn_dns,
+                    )) {
+                    SettingsEditItem(
+                        title = stringResource(R.string.title_pref_vpn_dns),
+                        value = vpnDns,
+                        enabled = isVpn && !localDns,
+                        onValueChanged = { vpnDns = it }
+                    )
+                }
                 SettingsEditItem(
                     title = stringResource(R.string.title_pref_remote_dns),
                     value = remoteDns,
@@ -923,27 +833,159 @@ internal fun SettingsScreen(
                     onValueChanged = { dnsHosts = it }
                 )
                 SettingsListItem(
-                    title = stringResource(R.string.title_core_loglevel),
-                    entries = coreLogLevelEntries,
-                    values = coreLogLevelValues,
-                    selectedValue = coreLogLevel,
-                    onSelected = { coreLogLevel = it }
-                )
-                SettingsListItem(
                     title = stringResource(R.string.title_outbound_domain_resolve_method),
                     entries = outboundResolveEntries,
                     values = outboundResolveValues,
                     selectedValue = outboundResolveMethod,
                     onSelected = { outboundResolveMethod = it }
                 )
-                SettingsEditItem(
-                    title = stringResource(R.string.title_pref_hysteria_port_hopping_interval),
-                    value = hysteriaPortHoppingInterval,
-                    onValueChanged = { hysteriaPortHoppingInterval = it }
+            }
+
+            if (advanced) GlassPreferenceGroup(stringResource(R.string.title_core_settings)) {
+                SettingsMenuItem(title = stringResource(R.string.title_user_asset_setting), onClick = onCoreAssets)
+                SettingsSwitchItem(
+                    title = stringResource(R.string.title_pref_sniffing_enabled),
+                    summary = stringResource(R.string.summary_pref_sniffing_enabled),
+                    checked = sniffingEnabled,
+                    onCheckedChange = { sniffingEnabled = it }
+                )
+                SettingsSwitchItem(
+                    title = stringResource(R.string.title_pref_route_only_enabled),
+                    summary = stringResource(R.string.summary_pref_route_only_enabled),
+                    checked = routeOnlyEnabled,
+                    onCheckedChange = { routeOnlyEnabled = it }
+                )
+                SettingsListItem(
+                    title = stringResource(R.string.title_core_loglevel),
+                    entries = coreLogLevelEntries,
+                    values = coreLogLevelValues,
+                    selectedValue = coreLogLevel,
+                    onSelected = { coreLogLevel = it }
                 )
             }
 
-            if (category in setOf(RelaySettingsCategory.Core, RelaySettingsCategory.Advanced)) GlassPreferenceGroup(
+            if (advanced) GlassPreferenceGroup(stringResource(R.string.relay_advanced_tunnel)) {
+                SettingsEditItem(
+                    title = stringResource(R.string.title_pref_vpn_mtu),
+                    value = vpnMtu,
+                    enabled = isVpn,
+                    keyboardNumber = true,
+                    onValueChanged = { vpnMtu = it }
+                )
+                SettingsSwitchItem(
+                    title = stringResource(R.string.title_pref_use_hev_tunnel),
+                    summary = stringResource(R.string.summary_pref_use_hev_tunnel),
+                    checked = useHevTun,
+                    enabled = isVpn,
+                    onCheckedChange = {
+                        useHevTun = it
+                        if (it && !enableLocalProxy) {
+                            enableLocalProxy = true
+                        }
+                    }
+                )
+                if (showDependent(hevTunEnabled,
+                        R.string.title_pref_hev_tunnel_loglevel,
+                        R.string.title_pref_hev_tunnel_rw_timeout,
+                    )) {
+                    SettingsListItem(
+                        title = stringResource(R.string.title_pref_hev_tunnel_loglevel),
+                        entries = hevLogEntries,
+                        values = hevLogValues,
+                        selectedValue = hevTunLogLevel,
+                        enabled = hevTunEnabled,
+                        onSelected = { hevTunLogLevel = it }
+                    )
+                    SettingsEditItem(
+                        title = stringResource(R.string.title_pref_hev_tunnel_rw_timeout),
+                        value = hevTunRwTimeout,
+                        enabled = hevTunEnabled,
+                        keyboardNumber = true,
+                        onValueChanged = { hevTunRwTimeout = it }
+                    )
+                }
+            }
+
+            if (advanced) GlassPreferenceGroup(stringResource(R.string.relay_advanced_local_proxy)) {
+                SettingsSwitchItem(
+                    title = stringResource(R.string.title_pref_enable_local_proxy),
+                    summary = stringResource(R.string.summary_pref_enable_local_proxy),
+                    checked = enableLocalProxy,
+                    enabled = !localProxyForced,
+                    onCheckedChange = {
+                        if (!localProxyForced) {
+                            enableLocalProxy = it
+                            if (!it && appendHttpProxy) {
+                                appendHttpProxy = false
+                            }
+                        }
+                    }
+                )
+                if (showDependent(effectiveLocalProxy,
+                        R.string.title_pref_proxy_sharing_enabled,
+                        R.string.title_pref_dynamic_socks_port,
+                        R.string.title_pref_socks_port,
+                        R.string.title_pref_socks_username,
+                        R.string.title_pref_socks_password,
+                        R.string.title_pref_socks_enable_udp,
+                        R.string.title_pref_append_http_proxy,
+                    )) {
+                    SettingsSwitchItem(
+                        title = stringResource(R.string.title_pref_proxy_sharing_enabled),
+                        summary = stringResource(R.string.summary_pref_proxy_sharing_enabled),
+                        checked = proxySharing,
+                        enabled = effectiveLocalProxy,
+                        onCheckedChange = { proxySharing = it }
+                    )
+                    SettingsSwitchItem(
+                        title = stringResource(R.string.title_pref_dynamic_socks_port),
+                        summary = stringResource(R.string.summary_pref_dynamic_socks_port),
+                        checked = dynamicSocksPort,
+                        enabled = effectiveLocalProxy,
+                        onCheckedChange = { dynamicSocksPort = it }
+                    )
+                    if (showDependent(effectiveLocalProxy && !dynamicSocksPort,
+                            R.string.title_pref_socks_port,
+                        )) {
+                        SettingsEditItem(
+                            title = stringResource(R.string.title_pref_socks_port),
+                            value = socksPort,
+                            enabled = effectiveLocalProxy && !dynamicSocksPort,
+                            keyboardNumber = true,
+                            onValueChanged = { socksPort = it }
+                        )
+                    }
+                    SettingsEditItem(
+                        title = stringResource(R.string.title_pref_socks_username),
+                        value = socksUsername,
+                        enabled = effectiveLocalProxy,
+                        onValueChanged = { socksUsername = it }
+                    )
+                    SettingsEditItem(
+                        title = stringResource(R.string.title_pref_socks_password),
+                        value = socksPassword,
+                        enabled = effectiveLocalProxy,
+                        isPassword = true,
+                        onValueChanged = { socksPassword = it }
+                    )
+                    SettingsSwitchItem(
+                        title = stringResource(R.string.title_pref_socks_enable_udp),
+                        summary = stringResource(R.string.summary_pref_socks_enable_udp),
+                        checked = socksEnableUdp,
+                        enabled = effectiveLocalProxy,
+                        onCheckedChange = { socksEnableUdp = it }
+                    )
+                    SettingsSwitchItem(
+                        title = stringResource(R.string.title_pref_append_http_proxy),
+                        summary = stringResource(R.string.summary_pref_append_http_proxy),
+                        checked = appendHttpProxy,
+                        enabled = effectiveLocalProxy,
+                        onCheckedChange = { appendHttpProxy = it }
+                    )
+                }
+            }
+
+            if (advanced) GlassPreferenceGroup(
                 title = stringResource(R.string.title_mux_settings)
             ) {
                 SettingsSwitchItem(
@@ -952,69 +994,90 @@ internal fun SettingsScreen(
                     checked = mux,
                     onCheckedChange = { mux = it }
                 )
-                SettingsEditItem(
-                    title = stringResource(R.string.title_pref_mux_concurrency),
-                    value = muxConcurrency,
-                    enabled = mux,
-                    keyboardNumber = true,
-                    onValueChanged = { muxConcurrency = it }
-                )
-                SettingsEditItem(
-                    title = stringResource(R.string.title_pref_mux_xudp_concurrency),
-                    value = muxXudpConcurrency,
-                    enabled = mux,
-                    keyboardNumber = true,
-                    onValueChanged = { muxXudpConcurrency = it }
-                )
-                SettingsListItem(
-                    title = stringResource(R.string.title_pref_mux_xudp_quic),
-                    entries = xudpQuicEntries,
-                    values = xudpQuicValues,
-                    selectedValue = muxXudpQuic,
-                    enabled = mux && muxXudpConcurrencyInt >= 0,
-                    onSelected = { muxXudpQuic = it }
-                )
+                if (showDependent(mux,
+                        R.string.title_pref_mux_concurrency,
+                        R.string.title_pref_mux_xudp_concurrency,
+                        R.string.title_pref_mux_xudp_quic,
+                    )) {
+                    SettingsEditItem(
+                        title = stringResource(R.string.title_pref_mux_concurrency),
+                        value = muxConcurrency,
+                        enabled = mux,
+                        keyboardNumber = true,
+                        onValueChanged = { muxConcurrency = it }
+                    )
+                    SettingsEditItem(
+                        title = stringResource(R.string.title_pref_mux_xudp_concurrency),
+                        value = muxXudpConcurrency,
+                        enabled = mux,
+                        keyboardNumber = true,
+                        onValueChanged = { muxXudpConcurrency = it }
+                    )
+                    SettingsListItem(
+                        title = stringResource(R.string.title_pref_mux_xudp_quic),
+                        entries = xudpQuicEntries,
+                        values = xudpQuicValues,
+                        selectedValue = muxXudpQuic,
+                        enabled = mux && muxXudpConcurrencyInt >= 0,
+                        onSelected = { muxXudpQuic = it }
+                    )
+                }
             }
 
-            if (category in setOf(RelaySettingsCategory.Core, RelaySettingsCategory.Advanced)) GlassPreferenceGroup(
-                title = stringResource(R.string.title_fragment_settings)
+            if (advanced) GlassPreferenceGroup(
+                title = stringResource(R.string.relay_advanced_transport)
             ) {
+                SettingsEditItem(
+                    title = stringResource(R.string.title_pref_hysteria_port_hopping_interval),
+                    value = hysteriaPortHoppingInterval,
+                    onValueChanged = { hysteriaPortHoppingInterval = it }
+                )
                 SettingsSwitchItem(
                     title = stringResource(R.string.title_pref_fragment_enabled),
+                    summary = stringResource(R.string.relay_fragment_explanation),
                     checked = fragment,
                     onCheckedChange = { fragment = it }
                 )
-                SettingsListItem(
-                    title = stringResource(R.string.title_pref_fragment_packets),
-                    entries = fragmentPacketsEntries,
-                    values = fragmentPacketsValues,
-                    selectedValue = fragmentPackets,
-                    enabled = fragment,
-                    onSelected = { fragmentPackets = it }
-                )
-                SettingsEditItem(
-                    title = stringResource(R.string.title_pref_fragment_length),
-                    value = fragmentLength,
-                    enabled = fragment,
-                    onValueChanged = { fragmentLength = it }
-                )
-                SettingsEditItem(
-                    title = stringResource(R.string.title_pref_fragment_interval),
-                    value = fragmentInterval,
-                    enabled = fragment,
-                    onValueChanged = { fragmentInterval = it }
-                )
-                SettingsEditItem(
-                    title = stringResource(R.string.title_pref_fragment_maxsplit),
-                    value = fragmentMaxSplit,
-                    enabled = fragment,
-                    keyboardNumber = true,
-                    onValueChanged = { fragmentMaxSplit = it }
-                )
+                Text(stringResource(R.string.relay_noise_explanation), Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                if (showDependent(fragment,
+                        R.string.title_pref_fragment_packets,
+                        R.string.title_pref_fragment_length,
+                        R.string.title_pref_fragment_interval,
+                        R.string.title_pref_fragment_maxsplit,
+                    )) {
+                    SettingsListItem(
+                        title = stringResource(R.string.title_pref_fragment_packets),
+                        entries = fragmentPacketsEntries,
+                        values = fragmentPacketsValues,
+                        selectedValue = fragmentPackets,
+                        enabled = fragment,
+                        onSelected = { fragmentPackets = it }
+                    )
+                    SettingsEditItem(
+                        title = stringResource(R.string.title_pref_fragment_length),
+                        value = fragmentLength,
+                        enabled = fragment,
+                        onValueChanged = { fragmentLength = it }
+                    )
+                    SettingsEditItem(
+                        title = stringResource(R.string.title_pref_fragment_interval),
+                        value = fragmentInterval,
+                        enabled = fragment,
+                        onValueChanged = { fragmentInterval = it }
+                    )
+                    SettingsEditItem(
+                        title = stringResource(R.string.title_pref_fragment_maxsplit),
+                        value = fragmentMaxSplit,
+                        enabled = fragment,
+                        keyboardNumber = true,
+                        onValueChanged = { fragmentMaxSplit = it }
+                    )
+                }
             }
 
-            if (category in setOf(RelaySettingsCategory.Core, RelaySettingsCategory.Advanced)) GlassPreferenceGroup(
-                title = stringResource(R.string.title_observatory_settings)
+            if (advanced) GlassPreferenceGroup(
+                title = stringResource(R.string.relay_advanced_balancing)
             ) {
                 SettingsEditItem(
                     title = stringResource(R.string.title_pref_observatory_least_ping_interval),

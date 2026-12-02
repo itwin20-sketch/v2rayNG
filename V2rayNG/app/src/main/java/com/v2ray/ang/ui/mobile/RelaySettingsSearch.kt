@@ -36,16 +36,16 @@ internal val relaySettingsParameters = listOf(
     RelaySettingMatch(RelaySettingsCategory.Interface, R.string.relay_appearance_theme_colors),
     RelaySettingMatch(RelaySettingsCategory.Vpn, R.string.title_pref_ipv6_enabled),
     RelaySettingMatch(RelaySettingsCategory.Vpn, R.string.title_pref_prefer_ipv6),
-    RelaySettingMatch(RelaySettingsCategory.Vpn, R.string.title_pref_local_dns_enabled),
-    RelaySettingMatch(RelaySettingsCategory.Vpn, R.string.title_pref_fake_dns_enabled),
-    RelaySettingMatch(RelaySettingsCategory.Vpn, R.string.title_pref_vpn_dns),
-    RelaySettingMatch(RelaySettingsCategory.Vpn, R.string.title_pref_append_http_proxy),
+    RelaySettingMatch(RelaySettingsCategory.Advanced, R.string.title_pref_local_dns_enabled),
+    RelaySettingMatch(RelaySettingsCategory.Advanced, R.string.title_pref_fake_dns_enabled),
+    RelaySettingMatch(RelaySettingsCategory.Advanced, R.string.title_pref_vpn_dns),
+    RelaySettingMatch(RelaySettingsCategory.Advanced, R.string.title_pref_append_http_proxy),
     RelaySettingMatch(RelaySettingsCategory.Vpn, R.string.title_pref_vpn_bypass_lan),
     RelaySettingMatch(RelaySettingsCategory.Vpn, R.string.title_pref_vpn_interface_address),
-    RelaySettingMatch(RelaySettingsCategory.Vpn, R.string.title_pref_vpn_mtu),
-    RelaySettingMatch(RelaySettingsCategory.Vpn, R.string.title_pref_use_hev_tunnel),
-    RelaySettingMatch(RelaySettingsCategory.Vpn, R.string.title_pref_hev_tunnel_loglevel),
-    RelaySettingMatch(RelaySettingsCategory.Vpn, R.string.title_pref_hev_tunnel_rw_timeout),
+    RelaySettingMatch(RelaySettingsCategory.Advanced, R.string.title_pref_vpn_mtu),
+    RelaySettingMatch(RelaySettingsCategory.Advanced, R.string.title_pref_use_hev_tunnel),
+    RelaySettingMatch(RelaySettingsCategory.Advanced, R.string.title_pref_hev_tunnel_loglevel),
+    RelaySettingMatch(RelaySettingsCategory.Advanced, R.string.title_pref_hev_tunnel_rw_timeout),
     RelaySettingMatch(RelaySettingsCategory.Core, R.string.title_core_settings),
     RelaySettingMatch(RelaySettingsCategory.Core, R.string.title_user_asset_setting),
     RelaySettingMatch(RelaySettingsCategory.Core, R.string.title_pref_sniffing_enabled),
@@ -71,13 +71,18 @@ internal val relaySettingsParameters = listOf(
     RelaySettingMatch(RelaySettingsCategory.Core, R.string.title_pref_mux_concurrency),
     RelaySettingMatch(RelaySettingsCategory.Core, R.string.title_pref_mux_xudp_concurrency),
     RelaySettingMatch(RelaySettingsCategory.Core, R.string.title_pref_mux_xudp_quic),
-    RelaySettingMatch(RelaySettingsCategory.Core, R.string.title_fragment_settings),
+    RelaySettingMatch(RelaySettingsCategory.Advanced, R.string.title_fragment_settings),
+    RelaySettingMatch(RelaySettingsCategory.Advanced, R.string.relay_fragment_search),
+    RelaySettingMatch(RelaySettingsCategory.Advanced, R.string.relay_advanced_transport),
+    RelaySettingMatch(RelaySettingsCategory.Advanced, R.string.relay_advanced_dns),
+    RelaySettingMatch(RelaySettingsCategory.Advanced, R.string.relay_advanced_tunnel),
+    RelaySettingMatch(RelaySettingsCategory.Advanced, R.string.relay_advanced_local_proxy),
     RelaySettingMatch(RelaySettingsCategory.Core, R.string.title_pref_fragment_enabled),
     RelaySettingMatch(RelaySettingsCategory.Core, R.string.title_pref_fragment_packets),
     RelaySettingMatch(RelaySettingsCategory.Core, R.string.title_pref_fragment_length),
     RelaySettingMatch(RelaySettingsCategory.Core, R.string.title_pref_fragment_interval),
     RelaySettingMatch(RelaySettingsCategory.Core, R.string.title_pref_fragment_maxsplit),
-    RelaySettingMatch(RelaySettingsCategory.Core, R.string.title_observatory_settings),
+    RelaySettingMatch(RelaySettingsCategory.Core, R.string.relay_advanced_balancing),
     RelaySettingMatch(RelaySettingsCategory.Core, R.string.title_pref_observatory_least_ping_interval),
     RelaySettingMatch(RelaySettingsCategory.Core, R.string.title_pref_observatory_least_load_interval),
     RelaySettingMatch(RelaySettingsCategory.Core, R.string.title_pref_observatory_least_load_method),
@@ -111,4 +116,10 @@ internal fun RelaySettingsCategory.settingsParent(): RelaySettingsCategory = whe
     RelaySettingsCategory.ControlPanel, RelaySettingsCategory.Gestures -> RelaySettingsCategory.Personalization
     RelaySettingsCategory.Core -> RelaySettingsCategory.Advanced
     else -> this
+}
+
+
+internal fun settingsAnchorFor(title: Int?): Int? = when (title) {
+    R.string.title_fragment_settings, R.string.relay_fragment_search -> R.string.title_pref_fragment_enabled
+    else -> title
 }

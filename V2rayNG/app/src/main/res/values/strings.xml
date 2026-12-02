@@ -801,4 +801,15 @@
     <string name="relay_settings_search">Search settings</string>
     <string name="relay_settings_no_results">No settings found</string>
     <string name="relay_settings_quick_tools">Quick tools</string>
+    <string name="relay_advanced_dns">DNS</string>
+    <string name="relay_advanced_tunnel">VPN tunnel and MTU</string>
+    <string name="relay_advanced_local_proxy">Local proxy</string>
+    <string name="relay_advanced_transport">Transport and masking</string>
+    <string name="relay_advanced_balancing">Load balancing</string>
+    <string name="relay_fragment_explanation">Fragment splits selected TCP packets into smaller pieces.</string>
+    <string name="relay_noise_explanation">On compatible profiles, the same setting adds Noise to UDP traffic for masking. Existing profile masks take precedence.</string>
+    <string name="relay_server_row_preview">Server row preview</string>
+    <string name="relay_preview_server">Netherlands</string>
+    <string name="relay_preview_protocol">VLESS · REALITY</string>
+    <string name="relay_fragment_search">Fragmentation and Noise</string>
 </resources>

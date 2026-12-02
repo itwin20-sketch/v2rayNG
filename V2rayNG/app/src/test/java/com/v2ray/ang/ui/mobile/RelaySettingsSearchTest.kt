@@ -22,4 +22,25 @@ class RelaySettingsSearchTest {
         assertEquals(RelaySettingsCategory.Personalization, font.category.settingsParent())
         assertEquals(RelaySettingsCategory.Advanced, RelaySettingsCategory.Core.settingsParent())
     }
+
+    @Test
+    fun advancedControlsRemainIndexedAtTheirNewDestination() {
+        for (title in listOf(R.string.relay_fragment_search, R.string.title_pref_fragment_interval,
+            R.string.title_pref_vpn_mtu, R.string.title_pref_vpn_dns, R.string.title_pref_socks_port,
+            R.string.title_pref_mux_concurrency)) {
+            val result = relaySettingsParameters.single { it.title == title }
+            assertEquals(RelaySettingsCategory.Advanced, result.category.settingsParent())
+        }
+        assertEquals(R.string.title_pref_fragment_enabled, settingsAnchorFor(R.string.relay_fragment_search))
+        assertTrue(matchesRelaySetting("фрагментация", "Фрагментация и Noise"))
+    }
+
+    @Test
+    fun previewAndCatalogUseDifferentMinimumsForStandardAndCompactDensity() {
+        assertEquals(48, com.v2ray.ang.ui.mobile.main.component.catalogRowHeight(true, true))
+        assertEquals(60, com.v2ray.ang.ui.mobile.main.component.catalogRowHeight(false, true))
+        assertEquals(64, com.v2ray.ang.ui.mobile.main.component.catalogRowHeight(false, false))
+        assertEquals(0, com.v2ray.ang.ui.mobile.main.component.catalogRowVerticalPadding(true))
+        assertEquals(4, com.v2ray.ang.ui.mobile.main.component.catalogRowVerticalPadding(false))
+    }
 }

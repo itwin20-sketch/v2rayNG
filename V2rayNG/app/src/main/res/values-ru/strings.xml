@@ -801,4 +801,15 @@
     <string name="relay_settings_search">Поиск по настройкам</string>
     <string name="relay_settings_no_results">Ничего не найдено</string>
     <string name="relay_settings_quick_tools">Быстрые инструменты</string>
+    <string name="relay_advanced_dns">DNS</string>
+    <string name="relay_advanced_tunnel">VPN-туннель и MTU</string>
+    <string name="relay_advanced_local_proxy">Локальный прокси</string>
+    <string name="relay_advanced_transport">Транспорт и маскировка</string>
+    <string name="relay_advanced_balancing">Балансировка</string>
+    <string name="relay_fragment_explanation">Fragment разбивает выбранные TCP-пакеты на меньшие части.</string>
+    <string name="relay_noise_explanation">В совместимых профилях эта же настройка добавляет Noise для маскировки UDP-трафика. Маски профиля имеют приоритет.</string>
+    <string name="relay_server_row_preview">Предпросмотр строки сервера</string>
+    <string name="relay_preview_server">Нидерланды</string>
+    <string name="relay_preview_protocol">VLESS · REALITY</string>
+    <string name="relay_fragment_search">Фрагментация и Noise</string>
 </resources>
