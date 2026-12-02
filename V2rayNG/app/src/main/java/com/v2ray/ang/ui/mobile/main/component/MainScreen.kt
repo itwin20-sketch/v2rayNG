@@ -111,14 +111,19 @@ internal fun MainScreen(
         modifier = Modifier.fillMaxSize().glassBackdrop(palette, reduced),
     )
     if (showStatistics) {
+        val pause by mainViewModel.vpnPause.collectAsStateWithLifecycle()
+        val stopDeadline by mainViewModel.vpnStopDeadline.collectAsStateWithLifecycle()
         GlassConnectionStatistics(
-            traffic = traffic,
+            traffic = traffic?.takeIf { it.sample.downloadedBytes > 0L || it.sample.uploadedBytes > 0L },
             speedEnabled = uiState.speedEnabled,
             testText = mainViewModel.connectionTestText(uiState),
             dark = dark,
             onClose = { showStatistics = false },
             onSettings = { showStatistics = false; onNavigate(MainDestination.Settings) },
             onTest = if (uiState.isRunning) ({ onAction(MainAction.TestCurrentServer) }) else null,
+            controls = {
+                VpnSessionControls(uiState, pause, stopDeadline, palette)
+            },
         )
     }
 }

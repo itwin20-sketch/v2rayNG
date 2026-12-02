@@ -59,6 +59,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
+import com.v2ray.ang.service.VpnStopTimer
 import com.v2ray.ang.service.VpnPause
 import com.v2ray.ang.util.LogUtil
 import com.v2ray.ang.util.Utils
@@ -136,6 +137,7 @@ object CoreServiceManager {
     private var doctorProfileGuid: String? = null
     private val restartScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var restartJob: Job? = null
+    private var reconnectJob: Job? = null
 
     @Volatile
     private var isReloading = false
@@ -314,6 +316,8 @@ object CoreServiceManager {
         pendingCoreStop()?.let { return it }
         val service = getService() ?: return null
         val profile = currentProfileGuid
+        reconnectJob?.cancel()
+        if (service is VpnService) VpnStopTimer.cancel(service)
         NotificationManager.stopSpeedNotification()
         smartHealthScope.coroutineContext.cancelChildren()
         connectionTestScope.coroutineContext.cancelChildren()
@@ -528,7 +532,10 @@ object CoreServiceManager {
      * @return True if the core is running again.
      */
     private suspend fun reloadCore(
-        monitor: NetworkMonitor, allowStoppedVpnCore: Boolean = false, current: () -> Boolean = { true },
+        monitor: NetworkMonitor?,
+        allowStoppedVpnCore: Boolean = false,
+        newSession: Boolean = false,
+        current: () -> Boolean = { true },
     ): Boolean = coreTransition.reload(
         isCurrent = { current() && networkMonitor === monitor && pendingCoreStop() == null &&
             (isRunning() || (allowStoppedVpnCore && currentVpnInterface != null && currentProfileGuid != null)) },
@@ -552,6 +559,7 @@ object CoreServiceManager {
             coreController.stopLoop()
             if (!launchCore(service, tunFd, isReload = true, target = activeGuid, canStart = ::canStart)) return@reload false
 
+            if (newSession && activeGuid != null) publishNewSession(service, activeGuid)
             LogUtil.i(AppConfig.TAG, "StartCore-Manager: Core reload finished")
             true
         } catch (e: Exception) {
@@ -928,6 +936,7 @@ object CoreServiceManager {
             when (intent?.getIntExtra("key", 0)) {
                 AppConfig.MSG_REGISTER_CLIENT -> {
                     smartSession?.engine?.publish()
+                    if (serviceControl.getService() is VpnService) VpnStopTimer.publish(serviceControl.getService())
                     if (isRunning() || (smartSession != null && currentVpnInterface != null && pendingCoreStop() == null)) {
                         val content = runningSession ?: ""
                         MessageHelper.sendMsg2UI(serviceControl.getService(), AppConfig.MSG_STATE_RUNNING, content)
@@ -954,9 +963,44 @@ object CoreServiceManager {
                     serviceControl.stopService()
                 }
 
+                AppConfig.MSG_VPN_RECONNECT_ACTIVE -> {
+                    val service = serviceControl.getService() as? VpnService ?: return
+                    val requested = androidx.core.content.IntentCompat.getSerializableExtra(intent, "content", VpnSession::class.java)
+                    val token = LauncherManager.manualStopToken()
+                    val monitor = networkMonitor
+                    fun current() = requested?.permitsReconnect(
+                        runningSession, currentProfileGuid, LauncherManager.manualStopToken() == token,
+                    ) == true && getService() === service &&
+                        currentVpnInterface != null && VpnPause.current() == null && pendingCoreStop() == null
+                    if (!isOrderedBroadcast || !current() || !isRunning() || isReloading ||
+                        reconnectJob?.isActive == true || restartJob?.isActive == true
+                    ) return
+                    reconnectJob = restartScope.launch {
+                        val restarted = healthLock.withLock {
+                            reloadCore(monitor, newSession = true) { current() && restartJob?.isActive != true }
+                        }
+                        if (!restarted) withContext(Dispatchers.Main.immediate) {
+                            if (current() && !isRunning() && restartJob?.isActive != true) serviceControl.stopService()
+                        }
+                    }
+                    resultCode = Activity.RESULT_OK
+                }
+
+                AppConfig.MSG_VPN_STOP_TIMER -> {
+                    val service = serviceControl.getService() as? VpnService ?: return
+                    if (!isOrderedBroadcast) return
+                    val minutes = intent.getIntExtra("content", -1)
+                    if (minutes == 0) {
+                        VpnStopTimer.cancel(service)
+                        resultCode = Activity.RESULT_OK
+                    } else if (currentVpnInterface != null && isRunningOrReloading() &&
+                        pendingCoreStop() == null && VpnPause.current() == null && VpnStopTimer.schedule(service, minutes)
+                    ) resultCode = Activity.RESULT_OK
+                }
+
                 AppConfig.MSG_VPN_PAUSE -> {
                     val service = serviceControl.getService() as? VpnService ?: return
-                    val guid = currentProfileGuid ?: return
+                    val guid = runningSession?.serverGuid ?: return
                     if (currentVpnInterface == null || pendingCoreStop() != null) return
                     if (VpnPause.begin(service, guid, intent.getIntExtra("content", -1))) {
                         LauncherManager.recordManualStop()

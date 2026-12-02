@@ -33,15 +33,15 @@ class VpnPauseActivity : BaseComponentActivity() {
     @Composable
     override fun ScreenContent() {
         val options = listOf(
-            1 to R.string.relay_vpn_pause_one,
             5 to R.string.relay_vpn_pause_five,
             15 to R.string.relay_vpn_pause_fifteen,
-            0 to R.string.relay_vpn_pause_manual_short,
+            30 to R.string.relay_vpn_pause_thirty,
+            60 to R.string.relay_vpn_pause_sixty,
         )
         val palette = glassPalette(LocalDarkTheme.current)
         val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         val scope = rememberCoroutineScope()
-        var selected by rememberSaveable { mutableIntStateOf(1) }
+        var selected by rememberSaveable { mutableIntStateOf(5) }
         var closing by remember { mutableStateOf(false) }
         fun close(confirm: Boolean) {
             if (closing) return

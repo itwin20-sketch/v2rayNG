@@ -545,6 +545,7 @@ internal fun GlassConnectionStatistics(
     onClose: () -> Unit,
     onSettings: () -> Unit,
     onTest: (() -> Unit)? = null,
+    controls: @Composable () -> Unit = {},
 ) {
     val palette = glassPalette(dark)
     Dialog(onDismissRequest = onClose) {
@@ -557,6 +558,11 @@ internal fun GlassConnectionStatistics(
                 style = MaterialTheme.typography.titleSmall)
             if (traffic != null) {
                 GlassTrafficCard(traffic, speedEnabled, dark, includeChart = true, onSettings = onSettings)
+                val sample = traffic.sample
+                val total = sample.downloadedBytes + sample.uploadedBytes
+                val size = Formatter.formatShortFileSize(LocalContext.current, total)
+                Text(stringResource(R.string.relay_session_proxy_total, size), color = palette.secondary,
+                    style = MaterialTheme.typography.bodySmall)
             } else if (!speedEnabled) {
                 TextButton(onClick = onSettings) {
                     Text(stringResource(R.string.title_pref_speed_enabled), color = palette.accent)
@@ -566,6 +572,7 @@ internal fun GlassConnectionStatistics(
             if (traffic == null && testText == null && speedEnabled) {
                 Text(stringResource(R.string.glass_traffic_unavailable), color = palette.secondary)
             }
+            controls()
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 if (onTest != null) TextButton(onClick = onTest) {
                     Text(stringResource(R.string.connection_test_pending), color = palette.accent)

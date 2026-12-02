@@ -108,6 +108,10 @@ class MainViewModel(
     private val _pingRows = MutableStateFlow(PingRows())
     internal val pingRows = _pingRows.asStateFlow()
     private val mainServiceEventChannel = Channel<MainServiceEvent>(Channel.UNLIMITED)
+    private val _vpnPause = MutableStateFlow(com.v2ray.ang.service.VpnPause.current())
+    internal val vpnPause = _vpnPause.asStateFlow()
+    private val _vpnStopDeadline = MutableStateFlow<Long?>(null)
+    internal val vpnStopDeadline = _vpnStopDeadline.asStateFlow()
     private val _vpnResumes = MutableStateFlow(0)
     internal val vpnResumes = _vpnResumes.asStateFlow()
 
@@ -124,7 +128,12 @@ class MainViewModel(
                 }
 
                 AppConfig.MSG_VPN_PAUSE_CHANGED -> {
+                    _vpnPause.value = com.v2ray.ang.service.VpnPause.current()
                     if (safeIntent.getBooleanExtra("content", false)) _vpnResumes.update { it + 1 }
+                    null
+                }
+                AppConfig.MSG_VPN_STOP_TIMER_STATE -> {
+                    _vpnStopDeadline.value = safeIntent.getLongExtra("content", 0L).takeIf { it > 0L }
                     null
                 }
                 AppConfig.MSG_STATE_RUNNING -> MainServiceEvent.StateRunning(safeIntent.serializable<VpnSession>("content"))
@@ -1306,7 +1315,11 @@ class MainViewModel(
         failed: Boolean = false,
     ) {
         if (failed || session != null) connectionTransitionTimeout?.cancel()
-        if (!running) _homeTraffic.value = null
+        val previous = _uiState.value
+        if (!running || (session != null && previous.connectedAtElapsedMillis != session.startedAtElapsedMillis)) {
+            _homeTraffic.value = null
+        }
+        if (!running) _vpnStopDeadline.value = null
         if (!running || clearTestingText) testRequests.invalidateCurrent()
         _uiState.update { state ->
             val sameSession = session == null || (session.serverGuid == state.runningServerGuid &&

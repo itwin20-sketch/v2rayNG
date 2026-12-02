@@ -27,26 +27,20 @@ class QSTileService : TileService() {
 
     /**
      * Sets the state of the tile.
-     * @param state The state to set.
      */
     private fun updateState() {
         val tile = qsTile ?: return
-        val starting = (CoreServiceManager.serviceControl?.get() as? CoreVpnService)?.isStartingConnection() == true
-        val running = CoreServiceManager.isRunningOrReloading()
-        val paused = VpnPause.current() != null
-        val status = when {
-            starting -> R.string.dock_connecting
-            paused -> R.string.relay_vpn_paused
-            running -> R.string.connection_connected_tv
-            else -> R.string.connection_not_connected
-        }
+        val state = VpnSurfaceState.current()
         tile.icon = Icon.createWithResource(applicationContext, R.drawable.ic_relay_status)
-        tile.state = if (running && !paused && !starting) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
+        tile.state = if (state == VpnSurfaceState.Connected) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
         val label = getString(R.string.app_name)
-        val subtitle = getString(status)
-        tile.label = if (Build.VERSION.SDK_INT >= 29) label else "$label · $subtitle"
-        if (Build.VERSION.SDK_INT >= 29) {
-            tile.subtitle = subtitle
+        val status = getString(state.label)
+        tile.label = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) label else "$label · $status"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val server = CoreServiceManager.getRunningServerName().takeIf {
+                state == VpnSurfaceState.Connected && it.isNotBlank()
+            }
+            tile.subtitle = if (server == null) status else getString(R.string.relay_tile_server, status, server)
         }
         tile.updateTile()
     }
@@ -85,12 +79,11 @@ class QSTileService : TileService() {
      */
     override fun onClick() {
         super.onClick()
-        if ((CoreServiceManager.serviceControl?.get() as? CoreVpnService)?.isStartingConnection() == true) return
-        if (LauncherManager.resumeVpn(this)) return
-        if (CoreServiceManager.isRunningOrReloading()) {
-            LauncherManager.stopService(this)
-        } else {
-            LauncherManager.startServiceFromToggle(this)
+        when (VpnSurfaceState.current()) {
+            VpnSurfaceState.Connected -> LauncherManager.stopService(this)
+            VpnSurfaceState.Paused -> LauncherManager.resumeVpn(this)
+            VpnSurfaceState.Disconnected -> LauncherManager.startServiceFromToggle(this)
+            VpnSurfaceState.Connecting -> Unit
         }
     }
 

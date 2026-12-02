@@ -67,7 +67,6 @@
     </plurals>
     <string name="relay_vpn_pause">Пауза</string>
     <string name="relay_vpn_paused">VPN на паузе</string>
-    <string name="relay_vpn_pause_one">1 минута</string>
     <string name="relay_vpn_pause_five">5 минут</string>
     <string name="relay_vpn_pause_fifteen">15 минут</string>
     <string name="relay_vpn_pause_manual">До ручного возобновления</string>
@@ -80,7 +79,6 @@
     <string name="relay_notification_ping_failed">Задержку измерить не удалось</string>
     <string name="relay_ping_unknown">Неизвестно</string>
     <string name="relay_vpn_pause_title">Пауза VPN</string>
-    <string name="relay_vpn_pause_manual_short">Вручную</string>
     <string name="relay_apps_selected">Выбрано: %1$d</string>
     <string name="relay_apps_presets">Пресеты</string>
     <string name="relay_apps_system">Показать системные приложения</string>
@@ -370,4 +368,25 @@
         <item quantity="many">Осталось %1$d дней · %2$s</item>
         <item quantity="other">Осталось %1$d дня · %2$s</item>
     </plurals>
+    <string name="relay_widget_compact">RELAY VPN · Компактный</string>
+    <string name="relay_widget_wide">RELAY VPN · Широкий</string>
+    <string name="relay_widget_connect">Подключить VPN</string>
+    <string name="relay_tile_server">%1$s · %2$s</string>
+    <string name="relay_vpn_pause_thirty">30 минут</string>
+    <string name="relay_vpn_pause_sixty">60 минут</string>
+    <string name="relay_vpn_pause_remaining">Пауза VPN · осталось %1$s</string>
+    <string name="relay_vpn_resume_now">Возобновить сейчас</string>
+    <string name="relay_vpn_reconnect">Переподключиться</string>
+    <string name="relay_session_proxy_total">Трафик через VPN за сеанс · %1$s</string>
+    <string name="relay_vpn_control_unavailable">Действие недоступно во время текущего переключения VPN.</string>
+    <string name="relay_vpn_stop_timer">Таймер отключения</string>
+    <string name="relay_vpn_stop_timer_warning">В фоне Android может задержать отключение. Постоянный VPN может восстановить подключение.</string>
+    <string name="relay_vpn_stop_timer_pending">Время истекло. Ожидается системный сигнал Android.</string>
+    <string name="relay_vpn_stop_timer_cancel">Отменить таймер</string>
+    <string name="relay_vpn_stop_timer_set">Установить таймер</string>
+    <string name="relay_vpn_stop_remaining">До отключения %1$s</string>
+    <string name="relay_vpn_stop_hour">1 час</string>
+    <string name="relay_vpn_stop_two_hours">2 часа</string>
+    <string name="relay_vpn_stop_custom">Свой интервал</string>
+    <string name="relay_vpn_stop_custom_minutes">Минуты (1–1440)</string>
 </resources>

@@ -117,6 +117,14 @@ object LauncherManager {
         }
     }
 
+    internal fun reconnectActiveVpn(context: Context, session: com.v2ray.ang.dto.VpnSession, onResult: (Boolean) -> Unit) {
+        MessageHelper.sendMsg2ServiceForResult(context, AppConfig.MSG_VPN_RECONNECT_ACTIVE, session, onResult = onResult)
+    }
+
+    internal fun setVpnStopTimer(context: Context, minutes: Int, onResult: (Boolean) -> Unit) {
+        MessageHelper.sendMsg2ServiceForResult(context, AppConfig.MSG_VPN_STOP_TIMER, minutes, onResult = onResult)
+    }
+
     /** Restarts the active daemon without starting a stopped service. */
     fun restartService(context: Context) {
         MessageHelper.sendMsg2Service(context, AppConfig.MSG_STATE_RESTART, "")

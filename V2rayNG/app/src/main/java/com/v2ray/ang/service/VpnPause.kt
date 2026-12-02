@@ -29,13 +29,15 @@ internal data class VpnPauseState(
     @SerializedName("server") val server: String,
     @SerializedName("deadline") val deadline: Long?,
 ) {
-    fun acceptsResume(token: String?, automatic: Boolean, now: Long): Boolean =
-        token == this.token && (!automatic || deadline?.let { now >= it } == true)
+    fun acceptsResume(token: String?, automatic: Boolean, now: Long, startingToken: String? = null): Boolean =
+        token == this.token && startingToken != this.token && (!automatic || deadline?.let { now >= it } == true)
 
     companion object {
         fun permitsStart(pause: VpnPauseState?, token: String?): Boolean = pause?.token == token
 
-        fun deadline(minutes: Int, now: Long): Long? = minutes.takeIf { it in setOf(1, 5, 15) }
+        fun supports(minutes: Int) = minutes in setOf(0, 1, 5, 15, 30, 60)
+
+        fun deadline(minutes: Int, now: Long): Long? = minutes.takeIf { it > 0 && supports(it) }
             ?.let { now + it * 60_000L }
     }
 }
@@ -57,7 +59,7 @@ internal object VpnPause {
         ?.let { JsonUtil.fromJsonSafe(it, VpnPauseState::class.java) }
 
     fun begin(service: VpnService, server: String, minutes: Int): Boolean {
-        if (minutes !in setOf(0, 1, 5, 15) || current() != null) return false
+        if (!VpnPauseState.supports(minutes) || current() != null) return false
         val state = VpnPauseState(UUID.randomUUID().toString(), server,
             VpnPauseState.deadline(minutes, System.currentTimeMillis()))
         if (!MmkvManager.encodeSettings(STORAGE_KEY, JsonUtil.toJson(state))) return false
@@ -160,7 +162,7 @@ internal object VpnPause {
             }
             RESUME, ALARM -> {
                 val automatic = intent.action == ALARM
-                if (!state.acceptsResume(token, automatic, System.currentTimeMillis()) || starting != null) return
+                if (!state.acceptsResume(token, automatic, System.currentTimeMillis(), starting)) return
                 if (CoreServiceManager.isRunning() && CoreServiceManager.pendingCoreStop() == null) return
                 show(context, state)
                 starting = state.token
@@ -172,6 +174,7 @@ internal object VpnPause {
 
 class VpnPauseReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        VpnPause.process(context, intent)
+        if (intent.action == VpnStopTimer.ACTION) VpnStopTimer.expire(context, intent.data?.lastPathSegment)
+        else VpnPause.process(context, intent)
     }
 }

@@ -123,6 +123,7 @@ class CoreVpnService : VpnService(), ServiceControl {
             LogUtil.w(AppConfig.TAG, "StartCore-VPN: Start already in progress")
             return START_NOT_STICKY
         }
+        val resumeStopToken = resumeToken?.let { LauncherManager.manualStopToken() }
         if (pause != null) MmkvManager.setSelectServer(pause.server)
         MessageHelper.sendMsg2UI(this, AppConfig.MSG_VPN_CONNECTING, "")
         LogUtil.i(AppConfig.TAG, "StartCore-VPN: Service command received, systemVpnStart=$isSystemVpnStart")
@@ -136,11 +137,18 @@ class CoreVpnService : VpnService(), ServiceControl {
         }
         startService()
         if (resumeToken != null) {
-            if (!shuttingDown && CoreServiceManager.isRunning()) {
+            if (!shuttingDown && CoreServiceManager.isRunning() &&
+                VpnPause.current()?.token == resumeToken && LauncherManager.manualStopToken() == resumeStopToken
+            ) {
                 LauncherManager.allowAutomation()
                 VpnPause.cancel(this, resumed = true)
             }
-            else VpnPause.startFailed(this, resumeToken)
+            else {
+                if (CoreServiceManager.isRunning() &&
+                    (VpnPause.current()?.token != resumeToken || LauncherManager.manualStopToken() != resumeStopToken)
+                ) stopAllService()
+                VpnPause.startFailed(this, resumeToken)
+            }
         }
         return if (!shuttingDown && CoreServiceManager.isRunning()) START_STICKY else START_NOT_STICKY
     }

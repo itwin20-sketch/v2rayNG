@@ -67,7 +67,6 @@
     </plurals>
     <string name="relay_vpn_pause">Pause</string>
     <string name="relay_vpn_paused">VPN paused</string>
-    <string name="relay_vpn_pause_one">1 minute</string>
     <string name="relay_vpn_pause_five">5 minutes</string>
     <string name="relay_vpn_pause_fifteen">15 minutes</string>
     <string name="relay_vpn_pause_manual">Until resumed manually</string>
@@ -80,7 +79,6 @@
     <string name="relay_notification_ping_failed">Ping failed</string>
     <string name="relay_ping_unknown">Unknown</string>
     <string name="relay_vpn_pause_title">Pause VPN</string>
-    <string name="relay_vpn_pause_manual_short">Manually</string>
     <string name="relay_apps_selected">Selected: %1$d</string>
     <string name="relay_apps_presets">Presets</string>
     <string name="relay_apps_system">Show system apps</string>
@@ -368,4 +366,25 @@
         <item quantity="one">%1$d day left · %2$s</item>
         <item quantity="other">%1$d days left · %2$s</item>
     </plurals>
+    <string name="relay_widget_compact">RELAY VPN · Compact</string>
+    <string name="relay_widget_wide">RELAY VPN · Wide</string>
+    <string name="relay_widget_connect">Connect VPN</string>
+    <string name="relay_tile_server">%1$s · %2$s</string>
+    <string name="relay_vpn_pause_thirty">30 minutes</string>
+    <string name="relay_vpn_pause_sixty">60 minutes</string>
+    <string name="relay_vpn_pause_remaining">VPN pause · %1$s remaining</string>
+    <string name="relay_vpn_resume_now">Resume now</string>
+    <string name="relay_vpn_reconnect">Reconnect</string>
+    <string name="relay_session_proxy_total">Traffic through VPN this session · %1$s</string>
+    <string name="relay_vpn_control_unavailable">This action is unavailable during the current VPN transition.</string>
+    <string name="relay_vpn_stop_timer">Disconnect timer</string>
+    <string name="relay_vpn_stop_timer_warning">Android may delay the timer in the background. Always-on VPN may reconnect after it stops.</string>
+    <string name="relay_vpn_stop_timer_pending">Timer elapsed. Waiting for Android to deliver the alarm.</string>
+    <string name="relay_vpn_stop_timer_cancel">Cancel timer</string>
+    <string name="relay_vpn_stop_timer_set">Set timer</string>
+    <string name="relay_vpn_stop_remaining">Disconnect in %1$s</string>
+    <string name="relay_vpn_stop_hour">1 hour</string>
+    <string name="relay_vpn_stop_two_hours">2 hours</string>
+    <string name="relay_vpn_stop_custom">Custom</string>
+    <string name="relay_vpn_stop_custom_minutes">Minutes (1–1440)</string>
 </resources>

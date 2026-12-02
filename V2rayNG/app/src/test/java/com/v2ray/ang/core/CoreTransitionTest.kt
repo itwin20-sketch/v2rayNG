@@ -43,6 +43,21 @@ class CoreTransitionTest {
     }
 
     @Test
+    fun `active reconnect is refused after Smart Connect selects a different session or stop wins`() = runBlocking {
+        val transition = CoreTransition()
+        val requested = com.v2ray.ang.dto.VpnSession("wifi", 100)
+        val current = com.v2ray.ang.dto.VpnSession("lte", 200)
+
+        assertTrue(transition.reload({ requested.permitsReconnect(requested, "wifi", true) }) { true })
+        assertFalse(transition.reload({ requested.permitsReconnect(current, "lte", true) }) {
+            error("Stale command reconnected the previous server")
+        })
+        assertFalse(transition.reload({ requested.permitsReconnect(requested, "wifi", false) }) {
+            error("Manual stop lost to reconnect")
+        })
+    }
+
+    @Test
     fun `handover from a detached monitor cannot reopen the listener`() = runBlocking {
         val transition = CoreTransition()
         var current = true
