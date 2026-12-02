@@ -87,6 +87,7 @@ internal fun DoctorScreen(
     val score = connectionScore(state.scoreSamples, now = System.currentTimeMillis(),
         observedOutages = state.scoreOutages)
     val causes = likelyDoctorCauses(snapshot?.physical?.validated, snapshot?.probe)
+    var showCauses by rememberSaveable { mutableStateOf(false) }
     var history by rememberSaveable { mutableStateOf(false) }
     var dialog by rememberSaveable { mutableStateOf<String?>(null) }
     var reserveGuid by rememberSaveable { mutableStateOf<String?>(null) }
@@ -161,7 +162,14 @@ internal fun DoctorScreen(
             if (causes.isNotEmpty()) item {
                 DoctorPanel(palette) {
                     Text(stringResource(R.string.doctor_likely), color = palette.foreground, style = MaterialTheme.typography.titleMedium)
-                    causes.forEach { Text(stringResource(it.title()), color = palette.secondary) }
+                    Text(stringResource(causes.first().title()), color = palette.secondary)
+                    TextButton(onClick = { showCauses = !showCauses }) {
+                        Text(stringResource(if (showCauses) R.string.doctor_hide_causes else R.string.doctor_show_causes))
+                    }
+                    if (showCauses) causes.forEach {
+                        Text(stringResource(it.title()), color = palette.foreground, style = MaterialTheme.typography.titleSmall)
+                        Text(stringResource(it.advice()), color = palette.secondary, style = MaterialTheme.typography.bodySmall)
+                    }
                     TextButton(onClick = { dialog = "fix" }) { Text(stringResource(R.string.doctor_fix)) }
                 }
             } else if (snapshot != null) item {
@@ -254,7 +262,7 @@ internal fun DoctorScreen(
                 }, dismissButton = { CloseDoctorDialog { dialog = null } })
         }
         "report" -> {
-            val text = formattedReport(DoctorReport.from(snapshot?.probe, causes, state.scoreSamples, state.scoreOutages))
+            val text = formattedReport(DoctorReport.from(snapshot?.probe, causes, state.scoreSamples, state.scoreOutages, snapshot?.physical?.network))
             AlertDialog(onDismissRequest = { dialog = null },
                 title = { Text(stringResource(R.string.doctor_report)) },
                 text = { Column {
@@ -419,8 +427,11 @@ private fun doctorChecks(state: DoctorSnapshot?): List<DoctorCheck> {
     val average = successful.takeIf { it.isNotEmpty() }?.average()?.toLong()
     val byFamily = { local: Boolean?, observed: String? -> if (observed != null) CheckStatus.Good
         else if (local == true) CheckStatus.Warning else CheckStatus.Unknown }
+    val unmatchedFamily = (link?.defaultIpv4 == false && egress?.ipv4 != null) ||
+        (link?.defaultIpv6 == false && egress?.ipv6 != null)
+    val route = probe?.routes.orEmpty().map { stringResource(it.title()) }.joinToString(" / ").ifEmpty { null }
     return listOf(
-        DoctorCheck(R.string.doctor_physical, checkStatus(state.physical?.validated), R.string.doctor_physical_note,
+        DoctorCheck(R.string.doctor_physical, if (state.physical?.validated == false) CheckStatus.Warning else checkStatus(state.physical?.validated), R.string.doctor_physical_note,
             state.physical?.let { state.at }, state.physical?.network?.let { stringResource(it.title()) }),
         DoctorCheck(R.string.doctor_server, native, R.string.doctor_server_note, samples.lastOrNull()?.at),
         DoctorCheck(R.string.doctor_core, checkStatus(probe?.core), R.string.doctor_core_note, probe?.at),
@@ -433,7 +444,8 @@ private fun doctorChecks(state: DoctorSnapshot?): List<DoctorCheck> {
             egress?.let { state.at }, link?.dnsServers?.let { stringResource(R.string.doctor_dns_count, it) }),
         DoctorCheck(R.string.doctor_ipv4, byFamily(link?.ipv4, egress?.ipv4), R.string.doctor_family_note, state.at.takeIf { link != null || egress != null }),
         DoctorCheck(R.string.doctor_ipv6, byFamily(link?.ipv6, egress?.ipv6), R.string.doctor_family_note, state.at.takeIf { link != null || egress != null }),
-        DoctorCheck(R.string.doctor_leaks, CheckStatus.Unknown, R.string.doctor_leaks_note, null),
+        DoctorCheck(R.string.doctor_leaks, if (unmatchedFamily) CheckStatus.Warning else CheckStatus.Unknown,
+            R.string.doctor_leak_scope, state.at.takeIf { unmatchedFamily }),
         DoctorCheck(R.string.doctor_latency, checkStatus(true.takeIf { average != null }), R.string.doctor_server_note,
             samples.lastOrNull()?.at, average?.let { stringResource(R.string.svc_latency, it) }),
         DoctorCheck(R.string.doctor_stability,
@@ -444,12 +456,13 @@ private fun doctorChecks(state: DoctorSnapshot?): List<DoctorCheck> {
         DoctorCheck(R.string.doctor_loss, CheckStatus.Unknown, R.string.doctor_loss_note, null),
         DoctorCheck(R.string.doctor_mtu, if (mtuWarning) CheckStatus.Warning else checkStatus(true.takeIf { link?.mtu != null }), R.string.doctor_mtu_note,
             link?.let { state.at }, link?.mtu?.let { stringResource(R.string.doctor_mtu_value, it) }),
-        DoctorCheck(R.string.doctor_route, if (probe?.diagnosticRoute == false) CheckStatus.Warning else checkStatus(probe?.diagnosticRoute),
+        DoctorCheck(R.string.doctor_route, when {
+            route != null -> CheckStatus.Good
+            probe?.diagnosticRoute == false && probe.core && probe.tunnel -> CheckStatus.Warning
+            else -> CheckStatus.Unknown
+        },
             if (probe?.customConfiguration == true && !probe.transportAvailable) R.string.svc_custom_no_route
-            else R.string.doctor_route_note, probe?.at, link?.let { properties ->
-                listOfNotNull("IPv4".takeIf { properties.defaultIpv4 }, "IPv6".takeIf { properties.defaultIpv6 })
-                    .joinToString(" / ").takeIf(String::isNotEmpty)?.let { found -> stringResource(R.string.doctor_default_routes, found) }
-            }),
+            else R.string.doctor_route_note, probe?.at, route),
         DoctorCheck(R.string.doctor_kill, checkStatus(probe?.lockdown), R.string.profile_protection_hint, probe?.at),
     )
 }
@@ -542,7 +555,10 @@ private fun formattedReport(report: DoctorReport): String {
         "${stringResource(entry)} · ${stringResource(checkStatus(state).label)}"
     }
     val causes = report.causes.map { stringResource(it.title()) }
-    return (listOf(stringResource(R.string.doctor_title), score, samples) + listOfNotNull(latency) + components + causes)
+    val scope = report.routes.map { stringResource(it.title()) } +
+        listOfNotNull(report.network?.let { stringResource(it.title()) },
+            stringResource(R.string.doctor_services_tested, report.servicesChecked))
+    return (listOf(stringResource(R.string.doctor_title), score, samples) + listOfNotNull(latency) + components + scope + causes)
         .joinToString("\n")
 }
 
@@ -562,6 +578,24 @@ private fun DoctorCause.title() = when (this) {
     DoctorCause.Region -> R.string.doctor_cause_region
     DoctorCause.Routing -> R.string.doctor_cause_route
     DoctorCause.Service -> R.string.doctor_cause_service
+    DoctorCause.Tunnel -> R.string.doctor_cause_tunnel
+    DoctorCause.Tcp -> R.string.doctor_cause_tcp
+    DoctorCause.Https -> R.string.doctor_cause_https
+    DoctorCause.Timeout -> R.string.svc_issue_timeout
+}
+
+private fun com.v2ray.ang.dto.DoctorRoute.title() = when (this) {
+    com.v2ray.ang.dto.DoctorRoute.NativeOutbound -> R.string.doctor_route_native
+    com.v2ray.ang.dto.DoctorRoute.LoopbackProxy -> R.string.doctor_route_proxy
+}
+
+private fun DoctorCause.advice() = when (this) {
+    DoctorCause.Physical -> R.string.doctor_advice_physical
+    DoctorCause.Tunnel, DoctorCause.Routing -> R.string.doctor_advice_tunnel
+    DoctorCause.Server, DoctorCause.Tcp -> R.string.doctor_advice_tcp
+    DoctorCause.Dns -> R.string.doctor_advice_dns
+    DoctorCause.Tls -> R.string.doctor_advice_tls
+    else -> R.string.doctor_advice_service
 }
 
 private fun DoctorFactor.title() = when (this) {
@@ -583,4 +617,5 @@ private fun ServiceIssue.explanation() = when (this) {
     ServiceIssue.Proxy -> R.string.svc_issue_proxy
     ServiceIssue.Timeout -> R.string.svc_issue_timeout
     ServiceIssue.Transport -> R.string.svc_issue_transport
+    ServiceIssue.Tcp -> R.string.doctor_cause_tcp
 }

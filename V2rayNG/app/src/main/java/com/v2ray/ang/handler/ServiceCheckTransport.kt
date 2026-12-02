@@ -77,7 +77,7 @@ internal class ServiceCheckTransport(
         val geoIp = publicDnsAddress(geoDoc?.get("ip")?.takeIf { it.isJsonPrimitive }?.asString.orEmpty())?.hostAddress
         val country = geoDoc?.get("country_code")?.takeIf { it.isJsonPrimitive }?.asString
             ?.takeIf { it.matches(Regex("[A-Z]{2}")) && geoIp != null && geoIp in listOf(v4.first, v6.first) }
-        DoctorEgress(v4.first, v6.first, country, v4.second || v6.second)
+        DoctorEgress(v4.first, v6.first, country, true.takeIf { v4.second || v6.second })
     }
 
     private suspend fun egressFamily(url: String, type: Int): Pair<String?, Boolean> {
@@ -163,12 +163,13 @@ internal class ServiceCheckTransport(
         val causes = generateSequence<Throwable>(error) { it.cause?.takeUnless { cause -> cause === it } }.take(12).toList()
         val proxy = causes.filterIsInstance<LoopbackProxyException>().firstOrNull()
         if (proxy != null) return ServiceIssue.Proxy to proxy.status
-        if (resolver) return ServiceIssue.DnsResolver to null
         return when {
             causes.any { it is UnknownHostException } -> ServiceIssue.Dns
             causes.any { it is SSLException } -> ServiceIssue.Tls
             causes.any { it is SocketTimeoutException || (it is InterruptedIOException && it.message == "timeout") } ->
                 ServiceIssue.Timeout
+            causes.any { it is java.net.ConnectException || it is java.net.NoRouteToHostException } -> ServiceIssue.Tcp
+            resolver -> ServiceIssue.DnsResolver
             else -> ServiceIssue.Transport
         } to null
     }

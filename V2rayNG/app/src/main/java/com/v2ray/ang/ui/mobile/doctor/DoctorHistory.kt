@@ -94,14 +94,17 @@ internal data class DoctorReport(
     val tunnel: Boolean?,
     val lockdown: Boolean?,
     val causes: Set<DoctorCause>,
+    val routes: Set<com.v2ray.ang.dto.DoctorRoute>,
+    val network: ProfileNetwork?,
+    val servicesChecked: Int,
 ) {
     companion object {
         fun from(
-            probe: com.v2ray.ang.dto.DoctorProbe?, causes: Set<DoctorCause>, samples: List<com.v2ray.ang.dto.DoctorSample>, observedOutages: Int = 0,
+            probe: com.v2ray.ang.dto.DoctorProbe?, causes: Set<DoctorCause>, samples: List<com.v2ray.ang.dto.DoctorSample>, observedOutages: Int = 0, network: ProfileNetwork? = null,
         ): DoctorReport {
             val good = samples.mapNotNull { it.latency }
             return DoctorReport(connectionScore(samples, now = System.currentTimeMillis(), observedOutages = observedOutages)?.value, samples.size, good.size,
-                good.takeIf { it.isNotEmpty() }?.average()?.toLong(), probe?.core, probe?.tunnel, probe?.lockdown, causes)
+                good.takeIf { it.isNotEmpty() }?.average()?.toLong(), probe?.core, probe?.tunnel, probe?.lockdown, causes, probe?.routes.orEmpty(), network, probe?.services?.size ?: 0)
         }
     }
 }
