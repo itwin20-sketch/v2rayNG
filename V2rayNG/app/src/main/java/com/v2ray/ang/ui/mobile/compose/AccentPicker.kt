@@ -1,0 +1,49 @@
+package com.v2ray.ang.ui.mobile.compose
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.v2ray.ang.R
+
+@Composable
+internal fun AccentPicker() {
+    val selected by ThemeManager.accent.collectAsStateWithLifecycle()
+    val dark = LocalDarkTheme.current
+    val palette = glassPalette(dark)
+    Text(stringResource(R.string.relay_interface_accent), Modifier.padding(horizontal = 12.dp),
+        color = palette.foreground, style = MaterialTheme.typography.titleSmall)
+    FlowRow(Modifier.padding(horizontal = 8.dp).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        RelayAccent.entries.forEach { accent ->
+            val label = stringResource(accent.label)
+            Box(
+                Modifier.size(48.dp).selectable(accent == selected, role = Role.RadioButton) { ThemeManager.setAccent(accent) }
+                    .semantics { contentDescription = label },
+                contentAlignment = Alignment.Center,
+            ) {
+                val swatch = Modifier.size(28.dp).background(accent.color(dark), CircleShape)
+                Box(if (accent == selected) swatch.border(2.dp, palette.foreground, CircleShape) else swatch)
+            }
+        }
+    }
+    Text(stringResource(selected.label), Modifier.padding(horizontal = 12.dp), color = palette.accent,
+        style = MaterialTheme.typography.bodySmall)
+}

@@ -6,6 +6,12 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
+import android.graphics.drawable.Icon
+import androidx.compose.ui.graphics.toArgb
+import com.v2ray.ang.handler.MmkvManager
+import com.v2ray.ang.ui.mobile.compose.ThemeManager
+import com.v2ray.ang.ui.mobile.compose.baseGlassPalette
 import android.view.View
 import android.widget.RemoteViews
 import com.v2ray.ang.AppConfig
@@ -20,6 +26,22 @@ open class WidgetProvider : AppWidgetProvider() {
     protected open val wide = false
     protected open val small = false
 
+    companion object {
+        private const val REFRESH = "relay.widget.refresh"
+
+        internal fun refresh(context: Context) {
+            listOf(WidgetProvider::class.java, WideWidgetProvider::class.java, MiniWidgetProvider::class.java).forEach {
+                context.sendBroadcast(Intent(context, it).setPackage(AppConfig.ANG_PACKAGE).setAction(REFRESH))
+            }
+        }
+    }
+
+    override fun onAppWidgetOptionsChanged(
+        context: Context, manager: AppWidgetManager, id: Int, options: android.os.Bundle,
+    ) {
+        onUpdate(context, manager, intArrayOf(id))
+    }
+
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
         if (appWidgetIds.isEmpty()) return
         val localized = AppLocaleManager.localizedContext(context)
@@ -32,7 +54,17 @@ open class WidgetProvider : AppWidgetProvider() {
             VpnSurfaceState.Connecting -> R.string.relay_widget_starting_short
         }
         views.setTextViewText(R.id.widget_status, localized.getString(label))
-        views.setImageViewResource(R.id.image_switch, R.drawable.ic_relay_power)
+        val dark = when (MmkvManager.decodeSettingsString(AppConfig.PREF_UI_MODE_NIGHT)) {
+            "1" -> false
+            "2" -> true
+            else -> context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+        }
+        val palette = baseGlassPalette(dark)
+        val power = if (state == VpnSurfaceState.Connected) palette.connected else ThemeManager.readAccent().color(dark)
+        views.setImageViewIcon(R.id.image_switch, Icon.createWithResource(context, R.drawable.ic_relay_power).setTint(power.toArgb()))
+        views.setInt(R.id.widget_root, "setBackgroundResource",
+            if (dark) R.drawable.relay_widget_background_dark else R.drawable.relay_widget_background_light)
+        if (!small) views.setTextColor(R.id.widget_server, palette.secondary.toArgb())
         views.setContentDescription(R.id.widget_status, localized.getString(state.label))
         views.setContentDescription(R.id.image_switch, localized.getString(state.action))
         val name = if (wide && state == VpnSurfaceState.Connected) CoreServiceManager.getRunningServerName() else ""
@@ -44,8 +76,8 @@ open class WidgetProvider : AppWidgetProvider() {
                 Intent(context, MainActivity::class.java).setPackage(AppConfig.ANG_PACKAGE), flags)
             views.setOnClickPendingIntent(R.id.widget_logo, open)
         }
-        val stateText = if (state == VpnSurfaceState.Connected) R.color.relay_widget_connected else R.color.relay_widget_secondary
-        views.setTextColor(R.id.widget_status, androidx.core.content.ContextCompat.getColor(context, stateText))
+        val stateText = if (state == VpnSurfaceState.Connected) palette.connected else palette.foreground
+        views.setTextColor(R.id.widget_status, stateText.toArgb())
         val toggle = PendingIntent.getBroadcast(context, 0,
             Intent(context, javaClass).setPackage(AppConfig.ANG_PACKAGE).setAction(AppConfig.BROADCAST_ACTION_WIDGET_CLICK), flags)
         views.setOnClickPendingIntent(R.id.image_switch, toggle)
@@ -55,6 +87,10 @@ open class WidgetProvider : AppWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
         when (intent.action) {
+            REFRESH -> {
+                val manager = AppWidgetManager.getInstance(context)
+                onUpdate(context, manager, manager.getAppWidgetIds(ComponentName(context, javaClass)))
+            }
             AppConfig.BROADCAST_ACTION_WIDGET_CLICK -> when (VpnSurfaceState.current()) {
                 VpnSurfaceState.Connected -> LauncherManager.stopService(context)
                 VpnSurfaceState.Paused -> LauncherManager.resumeVpn(context)

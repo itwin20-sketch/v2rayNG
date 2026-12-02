@@ -1,6 +1,5 @@
 package com.v2ray.ang.ui.mobile
 
-import com.v2ray.ang.ui.mobile.compose.RelayAccent
 import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -548,14 +547,7 @@ internal fun SettingsScreen(
                 title = stringResource(R.string.title_ui_settings)
             ) {
                 com.v2ray.ang.ui.mobile.main.component.ControlPanelPreference()
-                val accent by ThemeManager.accent.collectAsStateWithLifecycle()
-                SettingsListItem(
-                    title = stringResource(R.string.relay_interface_accent),
-                    entries = RelayAccent.entries.map { stringResource(it.label) },
-                    values = RelayAccent.entries.map { it.name },
-                    selectedValue = accent.name,
-                    onSelected = { ThemeManager.setAccent(RelayAccent.valueOf(it)) },
-                )
+                com.v2ray.ang.ui.mobile.compose.AccentPicker()
                 var compactCatalog by rememberMmkvBool(AppConfig.PREF_RELAY_COMPACT_CATALOG)
                 SettingsListItem(
                     title = stringResource(R.string.relay_catalog_density),

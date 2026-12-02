@@ -90,6 +90,7 @@ object ThemeManager {
     fun setThemeMode(mode: String) {
         MmkvManager.encodeSettings(AppConfig.PREF_UI_MODE_NIGHT, mode)
         _themeMode.value = mode
+        com.v2ray.ang.receiver.WidgetProvider.refresh(com.v2ray.ang.AngApplication.application)
     }
 
     fun setDynamicColorEnabled(enabled: Boolean) {
@@ -97,15 +98,19 @@ object ThemeManager {
         _dynamicColorEnabled.value = enabled
     }
 
-    private fun readAccent() = RelayAccent.entries.firstOrNull {
-        it.name == MmkvManager.decodeSettingsString(AppConfig.PREF_RELAY_ACCENT)
-    } ?: RelayAccent.Standard
+    internal fun readAccent(): RelayAccent {
+        val saved = MmkvManager.decodeSettingsString(AppConfig.PREF_RELAY_ACCENT)
+        return RelayAccent.entries.firstOrNull { it.name == saved } ?: RelayAccent.Standard
+    }
 
     private val accentState = MutableStateFlow(readAccent())
     internal val accent = accentState.asStateFlow()
 
     internal fun setAccent(accent: RelayAccent) {
-        if (MmkvManager.encodeSettings(AppConfig.PREF_RELAY_ACCENT, accent.name)) accentState.value = accent
+        if (MmkvManager.encodeSettings(AppConfig.PREF_RELAY_ACCENT, accent.name)) {
+            accentState.value = accent
+            com.v2ray.ang.receiver.WidgetProvider.refresh(com.v2ray.ang.AngApplication.application)
+        }
     }
 
     fun refresh() {

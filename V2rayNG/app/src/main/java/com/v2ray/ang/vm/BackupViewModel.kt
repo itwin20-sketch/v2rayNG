@@ -145,6 +145,7 @@ class BackupViewModel(application: Application) : BaseViewModel(application) {
                 clearPreview()
                 SettingsChangeManager.makeSetupGroupTab()
                 ThemeManager.refresh()
+                com.v2ray.ang.receiver.WidgetProvider.refresh(app)
                 com.v2ray.ang.ui.mobile.main.component.ControlPanelSettings.refresh()
                 withContext(Dispatchers.IO) {
                     try {
