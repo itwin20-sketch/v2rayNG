@@ -6,6 +6,12 @@ import android.text.format.DateUtils
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
@@ -40,7 +46,7 @@ import com.v2ray.ang.ui.mobile.main.MainUiState
 import kotlinx.coroutines.delay
 
 @Composable
-internal fun VpnSessionControls(state: MainUiState, pause: VpnPauseState?, stopDeadline: Long?, palette: GlassPalette) {
+internal fun VpnSessionControls(state: MainUiState, pause: VpnPauseState?, stopDeadline: Long?, palette: GlassPalette, onTest: () -> Unit) {
     if (!SettingsManager.isVpnMode() || SettingsManager.isRootMode()) return
     val context = LocalContext.current
     if (pause != null) {
@@ -77,21 +83,32 @@ internal fun VpnSessionControls(state: MainUiState, pause: VpnPauseState?, stopD
         )
         TextButton(onClick = { setStopTimer(0) }) { Text(stringResource(R.string.relay_vpn_stop_timer_cancel)) }
     }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-        TextButton(enabled = session != null && state.connectionTransition == null, onClick = {
-            session?.let { reconnectVpn(context, it) }
-        }) { Text(stringResource(R.string.relay_vpn_reconnect)) }
-        TextButton(onClick = { context.startActivity(Intent(context, VpnPauseActivity::class.java)) }) {
-            Text(stringResource(R.string.relay_vpn_pause))
+    Row(Modifier.fillMaxWidth()) {
+        SessionAction(R.string.relay_vpn_reconnect, R.drawable.ic_refresh_24dp, Modifier.weight(1f),
+            session != null && state.connectionTransition == null) { session?.let { reconnectVpn(context, it) } }
+        SessionAction(R.string.relay_vpn_pause, R.drawable.ic_relay_pause, Modifier.weight(1f)) {
+            context.startActivity(Intent(context, VpnPauseActivity::class.java))
         }
-        if (stopDeadline == null) {
-            TextButton(onClick = { chooseTimer = true }) { Text(stringResource(R.string.relay_vpn_stop_timer)) }
-        }
+    }
+    Row(Modifier.fillMaxWidth()) {
+        SessionAction(R.string.relay_vpn_stop_timer, R.drawable.ic_relay_clock, Modifier.weight(1f),
+            stopDeadline == null) { chooseTimer = true }
+        SessionAction(R.string.relay_details_test, R.drawable.ic_relay_ping, Modifier.weight(1f), onClick = onTest)
     }
     if (chooseTimer) StopTimerDialog(
         onDismiss = { chooseTimer = false },
         onSet = { minutes -> chooseTimer = false; setStopTimer(minutes) }
     )
+}
+
+@Composable
+private fun SessionAction(label: Int, icon: Int, modifier: Modifier, enabled: Boolean = true, onClick: () -> Unit) {
+    TextButton(onClick = onClick, enabled = enabled, modifier = modifier) {
+        Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+            Icon(painterResource(icon), null, Modifier.size(18.dp))
+            Text(stringResource(label), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        }
+    }
 }
 
 @Composable

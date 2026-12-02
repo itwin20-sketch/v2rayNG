@@ -115,14 +115,16 @@ internal fun MainScreen(
         val stopDeadline by mainViewModel.vpnStopDeadline.collectAsStateWithLifecycle()
         GlassConnectionStatistics(
             traffic = traffic?.takeIf { it.sample.downloadedBytes > 0L || it.sample.uploadedBytes > 0L },
+            serverName = selectedServer?.takeIf { it.guid == uiState.runningServerGuid }?.remarks,
+            connectedAt = uiState.connectedAtElapsedMillis,
             speedEnabled = uiState.speedEnabled,
             testText = mainViewModel.connectionTestText(uiState),
             dark = dark,
             onClose = { showStatistics = false },
             onSettings = { showStatistics = false; onNavigate(MainDestination.Settings) },
-            onTest = if (uiState.isRunning) ({ onAction(MainAction.TestCurrentServer) }) else null,
             controls = {
-                VpnSessionControls(uiState, pause, stopDeadline, palette)
+                VpnSessionControls(uiState, pause, stopDeadline, palette,
+                    onTest = { onAction(MainAction.TestCurrentServer) })
             },
         )
     }

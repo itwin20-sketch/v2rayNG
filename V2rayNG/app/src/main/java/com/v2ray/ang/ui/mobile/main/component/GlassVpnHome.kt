@@ -539,45 +539,65 @@ internal fun SoftVpnSummary(
 @Composable
 internal fun GlassConnectionStatistics(
     traffic: HomeTraffic?,
+    serverName: String?,
+    connectedAt: Long?,
     speedEnabled: Boolean,
     testText: String?,
     dark: Boolean,
     onClose: () -> Unit,
     onSettings: () -> Unit,
-    onTest: (() -> Unit)? = null,
-    controls: @Composable () -> Unit = {},
+    controls: @Composable () -> Unit,
 ) {
     val palette = glassPalette(dark)
+    val context = LocalContext.current
     Dialog(onDismissRequest = onClose) {
         Column(
             Modifier.fillMaxWidth().glassSurface(palette, GlassCardShape)
-                .verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(5.dp),
+                .verticalScroll(rememberScrollState()).padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(stringResource(R.string.glass_home_statistics), color = palette.foreground,
-                style = MaterialTheme.typography.titleSmall)
-            if (traffic != null) {
-                GlassTrafficCard(traffic, speedEnabled, dark, includeChart = true, onSettings = onSettings)
-                val sample = traffic.sample
-                val total = sample.downloadedBytes + sample.uploadedBytes
-                val size = Formatter.formatShortFileSize(LocalContext.current, total)
-                Text(stringResource(R.string.relay_session_proxy_total, size), color = palette.secondary,
-                    style = MaterialTheme.typography.bodySmall)
-            } else if (!speedEnabled) {
-                TextButton(onClick = onSettings) {
-                    Text(stringResource(R.string.title_pref_speed_enabled), color = palette.accent)
+            Text(stringResource(R.string.relay_details_title), color = palette.foreground,
+                style = MaterialTheme.typography.titleMedium)
+            if (serverName != null) Text(serverName, color = palette.foreground)
+            if (connectedAt != null) ConnectionDuration(connectedAt, palette)
+            val sample = traffic?.sample
+            if (sample != null) {
+                val rate = listOf(
+                    R.string.glass_traffic_download to sample.downloadBytesPerSecond,
+                    R.string.glass_traffic_upload to sample.uploadBytesPerSecond,
+                )
+                Text(stringResource(R.string.relay_details_speed), color = palette.foreground,
+                    style = MaterialTheme.typography.titleSmall)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    rate.forEach { (label, bytes) ->
+                        Column(Modifier.weight(1f)) {
+                            Text(stringResource(label), color = palette.secondary, style = MaterialTheme.typography.bodySmall)
+                            Text(stringResource(R.string.glass_traffic_rate, Formatter.formatShortFileSize(context, bytes)),
+                                color = palette.foreground)
+                        }
+                    }
                 }
-            }
-            if (testText != null) Text(testText, color = palette.secondary, style = MaterialTheme.typography.bodySmall)
-            if (traffic == null && testText == null && speedEnabled) {
+                Text(stringResource(R.string.relay_details_traffic), color = palette.foreground,
+                    style = MaterialTheme.typography.titleSmall)
+                listOf(
+                    R.string.relay_details_received to sample.downloadedBytes,
+                    R.string.relay_details_sent to sample.uploadedBytes,
+                    R.string.relay_details_total to (sample.downloadedBytes + sample.uploadedBytes),
+                ).forEach { (label, bytes) ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(stringResource(label), Modifier.weight(1f), color = palette.secondary)
+                        Text(Formatter.formatShortFileSize(context, bytes), color = palette.foreground)
+                    }
+                }
+            } else if (!speedEnabled) {
+                TextButton(onClick = onSettings) { Text(stringResource(R.string.title_pref_speed_enabled)) }
+            } else {
                 Text(stringResource(R.string.glass_traffic_unavailable), color = palette.secondary)
             }
+            if (testText != null) Text(testText, color = palette.secondary, style = MaterialTheme.typography.bodySmall)
             controls()
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                if (onTest != null) TextButton(onClick = onTest) {
-                    Text(stringResource(R.string.connection_test_pending), color = palette.accent)
-                }
-                TextButton(onClick = onClose) { Text(stringResource(android.R.string.ok), color = palette.accent) }
+            TextButton(onClick = onClose, modifier = Modifier.align(Alignment.End)) {
+                Text(stringResource(R.string.relay_details_close))
             }
         }
     }

@@ -413,4 +413,12 @@
     <string name="relay_lock_one">1 minute</string>
     <string name="relay_lock_now">Lock now</string>
     <string name="relay_lock_description">Protects access to the interface. VPN can keep running. Enable Smart Lock again after restoring on another device.</string>
+    <string name="relay_details_title">Connection</string>
+    <string name="relay_details_speed">Current speed</string>
+    <string name="relay_details_traffic">Session traffic</string>
+    <string name="relay_details_received">Received</string>
+    <string name="relay_details_sent">Sent</string>
+    <string name="relay_details_total">Total</string>
+    <string name="relay_details_close">Close</string>
+    <string name="relay_details_test">Test connection</string>
 </resources>

@@ -415,4 +415,12 @@
     <string name="relay_lock_one">1 минута</string>
     <string name="relay_lock_now">Заблокировать сейчас</string>
     <string name="relay_lock_description">Защищает доступ к интерфейсу. VPN может продолжать работу. После переноса на другое устройство включите Smart Lock заново.</string>
+    <string name="relay_details_title">Подключение</string>
+    <string name="relay_details_speed">Текущая скорость</string>
+    <string name="relay_details_traffic">Трафик за сеанс</string>
+    <string name="relay_details_received">Получено</string>
+    <string name="relay_details_sent">Отправлено</string>
+    <string name="relay_details_total">Всего</string>
+    <string name="relay_details_close">Закрыть</string>
+    <string name="relay_details_test">Проверить соединение</string>
 </resources>
