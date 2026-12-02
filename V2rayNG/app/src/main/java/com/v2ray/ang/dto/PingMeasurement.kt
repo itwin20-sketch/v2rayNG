@@ -74,8 +74,8 @@ data class PingMeasurement(
                 now - previous.measuredAt in 0 until 86_400_000L &&
                 (previous.failedOnce || previous.delayMillis == -1L)
             if (delay < 0 && !confirmed && !matchingFailure) {
-                val lastValid = lastDelay ?: 0L
-                return PingMeasurement(lastValid, now, failedOnce = true,
+                val displayed = previous?.takeUnless { it.isStale(now) }?.delayMillis?.coerceAtLeast(0) ?: 0L
+                return PingMeasurement(displayed, now, failedOnce = true,
                     lastValidDelay = lastDelay, lastValidAt = lastAt, failure = failure)
             }
             return if (delay < 0) PingMeasurement(-1, now, lastValidDelay = lastDelay, lastValidAt = lastAt, failure = failure)

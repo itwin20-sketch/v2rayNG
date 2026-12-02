@@ -25,7 +25,8 @@ class SmartPing2Test {
         val old = PingMeasurement(55, 1)
         val now = 90_000_000L
         val first = PingMeasurement.record(old, -1, now, PingFailure.Timeout)
-        assertEquals(55L, first.delayMillis)
+        assertEquals(0L, first.delayMillis)
+        assertEquals(55L, first.lastValidDelay)
         assertEquals(1L, first.lastValidAt)
         val confirmed = PingMeasurement.record(first, -1, now + 1, PingFailure.Timeout, confirmed = true)
         assertEquals(-1L, confirmed.delayMillis)

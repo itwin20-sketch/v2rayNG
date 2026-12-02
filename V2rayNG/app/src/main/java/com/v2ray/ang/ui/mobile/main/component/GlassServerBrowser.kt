@@ -915,7 +915,7 @@ private fun GlassBrowserServerRow(
     val stale = update?.let { it.delayMillis == 0L || candidate.stalePing && it.measuredAt == previous?.measuredAt }
         ?: candidate.stalePing
     val value = if (unsupported) 0L else update?.delayMillis?.takeUnless { it == 0L }
-        ?: previous?.delayMillis
+        ?: previous?.let { if (it.failedOnce) it.lastValidDelay ?: it.delayMillis else it.delayMillis }
         ?: row.testDelayMillis.takeIf { !tcp && row.pingMeasurements.isEmpty() } ?: candidate.delay
     val measured = when {
         value > 0 && tcp -> stringResource(R.string.relay_ping_tcp_value, value)
@@ -1038,7 +1038,8 @@ private fun GlassBrowserServerRow(
         DropdownMenu(expanded, onDismissRequest = { expanded = false }, shape = GlassCardShape,
             containerColor = palette.surfaceTop, shadowElevation = 3.dp) {
             if (value != 0L) {
-                val measuredAt = update?.takeIf { it.delayMillis != 0L }?.measuredAt ?: previous?.lastValidAt ?: previous?.takeUnless { it.failedOnce }?.measuredAt
+                val measuredAt = update?.takeIf { it.delayMillis != 0L }?.measuredAt
+                    ?: previous?.let { if (it.failedOnce) it.lastValidAt else it.measuredAt }
                 val date = measuredAt?.let { DateFormat.getDateTimeInstance().format(Date(it)) }
                     ?: stringResource(R.string.relay_ping_unknown)
                 val method = stringResource(when (displayKey.substringAfter(':')) {
