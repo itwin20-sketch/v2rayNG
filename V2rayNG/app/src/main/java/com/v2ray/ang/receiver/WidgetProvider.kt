@@ -18,23 +18,34 @@ import com.v2ray.ang.ui.mobile.main.MainActivity
 
 open class WidgetProvider : AppWidgetProvider() {
     protected open val wide = false
+    protected open val small = false
 
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
         if (appWidgetIds.isEmpty()) return
         val localized = AppLocaleManager.localizedContext(context)
         val state = VpnSurfaceState.current()
-        val views = RemoteViews(context.packageName, R.layout.widget_switch)
-        views.setTextViewText(R.id.widget_status, localized.getString(state.label))
-        views.setImageViewResource(R.id.image_switch, state.icon)
+        val views = RemoteViews(context.packageName, if (small) R.layout.widget_mini else R.layout.widget_switch)
+        val label = if (!small) state.label else when (state) {
+            VpnSurfaceState.Connected -> R.string.relay_widget_on
+            VpnSurfaceState.Disconnected -> R.string.relay_widget_off
+            VpnSurfaceState.Paused -> R.string.relay_widget_paused_short
+            VpnSurfaceState.Connecting -> R.string.relay_widget_starting_short
+        }
+        views.setTextViewText(R.id.widget_status, localized.getString(label))
+        views.setImageViewResource(R.id.image_switch, R.drawable.ic_relay_power)
+        views.setContentDescription(R.id.widget_status, localized.getString(state.label))
         views.setContentDescription(R.id.image_switch, localized.getString(state.action))
         val name = if (wide && state == VpnSurfaceState.Connected) CoreServiceManager.getRunningServerName() else ""
-        views.setTextViewText(R.id.widget_server, name)
-        views.setViewVisibility(R.id.widget_server, if (name.isBlank()) View.GONE else View.VISIBLE)
-
         val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        val open = PendingIntent.getActivity(context, 0,
-            Intent(context, MainActivity::class.java).setPackage(AppConfig.ANG_PACKAGE), flags)
-        views.setOnClickPendingIntent(R.id.widget_logo, open)
+        if (!small) {
+            views.setTextViewText(R.id.widget_server, name)
+            views.setViewVisibility(R.id.widget_server, if (name.isBlank()) View.GONE else View.VISIBLE)
+            val open = PendingIntent.getActivity(context, 0,
+                Intent(context, MainActivity::class.java).setPackage(AppConfig.ANG_PACKAGE), flags)
+            views.setOnClickPendingIntent(R.id.widget_logo, open)
+        }
+        val stateText = if (state == VpnSurfaceState.Connected) R.color.relay_widget_connected else R.color.relay_widget_secondary
+        views.setTextColor(R.id.widget_status, androidx.core.content.ContextCompat.getColor(context, stateText))
         val toggle = PendingIntent.getBroadcast(context, 0,
             Intent(context, javaClass).setPackage(AppConfig.ANG_PACKAGE).setAction(AppConfig.BROADCAST_ACTION_WIDGET_CLICK), flags)
         views.setOnClickPendingIntent(R.id.image_switch, toggle)
@@ -63,4 +74,9 @@ open class WidgetProvider : AppWidgetProvider() {
 
 class WideWidgetProvider : WidgetProvider() {
     override val wide = true
+}
+
+
+class MiniWidgetProvider : WidgetProvider() {
+    override val small = true
 }

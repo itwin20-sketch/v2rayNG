@@ -423,4 +423,9 @@
     <string name="relay_details_total">Всего</string>
     <string name="relay_details_close">Закрыть</string>
     <string name="relay_details_test">Проверить соединение</string>
+    <string name="relay_widget_mini">RELAY VPN · Мини</string>
+    <string name="relay_widget_on">Вкл.</string>
+    <string name="relay_widget_off">Выкл.</string>
+    <string name="relay_widget_paused_short">Пауза</string>
+    <string name="relay_widget_starting_short">Запуск</string>
 </resources>

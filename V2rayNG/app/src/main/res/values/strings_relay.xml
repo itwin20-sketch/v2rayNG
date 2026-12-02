@@ -421,4 +421,9 @@
     <string name="relay_details_total">Total</string>
     <string name="relay_details_close">Close</string>
     <string name="relay_details_test">Test connection</string>
+    <string name="relay_widget_mini">RELAY VPN · Mini</string>
+    <string name="relay_widget_on">On</string>
+    <string name="relay_widget_off">Off</string>
+    <string name="relay_widget_paused_short">Paused</string>
+    <string name="relay_widget_starting_short">Starting</string>
 </resources>
