@@ -19,8 +19,9 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalFocusManager
 import com.v2ray.ang.ui.mobile.compose.GlassCardShape
 import com.v2ray.ang.ui.mobile.compose.LocalSettingsSearchTarget
 import com.v2ray.ang.ui.mobile.compose.settingsSearchAnchor
@@ -185,7 +186,10 @@ class SettingsActivity : DockedSectionActivity() {
             }
             if (activity != null) startActivity(Intent(this, activity)) else category = item
         }
-        val targetTitle = target?.let { stringResource(it) }
+        val searchAnchor = if (target == R.string.relay_ping_custom_endpoint &&
+            MmkvManager.decodeSettingsString(AppConfig.PREF_SMART_PING_ENDPOINT) != "Custom"
+        ) R.string.relay_ping_endpoint else target
+        val targetTitle = searchAnchor?.let { stringResource(it) }
         CompositionLocalProvider(LocalSettingsSearchTarget provides targetTitle) {
             GlassSectionControls {
                 val palette = glassPalette(LocalDarkTheme.current)
@@ -338,17 +342,18 @@ private fun RelaySettingsGrid(
     onQuery: (String) -> Unit,
     onSelect: (RelaySettingsCategory, Int?) -> Unit,
 ) {
-    val context = LocalContext.current
+    val resources = LocalResources.current
     val configuration = LocalConfiguration.current
+    val focus = LocalFocusManager.current
     val palette = glassPalette(LocalDarkTheme.current)
-    val terms = remember(context, configuration) {
+    val terms = remember(resources, configuration) {
         val categories = (settingsGroups.flatMap { it.second } + listOf(RelaySettingsCategory.Routing,
             RelaySettingsCategory.Speedtest, RelaySettingsCategory.ConnectionCheck,
             RelaySettingsCategory.MyIp, RelaySettingsCategory.DnsCheck)).map {
-            Triple(it, null, context.getString(it.label))
+            Triple(it, null, resources.getString(it.label))
         }
         val parameters = relaySettingsParameters.map { (category, title) ->
-            Triple(category, title, context.getString(title))
+            Triple(category, title, resources.getString(title))
         }
         categories + parameters
     }
@@ -385,7 +390,10 @@ private fun RelaySettingsGrid(
                 else Column(Modifier.clip(GlassCardShape).background(palette.surfaceTop)) {
                     matches.forEachIndexed { index, (category, parameter, title) ->
                         if (index > 0) HorizontalDivider(color = palette.edgeShadow.copy(alpha = 0.35f), modifier = Modifier.padding(start = 42.dp))
-                        RelaySettingsRow(category, title, parameter?.let { stringResource(category.label) }) { onSelect(category, parameter) }
+                        RelaySettingsRow(category, title, parameter?.let { stringResource(category.settingsParent().label) }) {
+                            focus.clearFocus()
+                            onSelect(category, parameter)
+                        }
                     }
                 }
             } else settingsGroups.forEach { (label, items) ->
@@ -684,7 +692,7 @@ internal fun SettingsScreen(
             }
             if (category in setOf(RelaySettingsCategory.ControlPanel, RelaySettingsCategory.Personalization)) {
                 GlassPreferenceGroup(stringResource(R.string.relay_control_panel)) {
-                    Column(Modifier.settingsSearchAnchor(stringResource(R.string.relay_control_panel))) { com.v2ray.ang.ui.mobile.main.component.ControlPanelPreference() }
+                    com.v2ray.ang.ui.mobile.main.component.ControlPanelPreference()
                 }
             }
             if (category in setOf(RelaySettingsCategory.Density, RelaySettingsCategory.Personalization)) GlassPreferenceGroup(stringResource(R.string.relay_catalog_density)) {
