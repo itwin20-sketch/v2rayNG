@@ -488,6 +488,7 @@ internal fun SettingsScreen(
                 var timeout by rememberMmkvString(AppConfig.PREF_PING_TIMEOUT, "")
                 var endpoint by rememberMmkvString(AppConfig.PREF_SMART_PING_ENDPOINT, "Google")
                 var customUrl by rememberMmkvString(AppConfig.PREF_SMART_PING_CUSTOM_URL, "")
+                var activeTestUrl by rememberMmkvString(AppConfig.PREF_DELAY_TEST_URL, "")
                 var unavailableLast by rememberMmkvBool(AppConfig.PREF_PING_UNAVAILABLE_LAST, true)
                 var storedPolicy by rememberMmkvString(AppConfig.PREF_SERVER_BROWSER, "")
                 val browser = com.v2ray.ang.ui.mobile.main.ServerBrowserPolicy.decode(
@@ -507,9 +508,9 @@ internal fun SettingsScreen(
                         keyboardNumber = true,
                         onValueChanged = { timeout = it },
                     )
-                    Text(stringResource(R.string.relay_ping_timeout_description), style = MaterialTheme.typography.bodySmall)
+                    Text(stringResource(R.string.relay_ping_2_timeout_description), style = MaterialTheme.typography.bodySmall)
                     SettingsListItem(
-                        title = stringResource(R.string.title_pref_delay_test_url),
+                        title = stringResource(R.string.relay_ping_endpoint),
                         entries = listOf("Google", "Cloudflare", "Microsoft", stringResource(R.string.relay_ping_custom_endpoint)),
                         values = listOf("Google", "Cloudflare", "Microsoft", "Custom"),
                         selectedValue = endpoint,
@@ -525,6 +526,11 @@ internal fun SettingsScreen(
                             Text(stringResource(R.string.relay_ping_invalid_endpoint), color = MaterialTheme.colorScheme.error)
                         }
                     }
+                    SettingsEditItem(
+                        title = stringResource(R.string.title_pref_delay_test_url),
+                        value = activeTestUrl,
+                        onValueChanged = { activeTestUrl = it },
+                    )
                     SettingsEditItem(
                         title = stringResource(R.string.title_pref_real_ping_concurrency),
                         value = realPingConcurrency,

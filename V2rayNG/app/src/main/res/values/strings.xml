@@ -770,4 +770,6 @@
     <string name="relay_score_insufficient">Reliability: insufficient measurements</string>
     <string name="relay_score_sort">Sort by reliability</string>
     <string name="relay_score_outages">Connection interruptions</string>
+    <string name="relay_ping_endpoint">Smart Ping HTTPS address</string>
+    <string name="relay_ping_2_timeout_description">TCP connect timeout. Xray applies its own deadlines to proxy checks.</string>
 </resources>

@@ -50,7 +50,7 @@ object CoreConfigManager {
             return ConfigResult(
                 status = false,
                 guid = guid,
-                errorMessage = "Failed to get V2ray config: ${e.message ?: e.javaClass.simpleName}"
+                errorMessage = "Speed-test configuration failed"
             )
         }
     }
@@ -78,11 +78,11 @@ object CoreConfigManager {
 
             return toConfigResult(configContext, v2rayConfig)
         } catch (e: Exception) {
-            LogUtil.e(AppConfig.TAG, "Failed to get V2ray config for speedtest", e)
+            LogUtil.w(AppConfig.TAG, "Speed-test configuration failed for profile $guid: ${e.javaClass.simpleName}")
             return ConfigResult(
                 status = false,
                 guid = guid,
-                errorMessage = "Failed to get V2ray config: ${e.message ?: e.javaClass.simpleName}"
+                errorMessage = "Speed-test configuration failed"
             )
         }
     }

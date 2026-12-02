@@ -770,4 +770,6 @@
     <string name="relay_score_insufficient">Надёжность: недостаточно замеров</string>
     <string name="relay_score_sort">По надёжности</string>
     <string name="relay_score_outages">Обрывы соединения</string>
+    <string name="relay_ping_endpoint">Адрес HTTPS для Smart Ping</string>
+    <string name="relay_ping_2_timeout_description">Тайм-аут TCP-подключения. Xray использует собственные интервалы ожидания для проверки прокси.</string>
 </resources>

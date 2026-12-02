@@ -70,7 +70,10 @@ data class PingMeasurement(
         fun record(previous: PingMeasurement?, delay: Long, now: Long, failure: PingFailure? = null, confirmed: Boolean = false): PingMeasurement {
             val lastDelay = previous?.delayMillis?.takeIf { it > 0 } ?: previous?.lastValidDelay
             val lastAt = previous?.lastValidAt ?: previous?.takeIf { it.delayMillis > 0 }?.measuredAt
-            if (delay < 0 && !confirmed && previous?.failedOnce != true && previous?.delayMillis != -1L) {
+            val matchingFailure = previous != null && previous.failure == failure &&
+                now - previous.measuredAt in 0 until 86_400_000L &&
+                (previous.failedOnce || previous.delayMillis == -1L)
+            if (delay < 0 && !confirmed && !matchingFailure) {
                 val lastValid = lastDelay ?: 0L
                 return PingMeasurement(lastValid, now, failedOnce = true,
                     lastValidDelay = lastDelay, lastValidAt = lastAt, failure = failure)

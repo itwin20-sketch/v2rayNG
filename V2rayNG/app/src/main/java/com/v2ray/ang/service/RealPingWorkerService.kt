@@ -137,7 +137,7 @@ class RealPingWorkerService(
     }
 
     private suspend fun checkServer(
-        guid: String, profile: ProfileItem, url: String,
+        guid: String, profile: ProfileItem, url: String?,
         network: MutableStateFlow<ProbeLink>, total: Int,
     ) {
         val before = network.value
@@ -156,7 +156,7 @@ class RealPingWorkerService(
         val outcome = withContext(dispatcher) {
             if (method == PingMethod.Real) {
                 // JNI already retries twice and owns its HTTP/TLS deadlines.
-                startRealPing(guid, url, link)
+                url?.let { startRealPing(guid, it, link) }
             } else {
                 val ceiling = SettingsManager.getPingTimeoutMillis(method)
                 val previous = MmkvManager.decodeServerAffiliationInfo(guid)?.pingMeasurements
