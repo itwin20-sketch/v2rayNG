@@ -54,14 +54,34 @@ class DoctorPolicyTest {
         val failed = DoctorProbe(1, core = true, tunnel = true, lockdown = true, nativeRoute = true,
             samples = List(3) { DoctorSample(it.toLong(), failure = ProbeFailure.Timeout) })
         assertFalse(DoctorCause.Server in likelyDoctorCauses(null, failed))
-        assertEquals(setOf(DoctorCause.Physical), likelyDoctorCauses(false, failed))
-        assertEquals(setOf(DoctorCause.Server), likelyDoctorCauses(true, failed))
+        assertEquals(setOf(DoctorCause.Physical, DoctorCause.Timeout), likelyDoctorCauses(false, failed))
+        assertEquals(setOf(DoctorCause.Timeout), likelyDoctorCauses(true, failed))
         val dns = failed.copy(samples = listOf(DoctorSample(1, failure = ProbeFailure.Dns)))
         assertEquals(setOf(DoctorCause.Dns), likelyDoctorCauses(true, dns))
         assertFalse(DoctorCause.Region in likelyDoctorCauses(true,
             failed.copy(services = mapOf("site" to ServiceCheckResult.http(403, 12, 2)))))
         assertTrue(DoctorCause.Region in likelyDoctorCauses(true,
             failed.copy(services = mapOf("site" to ServiceCheckResult.http(451, 12, 2)))))
+    }
+
+    @Test
+    fun separatesTunnelTcpHttpsAndActualProbeRoutes() {
+        val noTunnel = DoctorProbe(1, core = true, tunnel = false, lockdown = null, nativeRoute = true)
+        assertEquals(setOf(DoctorCause.Tunnel), likelyDoctorCauses(true, noTunnel))
+        assertTrue(noTunnel.routes.isEmpty())
+        val tcp = noTunnel.copy(tunnel = true, samples = List(2) {
+            DoctorSample(it.toLong(), failure = ProbeFailure.Unreachable, stage = com.v2ray.ang.dto.DoctorStage.Tcp)
+        })
+        assertEquals(setOf(DoctorCause.Tcp, DoctorCause.Server), likelyDoctorCauses(true, tcp))
+        assertEquals(setOf(com.v2ray.ang.dto.DoctorRoute.NativeOutbound), tcp.routes)
+        val mixed = tcp.copy(transportAvailable = true, egress = DoctorEgress(ipv4 = "8.8.8.8"),
+            services = mapOf("private-service" to ServiceCheckResult.http(503, 60, 2)))
+        assertTrue(DoctorCause.Https in likelyDoctorCauses(true, mixed))
+        val report = DoctorReport.from(mixed, emptySet(), mixed.samples)
+        assertEquals(2, report.routes.size)
+        assertEquals(1, report.servicesChecked)
+        assertFalse("private-service" in report.toString())
+        assertFalse("8.8.8.8" in report.toString())
     }
 
     @Test

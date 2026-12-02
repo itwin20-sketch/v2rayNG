@@ -81,7 +81,7 @@ internal data class ServiceLayout(
 }
 
 internal enum class ServiceAvailability { Available, Unstable, Unavailable }
-internal enum class ServiceIssue { Redirect, AccessDenied, RateLimited, Http, Slow, Dns, DnsResolver, Tls, Proxy, Timeout, Transport }
+internal enum class ServiceIssue { Redirect, AccessDenied, RateLimited, Http, Slow, Dns, DnsResolver, Tls, Proxy, Timeout, Transport, Tcp }
 
 internal data class ServiceCheckResult(
     val availability: ServiceAvailability,

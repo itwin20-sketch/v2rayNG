@@ -777,4 +777,19 @@
     <string name="relay_banner_version">RELAY %1$s</string>
     <string name="relay_banner_download_rate">%1$s MB/s</string>
     <string name="relay_banner_download_eta">About %1$s remaining</string>
+    <string name="doctor_hide_causes">Hide details</string>
+    <string name="doctor_show_causes">Show causes and suggestions</string>
+    <string name="doctor_cause_tunnel">VPN tunnel unavailable</string>
+    <string name="doctor_cause_tcp">TCP connection failed</string>
+    <string name="doctor_cause_https">Unexpected HTTPS response</string>
+    <string name="doctor_route_native">Xray outbound</string>
+    <string name="doctor_route_proxy">RELAY loopback proxy</string>
+    <string name="doctor_services_tested">Services checked: %1$d</string>
+    <string name="doctor_leak_scope">The observed proxy IP and VPN default routes cover different paths. Review split routing if an address family has no default route. This check cannot establish whether other apps or system DNS bypass the VPN.</string>
+    <string name="doctor_advice_physical">Open a known site on the current network and complete any Wi-Fi sign-in.</string>
+    <string name="doctor_advice_tunnel">Check Android VPN permission and whether RELAY is connected.</string>
+    <string name="doctor_advice_tcp">Check an alternate server using Smart Ping and retry.</string>
+    <string name="doctor_advice_dns">Retry on another network and compare with the current DNS settings.</string>
+    <string name="doctor_advice_tls">Check the device date and retry on another network.</string>
+    <string name="doctor_advice_service">Retry later or compare a second service using the same profile.</string>
 </resources>

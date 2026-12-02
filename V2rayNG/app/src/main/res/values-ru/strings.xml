@@ -777,4 +777,19 @@
     <string name="relay_banner_version">RELAY %1$s</string>
     <string name="relay_banner_download_rate">%1$s МБ/с</string>
     <string name="relay_banner_download_eta">Осталось около %1$s</string>
+    <string name="doctor_hide_causes">Скрыть подробности</string>
+    <string name="doctor_show_causes">Причины и рекомендации</string>
+    <string name="doctor_cause_tunnel">VPN-туннель недоступен</string>
+    <string name="doctor_cause_tcp">Ошибка подключения TCP</string>
+    <string name="doctor_cause_https">Неожиданный ответ HTTPS</string>
+    <string name="doctor_route_native">Исходящий транспорт Xray</string>
+    <string name="doctor_route_proxy">Локальный прокси RELAY</string>
+    <string name="doctor_services_tested">Проверено сервисов: %1$d</string>
+    <string name="doctor_leak_scope">Внешний IP прокси и маршруты VPN описывают разные пути. Если для семейства адресов нет маршрута по умолчанию, проверьте раздельную маршрутизацию. Эта проверка не определяет, обходят ли VPN другие приложения или системный DNS.</string>
+    <string name="doctor_advice_physical">Проверьте известный сайт в текущей сети и при необходимости войдите в сеть Wi-Fi.</string>
+    <string name="doctor_advice_tunnel">Проверьте разрешение VPN в Android и состояние подключения RELAY.</string>
+    <string name="doctor_advice_tcp">Проверьте резервный сервер через Smart Ping и повторите тест.</string>
+    <string name="doctor_advice_dns">Повторите тест в другой сети и сравните с текущими настройками DNS.</string>
+    <string name="doctor_advice_tls">Проверьте дату устройства и повторите тест в другой сети.</string>
+    <string name="doctor_advice_service">Повторите позже или проверьте второй сервис через тот же профиль.</string>
 </resources>

@@ -667,7 +667,15 @@ object CoreServiceManager {
                 "timeout" in text || "deadline exceeded" in text -> ProbeFailure.Timeout
                 else -> ProbeFailure.Other
             }
-            DoctorSample(System.currentTimeMillis(), failure = failure)
+            val stage = when (com.v2ray.ang.dto.proxyFailure(text)) {
+                com.v2ray.ang.dto.PingFailure.Dns -> com.v2ray.ang.dto.DoctorStage.Dns
+                com.v2ray.ang.dto.PingFailure.Tcp -> com.v2ray.ang.dto.DoctorStage.Tcp
+                com.v2ray.ang.dto.PingFailure.Tls -> com.v2ray.ang.dto.DoctorStage.Tls
+                com.v2ray.ang.dto.PingFailure.Http -> com.v2ray.ang.dto.DoctorStage.Https
+                com.v2ray.ang.dto.PingFailure.Timeout -> com.v2ray.ang.dto.DoctorStage.Timeout
+                com.v2ray.ang.dto.PingFailure.Unverified -> null
+            }
+            DoctorSample(System.currentTimeMillis(), failure = failure, stage = stage)
         }
         kotlin.coroutines.coroutineContext.ensureActive()
         cachedHealth = SystemClock.elapsedRealtime() to measured

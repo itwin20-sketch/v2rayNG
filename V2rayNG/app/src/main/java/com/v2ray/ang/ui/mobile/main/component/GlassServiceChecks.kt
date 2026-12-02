@@ -387,6 +387,7 @@ private fun ServiceDetails(
                 ServiceIssue.Proxy -> R.string.svc_issue_proxy
                 ServiceIssue.Timeout -> R.string.svc_issue_timeout
                 ServiceIssue.Transport -> R.string.svc_issue_transport
+                ServiceIssue.Tcp -> R.string.doctor_cause_tcp
                 null -> null
             }
             issueRes?.let { Text(stringResource(it), color = palette.foreground) }

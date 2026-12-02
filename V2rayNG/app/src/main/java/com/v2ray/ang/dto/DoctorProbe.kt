@@ -6,7 +6,11 @@ import java.io.Serializable
 internal enum class DoctorRequest { Quick, Deep, Monitor, Latency, Services }
 internal enum class ProbeFailure { Dns, Tls, Timeout, Other, Unreachable }
 
-internal data class DoctorSample(val at: Long, val latency: Long? = null, val failure: ProbeFailure? = null) : Serializable
+internal enum class DoctorRoute { NativeOutbound, LoopbackProxy }
+internal enum class DoctorStage { Dns, Tcp, Tls, Https, Timeout }
+
+internal data class DoctorSample(val at: Long, val latency: Long? = null, val failure: ProbeFailure? = null,
+    val stage: DoctorStage? = null) : Serializable
 
 internal data class DoctorEgress(
     val ipv4: String? = null,
@@ -27,6 +31,10 @@ internal data class DoctorProbe(
     val transportAvailable: Boolean = false,
     val customConfiguration: Boolean = false,
 ) : Serializable {
+    val routes: Set<DoctorRoute> get() = buildSet {
+        if (samples.isNotEmpty() && nativeRoute) add(DoctorRoute.NativeOutbound)
+        if (transportAvailable && (egress != null || services.isNotEmpty())) add(DoctorRoute.LoopbackProxy)
+    }
     val diagnosticRoute: Boolean get() = nativeRoute || transportAvailable
 }
 

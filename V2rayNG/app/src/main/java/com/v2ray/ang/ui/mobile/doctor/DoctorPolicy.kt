@@ -5,7 +5,7 @@ import com.v2ray.ang.dto.DoctorSample
 import com.v2ray.ang.dto.ProbeFailure
 import com.v2ray.ang.handler.ServiceIssue
 
-internal enum class DoctorCause { Physical, Server, Dns, Tls, Unstable, Region, Routing, Service }
+internal enum class DoctorCause { Physical, Server, Dns, Tls, Unstable, Region, Routing, Service, Tunnel, Tcp, Https, Timeout }
 internal enum class DoctorFactor { Availability, Latency, Variability, Outages }
 
 internal data class DoctorScore(val value: Int, val deductions: Map<DoctorFactor, Int>)
@@ -39,17 +39,22 @@ internal fun catalogConnectionScore(history: List<com.v2ray.ang.dto.PingHistoryS
 internal fun likelyDoctorCauses(networkValidated: Boolean?, probe: DoctorProbe?): Set<DoctorCause> = buildSet {
     if (networkValidated == false) add(DoctorCause.Physical)
     if (probe == null) return@buildSet
-    if (probe.core && !probe.diagnosticRoute) add(DoctorCause.Routing)
+    if (!probe.core || !probe.tunnel) add(DoctorCause.Tunnel)
+    if (probe.core && probe.tunnel && !probe.diagnosticRoute) add(DoctorCause.Routing)
     val samples = probe.samples
     val issues = probe.services.values.mapNotNull { it.issue }
     if (samples.any { it.failure == ProbeFailure.Dns } || ServiceIssue.Dns in issues || ServiceIssue.DnsResolver in issues) {
         add(DoctorCause.Dns)
     }
+    val stages = samples.mapNotNull { it.stage }
+    if (com.v2ray.ang.dto.DoctorStage.Tcp in stages || ServiceIssue.Tcp in issues) add(DoctorCause.Tcp)
+    if (com.v2ray.ang.dto.DoctorStage.Https in stages || ServiceIssue.Http in issues) add(DoctorCause.Https)
+    if (samples.any { it.failure == ProbeFailure.Timeout } || ServiceIssue.Timeout in issues) add(DoctorCause.Timeout)
     if (samples.any { it.failure == ProbeFailure.Tls } || ServiceIssue.Tls in issues) add(DoctorCause.Tls)
     val successful = samples.count { it.latency != null }
     val failures = samples.count { it.failure != null }
-    if (networkValidated == true && successful == 0 && failures >= 2 &&
-        samples.none { it.failure == ProbeFailure.Dns || it.failure == ProbeFailure.Tls }
+    if (networkValidated == true && probe.tunnel && successful == 0 && failures >= 2 &&
+        samples.count { it.failure == ProbeFailure.Unreachable } >= 2
     ) add(DoctorCause.Server)
     val variable = successful >= 2 && (connectionScore(samples)?.deductions?.get(DoctorFactor.Variability) ?: 0) >= 8
     if ((successful > 0 && failures > 0) || variable) {
