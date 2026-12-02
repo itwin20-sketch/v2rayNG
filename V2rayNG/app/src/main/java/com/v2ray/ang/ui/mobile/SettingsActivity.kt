@@ -91,6 +91,7 @@ internal enum class RelaySettingsCategory(
     val browserUrl: String? = null,
 ) {
     Privacy(R.string.relay_lock_privacy, R.drawable.ic_privacy_24dp, 0xFF116B65, 0xFF82C9BD),
+    ControlPanel(R.string.relay_control_panel, R.drawable.ic_outline_filter_alt_24, 0xFF2B5786, 0xFF9BBCE1),
     Density(R.string.relay_catalog_density, R.drawable.ic_nav_servers_24dp, 0xFF2B5786, 0xFF9BBCE1),
     Gestures(R.string.relay_appearance_gestures_widgets, R.drawable.ic_settings_24dp, 0xFF2B5786, 0xFF9BBCE1),
     Doctor(R.string.doctor_title, R.drawable.ic_stopwatch_24dp, 0xFF286378, 0xFF93C5D6),
@@ -311,14 +312,12 @@ private fun RelaySettingsGrid(onBack: () -> Unit, onSelect: (RelaySettingsCatego
     val view = LocalView.current
     val dark = LocalDarkTheme.current
     val palette = glassPalette(dark)
-    val groups = with(RelaySettingsCategory) {
-        listOf(
-            R.string.relay_settings_main_group to listOf(Vpn, Smart, Apps, Routing),
-            R.string.relay_settings_appearance_group to listOf(Interface, Density, Gestures),
-            R.string.relay_settings_tools_group to listOf(Ping, Doctor, Speedtest, ConnectionCheck, MyIp, DnsCheck),
-            R.string.relay_settings_system_group to listOf(Backup, Privacy, Battery, Update, Core, Advanced, About),
-        )
-    }
+    val groups = listOf(
+        R.string.relay_settings_main_group to listOf(RelaySettingsCategory.Vpn, RelaySettingsCategory.Smart, RelaySettingsCategory.Apps, RelaySettingsCategory.Routing),
+        R.string.relay_settings_appearance_group to listOf(RelaySettingsCategory.Interface, RelaySettingsCategory.Density, RelaySettingsCategory.ControlPanel, RelaySettingsCategory.Gestures),
+        R.string.relay_settings_tools_group to listOf(RelaySettingsCategory.Ping, RelaySettingsCategory.Doctor, RelaySettingsCategory.Speedtest, RelaySettingsCategory.ConnectionCheck, RelaySettingsCategory.MyIp, RelaySettingsCategory.DnsCheck),
+        R.string.relay_settings_system_group to listOf(RelaySettingsCategory.Backup, RelaySettingsCategory.Privacy, RelaySettingsCategory.Battery, RelaySettingsCategory.Update, RelaySettingsCategory.Core, RelaySettingsCategory.Advanced, RelaySettingsCategory.About),
+    )
     Column(Modifier.fillMaxSize()) {
         GlassSectionHeader(stringResource(R.string.title_settings), onBack)
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp),
@@ -526,6 +525,11 @@ internal fun SettingsScreen(
                         checked = browser.hideUnavailable, onCheckedChange = { storedPolicy = browser.copy(hideUnavailable = it).encode() })
                 }
             }
+            if (category == RelaySettingsCategory.ControlPanel) {
+                GlassPreferenceGroup(stringResource(R.string.relay_control_panel)) {
+                    com.v2ray.ang.ui.mobile.main.component.ControlPanelPreference()
+                }
+            }
             if (category == RelaySettingsCategory.Density) GlassPreferenceGroup(stringResource(R.string.relay_catalog_density)) {
                 var compactCatalog by rememberMmkvBool(AppConfig.PREF_RELAY_COMPACT_CATALOG)
                 SettingsListItem(
@@ -552,7 +556,6 @@ internal fun SettingsScreen(
             if (category == RelaySettingsCategory.Interface) GlassPreferenceGroup(
                 title = stringResource(R.string.title_ui_settings)
             ) {
-                com.v2ray.ang.ui.mobile.main.component.ControlPanelPreference()
                 com.v2ray.ang.ui.mobile.compose.AccentPicker()
                 SettingsSwitchItem(
                     title = stringResource(R.string.title_pref_speed_enabled),

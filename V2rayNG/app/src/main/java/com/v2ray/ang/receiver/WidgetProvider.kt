@@ -60,7 +60,7 @@ open class WidgetProvider : AppWidgetProvider() {
             else -> context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
         }
         val palette = baseGlassPalette(dark)
-        val power = if (state == VpnSurfaceState.Connected) palette.connected else ThemeManager.readAccent().color(dark)
+        val power = ThemeManager.readAccent().color(dark)
         views.setImageViewIcon(R.id.image_switch, Icon.createWithResource(context, R.drawable.ic_relay_power).setTint(power.toArgb()))
         views.setInt(R.id.widget_root, "setBackgroundResource",
             if (dark) R.drawable.relay_widget_background_dark else R.drawable.relay_widget_background_light)

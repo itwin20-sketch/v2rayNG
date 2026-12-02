@@ -47,7 +47,11 @@ import kotlinx.coroutines.delay
 
 @Composable
 internal fun VpnSessionControls(state: MainUiState, pause: VpnPauseState?, stopDeadline: Long?, palette: GlassPalette, onTest: () -> Unit) {
-    if (!SettingsManager.isVpnMode() || SettingsManager.isRootMode()) return
+    if (!SettingsManager.isVpnMode() || SettingsManager.isRootMode()) {
+        if (state.isRunning) SessionAction(R.string.relay_details_test, R.drawable.ic_relay_ping,
+            Modifier.fillMaxWidth(), onClick = onTest)
+        return
+    }
     val context = LocalContext.current
     if (pause != null) {
         val deadline = pause.deadline
@@ -81,7 +85,6 @@ internal fun VpnSessionControls(state: MainUiState, pause: VpnPauseState?, stopD
             else stringResource(R.string.relay_vpn_stop_timer_pending),
             color = palette.secondary, style = MaterialTheme.typography.bodySmall,
         )
-        TextButton(onClick = { setStopTimer(0) }) { Text(stringResource(R.string.relay_vpn_stop_timer_cancel)) }
     }
     Row(Modifier.fillMaxWidth()) {
         SessionAction(R.string.relay_vpn_reconnect, R.drawable.ic_refresh_24dp, Modifier.weight(1f),
@@ -91,8 +94,10 @@ internal fun VpnSessionControls(state: MainUiState, pause: VpnPauseState?, stopD
         }
     }
     Row(Modifier.fillMaxWidth()) {
-        SessionAction(R.string.relay_vpn_stop_timer, R.drawable.ic_relay_clock, Modifier.weight(1f),
-            stopDeadline == null) { chooseTimer = true }
+        SessionAction(if (stopDeadline == null) R.string.relay_vpn_stop_timer else R.string.relay_vpn_stop_timer_cancel,
+            R.drawable.ic_relay_clock, Modifier.weight(1f)) {
+            if (stopDeadline == null) chooseTimer = true else setStopTimer(0)
+        }
         SessionAction(R.string.relay_details_test, R.drawable.ic_relay_ping, Modifier.weight(1f), onClick = onTest)
     }
     if (chooseTimer) StopTimerDialog(

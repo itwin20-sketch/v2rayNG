@@ -91,7 +91,8 @@ internal fun ControlPanelPreference() {
             )
         }
     }
-    Text(stringResource(R.string.relay_panel_preview))
+    Text(stringResource(R.string.relay_panel_preview), color =
+        com.v2ray.ang.ui.mobile.compose.glassPalette(LocalDarkTheme.current).foreground)
     RelayCatalogDock(
         dark = LocalDarkTheme.current, state = MainUiState(), panel = panel, preview = true,
         canPing = true, subscriptionName = null, onToggle = {}, onSideAction = {},
