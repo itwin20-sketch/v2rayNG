@@ -398,6 +398,13 @@ object SettingsManager {
         }
     }
 
+    fun getSmartPingUrl(): String = when (MmkvManager.decodeSettingsString(AppConfig.PREF_SMART_PING_ENDPOINT)) {
+        "Cloudflare" -> "https://cp.cloudflare.com/generate_204"
+        "Microsoft" -> "https://www.msftconnecttest.com/connecttest.txt"
+        "Custom" -> requireNotNull(com.v2ray.ang.dto.validPingUrl(MmkvManager.decodeSettingsString(AppConfig.PREF_SMART_PING_CUSTOM_URL)))
+        else -> "https://www.google.com/generate_204"
+    }
+
     fun getPingMethod(): PingMethod =
         if (MmkvManager.decodeSettingsString(AppConfig.PREF_PING_METHOD) == PingMethod.Tcp.name) PingMethod.Tcp else PingMethod.Real
 

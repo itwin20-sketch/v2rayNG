@@ -431,7 +431,6 @@ internal fun SettingsScreen(
     var outboundResolveMethod by rememberMmkvString(AppConfig.PREF_OUTBOUND_DOMAIN_RESOLVE_METHOD, AppConfig.DEFAULT_OUTBOUND_DOMAIN_RESOLVE_METHOD)
 
     var isBooted by rememberMmkvBool(AppConfig.PREF_IS_BOOTED, false)
-    var delayTestUrl by rememberMmkvString(AppConfig.PREF_DELAY_TEST_URL, "")
     var realPingConcurrency by rememberMmkvString(AppConfig.PREF_REAL_PING_CONCURRENCY, "16")
     var ipApiUrl by rememberMmkvString(AppConfig.PREF_IP_API_URL, "")
 
@@ -487,6 +486,8 @@ internal fun SettingsScreen(
             if (category == RelaySettingsCategory.Ping) {
                 var method by rememberMmkvString(AppConfig.PREF_PING_METHOD, "Real")
                 var timeout by rememberMmkvString(AppConfig.PREF_PING_TIMEOUT, "")
+                var endpoint by rememberMmkvString(AppConfig.PREF_SMART_PING_ENDPOINT, "Google")
+                var customUrl by rememberMmkvString(AppConfig.PREF_SMART_PING_CUSTOM_URL, "")
                 var unavailableLast by rememberMmkvBool(AppConfig.PREF_PING_UNAVAILABLE_LAST, true)
                 var storedPolicy by rememberMmkvString(AppConfig.PREF_SERVER_BROWSER, "")
                 val browser = com.v2ray.ang.ui.mobile.main.ServerBrowserPolicy.decode(
@@ -495,7 +496,7 @@ internal fun SettingsScreen(
                 GlassPreferenceGroup(title = stringResource(R.string.relay_ping_settings)) {
                     SettingsListItem(
                         title = stringResource(R.string.relay_ping_method),
-                        entries = listOf(stringResource(R.string.relay_ping_real), stringResource(R.string.relay_ping_tcp)),
+                        entries = listOf(stringResource(R.string.relay_ping_automatic), stringResource(R.string.relay_ping_tcp)),
                         values = listOf("Real", "Tcp"),
                         selectedValue = method,
                         onSelected = { method = it },
@@ -507,11 +508,23 @@ internal fun SettingsScreen(
                         onValueChanged = { timeout = it },
                     )
                     Text(stringResource(R.string.relay_ping_timeout_description), style = MaterialTheme.typography.bodySmall)
-                    SettingsEditItem(
+                    SettingsListItem(
                         title = stringResource(R.string.title_pref_delay_test_url),
-                        value = delayTestUrl,
-                        onValueChanged = { delayTestUrl = it }
+                        entries = listOf("Google", "Cloudflare", "Microsoft", stringResource(R.string.relay_ping_custom_endpoint)),
+                        values = listOf("Google", "Cloudflare", "Microsoft", "Custom"),
+                        selectedValue = endpoint,
+                        onSelected = { endpoint = it },
                     )
+                    if (endpoint == "Custom") {
+                        SettingsEditItem(
+                            title = stringResource(R.string.relay_ping_custom_endpoint),
+                            value = customUrl,
+                            onValueChanged = { customUrl = it },
+                        )
+                        if (com.v2ray.ang.dto.validPingUrl(customUrl) == null) {
+                            Text(stringResource(R.string.relay_ping_invalid_endpoint), color = MaterialTheme.colorScheme.error)
+                        }
+                    }
                     SettingsEditItem(
                         title = stringResource(R.string.title_pref_real_ping_concurrency),
                         value = realPingConcurrency,

@@ -232,6 +232,7 @@ internal fun GlassServerBrowser(
         }
     }
     val measurementKey = PingMeasurement.key(physicalLink.network.name, pingMethod)
+    val tcpKey = PingMeasurement.key(physicalLink.network.name, PingMethod.Tcp)
     val currentPolicy = policy ?: ServerBrowserPolicy()
     val favorites = remember(currentPolicy.favorites) { currentPolicy.favorites.toHashSet() }
     val disabledGroups = remember(uiState.groups) { uiState.groups.filterNot { it.enabled }.map { it.id }.toSet() }
@@ -279,7 +280,7 @@ internal fun GlassServerBrowser(
                     displayNames.getOrPut(code) { Locale.Builder().setRegion(code).build().getDisplayCountry(locale) }
                 }.orEmpty()
                 val network = relayCatalogNetwork(row.remarks, currentPolicy.networks[row.guid])
-                val sample = row.pingMeasurements[measurementKey]
+                val sample = row.pingMeasurements[measurementKey] ?: row.pingMeasurements[tcpKey]
                 val stale = sample?.isStale(asOf) ?: (pingMethod == PingMethod.Real && row.pingMeasurements.isEmpty() && row.testDelayMillis != 0L)
                 val measuredDelay = sample?.takeUnless { stale || pingMethod == PingMethod.Tcp && !row.profile.supportsTcpPing() }
                     ?.delayMillis ?: 0L
@@ -481,6 +482,7 @@ internal fun GlassServerBrowser(
                 canTest = !busy,
                 gestures = gestures,
                 measurementKey = measurementKey,
+                tcpKey = tcpKey,
                 pingRows = pingRows,
                 visible = remember(listState, row.guid) {
                     derivedStateOf { listState.layoutInfo.visibleItemsInfo.any { it.key == row.guid } }
@@ -712,7 +714,7 @@ internal fun GlassServerBrowser(
         }
         "ping-method" -> BrowserDialog(R.string.relay_ping_method, palette, { dialog = null }) {
             listOf(PingMethod.Real to R.string.relay_ping_real, PingMethod.Tcp to R.string.relay_ping_tcp).forEach { (method, title) ->
-                BrowserOption(title, method == pingMethod, true, palette) {
+                BrowserOption(if (method == PingMethod.Real) stringResource(R.string.relay_ping_automatic) else title, method == pingMethod, true, palette) {
                     viewModel.setPingMethod(method)
                     dialog = null
                 }
@@ -870,6 +872,7 @@ private fun GlassBrowserServerRow(
     canTest: Boolean,
     gestures: Boolean,
     measurementKey: String,
+    tcpKey: String,
     pingRows: androidx.compose.runtime.State<com.v2ray.ang.vm.PingRows>,
     visible: Boolean,
     onSelect: () -> Unit,
@@ -899,16 +902,20 @@ private fun GlassBrowserServerRow(
             Triple(row.guid in state.waiting, row.guid in state.active, state.results[row.guid])
         }
     }.value
-    val tcp = measurementKey.substringAfter(':') == PingMethod.Tcp.name
+    val displayKey = if (measurementKey != tcpKey && row.pingMeasurements[measurementKey] == null &&
+        ping.third?.measurementKey != measurementKey &&
+        (row.pingMeasurements[tcpKey] != null || ping.third?.measurementKey == tcpKey)) tcpKey else measurementKey
+    val tcp = displayKey.substringAfter(':') == PingMethod.Tcp.name
     val unsupported = tcp && !row.profile.supportsTcpPing()
-    val previous = row.pingMeasurements[measurementKey]
-    val update = ping.third?.takeIf { it.measurementKey == measurementKey && it.measuredAt >= (previous?.measuredAt ?: 0) }
+    val previous = row.pingMeasurements[displayKey]
+    val update = ping.third?.takeIf { it.measurementKey == displayKey && it.measuredAt >= (previous?.measuredAt ?: 0) }
     val stale = update?.let { it.delayMillis == 0L || candidate.stalePing && it.measuredAt == previous?.measuredAt }
         ?: candidate.stalePing
     val value = if (unsupported) 0L else update?.delayMillis?.takeUnless { it == 0L }
-        ?: previous?.lastValidDelay ?: previous?.delayMillis
+        ?: previous?.delayMillis
         ?: row.testDelayMillis.takeIf { !tcp && row.pingMeasurements.isEmpty() } ?: candidate.delay
     val measured = when {
+        value > 0 && tcp -> stringResource(R.string.relay_ping_tcp_value, value)
         value > 0 -> stringResource(R.string.server_test_delay_value, value)
         value < 0 -> stringResource(R.string.browser_unavailable)
         else -> "—"
@@ -1026,11 +1033,11 @@ private fun GlassBrowserServerRow(
                 val measuredAt = update?.takeIf { it.delayMillis != 0L }?.measuredAt ?: previous?.lastValidAt ?: previous?.takeUnless { it.failedOnce }?.measuredAt
                 val date = measuredAt?.let { DateFormat.getDateTimeInstance().format(Date(it)) }
                     ?: stringResource(R.string.relay_ping_unknown)
-                val method = stringResource(when (measurementKey.substringAfter(':')) {
+                val method = stringResource(when (displayKey.substringAfter(':')) {
                     "Tcp" -> R.string.relay_ping_tcp
                     else -> R.string.relay_ping_real
                 })
-                val network = stringResource(when (measurementKey.substringBefore(':')) {
+                val network = stringResource(when (displayKey.substringBefore(':')) {
                     "Wifi" -> R.string.profile_wifi
                     "Mobile" -> R.string.soft_lte
                     else -> R.string.relay_ping_unknown
@@ -1046,6 +1053,18 @@ private fun GlassBrowserServerRow(
             if (tcp && !unsupported && value != 0L) {
                 Text(stringResource(R.string.relay_ping_tcp_endpoint), Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
                     style = MaterialTheme.typography.labelSmall)
+            }
+            previous?.failure?.let { failure ->
+                val reason = when (failure) {
+                    com.v2ray.ang.dto.PingFailure.Dns -> "DNS"
+                    com.v2ray.ang.dto.PingFailure.Tcp -> "TCP"
+                    com.v2ray.ang.dto.PingFailure.Tls -> "TLS"
+                    com.v2ray.ang.dto.PingFailure.Http -> "HTTP"
+                    com.v2ray.ang.dto.PingFailure.Timeout -> stringResource(R.string.relay_ping_failure_timeout)
+                    com.v2ray.ang.dto.PingFailure.Unverified -> stringResource(R.string.relay_ping_unknown)
+                }
+                Text(reason, Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
+                    color = palette.secondary, style = MaterialTheme.typography.labelSmall)
             }
             val options = listOf(
                 (if (pinned) R.string.browser_unpin else R.string.browser_pin) to onPin,

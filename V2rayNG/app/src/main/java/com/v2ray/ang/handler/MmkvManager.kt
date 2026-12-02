@@ -162,6 +162,8 @@ object MmkvManager {
         AppConfig.PREF_AUTO_REMOVE_INVALID_AFTER_TEST,
         AppConfig.PREF_PING_METHOD,
         AppConfig.PREF_PING_TIMEOUT,
+        AppConfig.PREF_SMART_PING_ENDPOINT,
+        AppConfig.PREF_SMART_PING_CUSTOM_URL,
         AppConfig.PREF_REAL_PING_CONCURRENCY,
         "relay_smart_app_presets_v1", "relay_ota_skip", RECENT_SERVERS_KEY,
     )
@@ -809,11 +811,12 @@ object MmkvManager {
     }
 
     @Synchronized
-    fun recordServerPing(guid: String, network: String, method: PingMethod, delay: Long, now: Long): Long {
+    fun recordServerPing(guid: String, network: String, method: PingMethod, delay: Long, now: Long,
+        failure: com.v2ray.ang.dto.PingFailure? = null, confirmed: Boolean = false): Long {
         val aff = decodeServerAffiliationInfo(guid) ?: ServerAffiliationInfo()
         val key = PingMeasurement.key(network, method)
         val measurements = aff.pingMeasurements.orEmpty()
-        val result = PingMeasurement.record(measurements[key], delay, now)
+        val result = PingMeasurement.record(measurements[key], delay, now, failure, confirmed)
         aff.pingMeasurements = measurements + (key to result)
         // Keep TCP out of the existing real-delay ranking and deletion criteria.
         if (method == PingMethod.Real && !result.failedOnce) aff.testDelayMillis = result.delayMillis

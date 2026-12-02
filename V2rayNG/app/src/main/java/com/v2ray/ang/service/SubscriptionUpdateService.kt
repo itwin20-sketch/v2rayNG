@@ -205,7 +205,7 @@ class SubscriptionUpdateService : Service() {
             }
 
             is RealPingEvent.Result -> {
-                MmkvManager.recordServerPing(event.guid, event.network, PingMethod.Real, event.delayMillis, event.measuredAt)
+                MmkvManager.recordServerPing(event.guid, event.network, event.method, event.delayMillis, event.measuredAt, event.failure, event.confirmed)
             }
 
             is RealPingEvent.Finish -> {

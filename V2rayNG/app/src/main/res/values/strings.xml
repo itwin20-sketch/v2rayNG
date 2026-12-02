@@ -761,4 +761,9 @@
     <string name="smart_hint">Automatic switching requires Android VPN lockdown. Battery saver makes checks less frequent.</string>
     <string name="smart_journal">Smart Connect activity</string>
     <string name="smart_history_empty">No automatic actions yet</string>
+    <string name="relay_ping_automatic">Automatic</string>
+    <string name="relay_ping_custom_endpoint">Custom HTTPS address</string>
+    <string name="relay_ping_invalid_endpoint">Enter a valid HTTPS address.</string>
+    <string name="relay_ping_failure_timeout">Timeout</string>
+    <string name="relay_ping_tcp_value">TCP %1$d</string>
 </resources>

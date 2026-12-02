@@ -162,8 +162,8 @@ class CoreTestService : Service() {
             }
 
             is RealPingEvent.Result -> {
-                val method = if (message.onlyTcp) PingMethod.Tcp else PingMethod.Real
-                val delay = MmkvManager.recordServerPing(event.guid, event.network, method, event.delayMillis, event.measuredAt)
+                val method = event.method
+                val delay = MmkvManager.recordServerPing(event.guid, event.network, method, event.delayMillis, event.measuredAt, event.failure, event.confirmed)
                 MessageHelper.sendMsg2UI(
                     this,
                     AppConfig.MSG_MEASURE_CONFIG_SUCCESS,

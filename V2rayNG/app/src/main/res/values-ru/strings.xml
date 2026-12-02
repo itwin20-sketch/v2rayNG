@@ -761,4 +761,9 @@
     <string name="smart_hint">Для автоматической смены сервера включите блокировку соединений без VPN в Android. В режиме экономии батареи проверки выполняются реже.</string>
     <string name="smart_journal">Журнал умного подключения</string>
     <string name="smart_history_empty">Автоматических действий пока нет</string>
+    <string name="relay_ping_automatic">Автоматически</string>
+    <string name="relay_ping_custom_endpoint">Свой адрес HTTPS</string>
+    <string name="relay_ping_invalid_endpoint">Укажите действительный адрес HTTPS.</string>
+    <string name="relay_ping_failure_timeout">Истекло время ожидания</string>
+    <string name="relay_ping_tcp_value">TCP %1$d</string>
 </resources>

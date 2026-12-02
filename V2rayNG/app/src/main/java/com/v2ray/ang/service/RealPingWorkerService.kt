@@ -5,7 +5,11 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.core.CoreConfigManager
-import com.v2ray.ang.core.CoreNativeManager
+import com.v2ray.ang.dto.PingFailure
+import com.v2ray.ang.dto.PingMeasurement
+import com.v2ray.ang.dto.adaptiveTcpTimeout
+import com.v2ray.ang.dto.proxyFailure
+import libv2ray.Libv2ray
 import com.v2ray.ang.dto.PingMethod
 import com.v2ray.ang.dto.RealPingEvent
 import com.v2ray.ang.dto.supportsTcpPing
@@ -22,16 +26,13 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
-import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.net.InetSocketAddress
@@ -65,7 +66,7 @@ class RealPingWorkerService(
     private val onEvent: (RealPingEvent) -> Unit = {}
 ) {
     private val job = SupervisorJob()
-    private val concurrency = SettingsManager.getRealPingConcurrency()
+    private val concurrency = SettingsManager.getRealPingConcurrency().coerceAtMost(4)
     private val dispatcher = Executors.newFixedThreadPool(concurrency).asCoroutineDispatcher()
     private val scope = CoroutineScope(job + dispatcher + CoroutineName("RealPingBatchWorker"))
 
@@ -95,23 +96,24 @@ class RealPingWorkerService(
                     try {
                         withTimeoutOrNull(2_000) { network.first { it.link.handle >= 0 } }
                         val targets = guids.distinct()
-                        val method = if (onlyTcp) PingMethod.Tcp else PingMethod.Real
-                        val timeout = SettingsManager.getPingTimeoutMillis(method)
-                        val url = SettingsManager.getDelayTestUrl()
-                        val slots = Semaphore(concurrency)
+                        val url = SettingsManager.getSmartPingUrl()
+                        val pending = java.util.concurrent.atomic.AtomicInteger()
                         coroutineScope {
-                            for (guid in targets) launch(Dispatchers.Default) {
-                                slots.withPermit {
-                                    val profile = withContext(dispatcher) { MmkvManager.decodeServerConfig(guid) }
-                                    if (profile == null) {
-                                        publish(guid, null, network.value, network, targets.size)
-                                    } else {
-                                        val measure: suspend () -> Unit = {
-                                            checkServer(guid, profile, method, timeout, url, network, targets.size)
+                            repeat(minOf(concurrency, targets.size)) {
+                                launch {
+                                    while (isActive) {
+                                        val guid = targets.getOrNull(pending.getAndIncrement()) ?: break
+                                        val profile = withContext(dispatcher) { MmkvManager.decodeServerConfig(guid) }
+                                        if (profile == null) {
+                                            publish(guid, null, null, network.value, network, targets.size)
+                                        } else {
+                                            val measure: suspend () -> Unit = {
+                                                checkServer(guid, profile, url, network, targets.size)
+                                            }
+                                            if (onlyTcp) measure() else RealPingExecutionLimiter.run(profile.configType, measure)
                                         }
-                                        if (onlyTcp) measure() else RealPingExecutionLimiter.run(profile.configType, measure)
                                     }
-                                }
+                                    }
                             }
                         }
                         if (isActive) onEvent(RealPingEvent.Finish("0"))
@@ -135,40 +137,51 @@ class RealPingWorkerService(
     }
 
     private suspend fun checkServer(
-        guid: String, profile: ProfileItem, method: PingMethod, timeout: Int, url: String,
+        guid: String, profile: ProfileItem, url: String,
         network: MutableStateFlow<ProbeLink>, total: Int,
-    ) = coroutineScope {
+    ) {
         val before = network.value
-        if (before.link.handle < 0 || (method == PingMethod.Tcp && !profile.supportsTcpPing())) {
-            publish(guid, null, before, network, total)
-            return@coroutineScope
+        val link = before.link
+        val method = when {
+            link.handle < 0 -> null
+            !onlyTcp && nativeUsesPhysical(link) -> PingMethod.Real
+            profile.supportsTcpPing() -> PingMethod.Tcp
+            else -> null
+        }
+        if (method == null) {
+            publish(guid, null, null, before, network, total)
+            return
         }
         onEvent(RealPingEvent.Row(guid, active = true))
-        val probe = async(dispatcher) {
-            try {
-                if (method == PingMethod.Tcp) startTcping(profile, timeout, before.link)
-                else startRealPing(guid, url, before.link)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                LogUtil.w(AppConfig.TAG, "Ping ${method.name} failed for profile $guid: ${error.javaClass.simpleName}")
-                -1L
+        val outcome = withContext(dispatcher) {
+            if (method == PingMethod.Real) {
+                // JNI already retries twice and owns its HTTP/TLS deadlines.
+                startRealPing(guid, url, link)
+            } else {
+                val ceiling = SettingsManager.getPingTimeoutMillis(method)
+                val previous = MmkvManager.decodeServerAffiliationInfo(guid)?.pingMeasurements
+                    ?.get(PingMeasurement.key(link.network.name, method))
+                val last = previous?.delayMillis?.takeIf { it > 0 } ?: previous?.lastValidDelay
+                val first = startTcping(profile, adaptiveTcpTimeout(ceiling, last, retry = false), link)
+                if (first.failure != null && isActive && before == network.value && physicalAvailable(link)) {
+                    val retry = startTcping(profile, adaptiveTcpTimeout(ceiling, last, retry = true), link)
+                    if (retry.failure == first.failure) retry.copy(confirmed = true) else retry
+                } else first
             }
         }
-        val result = withTimeoutOrNull(timeout.toLong()) { ProbeOutcome(probe.await()) }
-        if (result == null) LogUtil.w(AppConfig.TAG, "Ping ${method.name} timed out for profile $guid after ${timeout}ms")
-        publish(guid, if (result == null) -1L else result.delay, before, network, total)
-        // Keep the native slot occupied until JNI returns, even when the UI has its timeout result.
-        probe.join()
+        publish(guid, method, outcome, before, network, total)
     }
 
     private fun publish(
-        guid: String, delay: Long?, before: ProbeLink, network: MutableStateFlow<ProbeLink>, total: Int,
+        guid: String, method: PingMethod?, outcome: ProbeOutcome?, before: ProbeLink,
+        network: MutableStateFlow<ProbeLink>, total: Int,
     ) {
         synchronized(progressLock) {
             if (!scope.isActive) return
-            if (delay != null && before == network.value) {
-                onEvent(RealPingEvent.Result(guid, delay, before.link.network.name, System.currentTimeMillis()))
+            if (method != null && outcome != null && (outcome.delay >= 0 || outcome.failure != null) && before == network.value && physicalAvailable(before.link) &&
+                (method != PingMethod.Real || nativeUsesPhysical(before.link))) {
+                onEvent(RealPingEvent.Result(guid, outcome.delay, before.link.network.name,
+                    System.currentTimeMillis(), method, outcome.failure, outcome.confirmed))
             }
             onEvent(RealPingEvent.Row(guid, active = false))
             completed++
@@ -176,36 +189,57 @@ class RealPingWorkerService(
         }
     }
 
-    private fun startRealPing(guid: String, url: String, link: ProfileLink): Long? {
-        val manager = context.getSystemService(ConnectivityManager::class.java) ?: return null
-        val active = manager.activeNetwork ?: return null
-        // Native sockets use the process default network. Refuse to nest the probe inside a VPN.
-        if (active != link.physicalNetwork ||
-            manager.getNetworkCapabilities(active)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN) != true
-        ) return null
-        val config = CoreConfigManager.getV2rayConfig4Speedtest(context, guid)
-        if (!config.status) return null
-        return CoreNativeManager.measureOutboundDelay(config.content, url)
+    private fun physicalAvailable(link: ProfileLink): Boolean {
+        val manager = context.getSystemService(ConnectivityManager::class.java) ?: return false
+        val physical = link.physicalNetwork ?: return false
+        return manager.getNetworkCapabilities(physical)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN) == true
     }
 
-    private fun startTcping(config: ProfileItem, timeout: Int, link: ProfileLink): Long? {
-        val host = config.server?.takeIf(String::isNotBlank) ?: return null
-        val port = config.serverPort?.toIntOrNull()?.takeIf { it in 1..65535 } ?: return null
-        val physical = link.physicalNetwork ?: return null
-        physical.socketFactory.createSocket().use { socket ->
-            val endpoint = InetSocketAddress(physical.getByName(host), port)
-            val start = TimeSource.Monotonic.markNow()
-            socket.connect(endpoint, timeout)
-            return start.elapsedNow().inWholeMilliseconds
+    private fun nativeUsesPhysical(link: ProfileLink): Boolean {
+        val manager = context.getSystemService(ConnectivityManager::class.java) ?: return false
+        return link.physicalNetwork != null && manager.activeNetwork == link.physicalNetwork &&
+            manager.boundNetworkForProcess.let { it == null || it == link.physicalNetwork } && physicalAvailable(link)
+    }
+
+    private fun startRealPing(guid: String, url: String, link: ProfileLink): ProbeOutcome? {
+        val config = CoreConfigManager.getV2rayConfig4Speedtest(context, guid)
+        if (!config.status || !nativeUsesPhysical(link)) return null
+        return try {
+            val delay = Libv2ray.measureOutboundDelay(config.content, url)
+            if (delay >= 0) ProbeOutcome(delay) else null
+        } catch (error: Exception) {
+            val failure = proxyFailure(error.message.orEmpty())
+            if (failure == PingFailure.Unverified) null else ProbeOutcome(failure = failure)
         }
     }
 
-    private data class ProbeOutcome(val delay: Long?)
+    private fun startTcping(config: ProfileItem, timeout: Int, link: ProfileLink): ProbeOutcome {
+        val host = config.server?.takeIf(String::isNotBlank) ?: return ProbeOutcome()
+        val port = config.serverPort?.toIntOrNull()?.takeIf { it in 1..65535 } ?: return ProbeOutcome()
+        val physical = link.physicalNetwork ?: return ProbeOutcome()
+        return try {
+            physical.socketFactory.createSocket().use { socket ->
+                val endpoint = InetSocketAddress(physical.getByName(host), port)
+                val start = TimeSource.Monotonic.markNow()
+                socket.connect(endpoint, timeout)
+                ProbeOutcome(start.elapsedNow().inWholeMilliseconds)
+            }
+        } catch (_: java.net.UnknownHostException) {
+            ProbeOutcome(failure = PingFailure.Dns)
+        } catch (_: java.net.SocketTimeoutException) {
+            ProbeOutcome(failure = PingFailure.Timeout)
+        } catch (_: java.net.ConnectException) {
+            ProbeOutcome(failure = PingFailure.Tcp)
+        } catch (_: java.io.IOException) {
+            ProbeOutcome()
+        }
+    }
 
+    private data class ProbeOutcome(val delay: Long = -1, val failure: PingFailure? = null, val confirmed: Boolean = false)
 }
 
 internal data class ProbeLink(val link: ProfileLink = ProfileLink(), val revision: Long = 0) {
     fun update(current: ProfileLink): ProbeLink =
-        if (link.handle == current.handle && link.network == current.network) this
+        if (link.sameUpstream(current)) this
         else ProbeLink(current, revision + 1)
 }
