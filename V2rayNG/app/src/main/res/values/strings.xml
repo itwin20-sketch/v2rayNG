@@ -772,4 +772,9 @@
     <string name="relay_score_outages">Connection interruptions</string>
     <string name="relay_ping_endpoint">Smart Ping HTTPS address</string>
     <string name="relay_ping_2_timeout_description">TCP connect timeout. Xray applies its own deadlines to proxy checks.</string>
+    <string name="relay_banner_dismiss">Dismiss this version</string>
+    <string name="relay_banner_retry">Retry</string>
+    <string name="relay_banner_version">RELAY %1$s</string>
+    <string name="relay_banner_download_rate">%1$s MB/s</string>
+    <string name="relay_banner_download_eta">About %1$s remaining</string>
 </resources>

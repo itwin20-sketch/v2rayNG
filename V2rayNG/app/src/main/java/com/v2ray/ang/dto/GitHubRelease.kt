@@ -14,7 +14,8 @@ data class GitHubRelease(
     @SerializedName("draft")
     val draft: Boolean = false,
     @SerializedName("published_at")
-    val publishedAt: String = ""
+    val publishedAt: String = "",
+    val name: String? = null,
 ) {
     data class Asset(
         @SerializedName("name")

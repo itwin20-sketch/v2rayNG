@@ -30,8 +30,13 @@ open class WidgetProvider : AppWidgetProvider() {
         private const val REFRESH = "relay.widget.refresh"
 
         internal fun refresh(context: Context) {
-            listOf(WidgetProvider::class.java, WideWidgetProvider::class.java, MiniWidgetProvider::class.java).forEach {
-                context.sendBroadcast(Intent(context, it).setPackage(AppConfig.ANG_PACKAGE).setAction(REFRESH))
+            val manager = AppWidgetManager.getInstance(context)
+            listOf(WidgetProvider::class.java, WideWidgetProvider::class.java, MiniWidgetProvider::class.java).forEach { provider ->
+                val ids = manager.getAppWidgetIds(ComponentName(context, provider))
+                if (ids.isNotEmpty()) {
+                    context.sendBroadcast(Intent(context, provider).setPackage(AppConfig.ANG_PACKAGE).setAction(REFRESH)
+                        .putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids))
+                }
             }
         }
     }
@@ -93,7 +98,8 @@ open class WidgetProvider : AppWidgetProvider() {
         when (intent.action) {
             REFRESH -> {
                 val manager = AppWidgetManager.getInstance(context)
-                onUpdate(context, manager, manager.getAppWidgetIds(ComponentName(context, javaClass)))
+                onUpdate(context, manager, intent.getIntArrayExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS) ?:
+                    manager.getAppWidgetIds(ComponentName(context, javaClass)))
             }
             AppConfig.BROADCAST_ACTION_WIDGET_CLICK -> when (VpnSurfaceState.current()) {
                 VpnSurfaceState.Connected -> LauncherManager.stopService(context)
@@ -105,7 +111,8 @@ open class WidgetProvider : AppWidgetProvider() {
                 AppConfig.MSG_STATE_START_SUCCESS, AppConfig.MSG_STATE_START_FAILURE,
                 AppConfig.MSG_STATE_STOP_SUCCESS, AppConfig.MSG_VPN_CONNECTING, AppConfig.MSG_VPN_PAUSE_CHANGED -> {
                     val manager = AppWidgetManager.getInstance(context)
-                    onUpdate(context, manager, manager.getAppWidgetIds(ComponentName(context, javaClass)))
+                    onUpdate(context, manager, intent.getIntArrayExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS) ?:
+                    manager.getAppWidgetIds(ComponentName(context, javaClass)))
                 }
             }
         }

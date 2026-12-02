@@ -46,6 +46,7 @@ object NotificationManager {
     private const val NOTIFICATION_PENDING_INTENT_PING = 4
     private const val QUERY_INTERVAL_MS = 3000L
 
+    @Volatile
     private var lastQueryTime = 0L
     private var mBuilder: NotificationCompat.Builder? = null
     private var speedNotificationJob: Job? = null
@@ -64,16 +65,16 @@ object NotificationManager {
      * Starts the speed notification.
      * @param currentConfig The current profile configuration.
      */
+    @Synchronized
     fun startSpeedNotification() {
         if (MmkvManager.decodeSettingsBool(AppConfig.PREF_SPEED_ENABLED) != true) return
         if (speedNotificationJob != null || CoreServiceManager.isRunning() == false) return
 
-        var lastZeroSpeed = false
         val meter = trafficMeter
 
         speedNotificationJob = CoroutineScope(Dispatchers.IO).launch {
             while (isActive) {
-                lastZeroSpeed = updateSpeedNotificationOnce(lastZeroSpeed, meter)
+                updateSpeedNotificationOnce(meter)
                 delay(QUERY_INTERVAL_MS)
             }
         }
@@ -163,19 +164,20 @@ object NotificationManager {
      */
     @Synchronized
     fun cancelNotification() {
-        val service = getService() ?: return
-        service.stopForeground(Service.STOP_FOREGROUND_REMOVE)
+        getService()?.stopForeground(Service.STOP_FOREGROUND_REMOVE)
 
         mBuilder = null
         speedNotificationJob?.cancel()
         speedNotificationJob = null
         trafficMeter = ProxyTrafficMeter(SystemClock.elapsedRealtimeNanos())
         mNotificationManager = null
+        lastSample = null
     }
 
     /**
      * Stops the speed notification.
      */
+    @Synchronized
     fun stopSpeedNotification() {
         speedNotificationJob?.let {
             it.cancel()
@@ -283,58 +285,37 @@ object NotificationManager {
         return mNotificationManager
     }
 
-    /**
-     * Updates the speed notification once.
-     * Queries traffic stats, separates proxy and direct, and updates the notification.
-     * @param lastZeroSpeed The previous zero speed state.
-     * @return The current zero speed state.
-     */
-    private fun updateSpeedNotificationOnce(lastZeroSpeed: Boolean, meter: ProxyTrafficMeter): Boolean {
+    /** Publishes proxy traffic only when the notification or UI has new values. */
+    private fun updateSpeedNotificationOnce(meter: ProxyTrafficMeter) {
         val queryTime = SystemClock.elapsedRealtime()
-        val sinceLastQueryIn = (queryTime - lastQueryTime)
+        val interval = queryTime - lastQueryTime
+        if (interval < QUERY_INTERVAL_MS) return
 
-        // If the query interval is too short, skip this round to avoid excessive CPU usage
-        if (sinceLastQueryIn < QUERY_INTERVAL_MS) {
-            LogUtil.w(AppConfig.TAG, "Query interval too short: ${sinceLastQueryIn}ms, skipping")
-            return lastZeroSpeed
-        }
         var proxyUplink = 0L
         var proxyDownlink = 0L
-        var directUplink = 0L
-        var directDownlink = 0L
-
         CoreServiceManager.queryAllOutboundTrafficStats().forEach { stat ->
-            when {
-                stat.tag == AppConfig.TAG_DIRECT -> {
-                    when (stat.direction) {
-                        AppConfig.UPLINK -> directUplink += stat.value
-                        AppConfig.DOWNLINK -> directDownlink += stat.value
-                    }
-                }
-
-                // Accumulate stats for all proxy outbounds (including custom subscription tags)
-                stat.tag != AppConfig.TAG_BLOCKED -> {
-                    when (stat.direction) {
-                        AppConfig.UPLINK -> proxyUplink += stat.value
-                        AppConfig.DOWNLINK -> proxyDownlink += stat.value
-                    }
+            if (stat.tag != AppConfig.TAG_DIRECT && stat.tag != AppConfig.TAG_BLOCKED) {
+                when (stat.direction) {
+                    AppConfig.UPLINK -> proxyUplink += stat.value
+                    AppConfig.DOWNLINK -> proxyDownlink += stat.value
                 }
             }
         }
 
-        val zeroSpeed = proxyUplink + proxyDownlink + directUplink + directDownlink == 0L
         synchronized(this) {
-            if (meter !== trafficMeter || !connected) return@synchronized
-            getService()?.let { service ->
-                val sample = meter.record(proxyDownlink, proxyUplink, sinceLastQueryIn)
+            if (meter !== trafficMeter || !connected) return
+            val service = getService() ?: return
+            val sample = meter.record(proxyDownlink, proxyUplink, interval)
+            val changed = sample != lastSample
+            if (changed) {
                 MessageHelper.sendMsg2UI(service, AppConfig.MSG_PROXY_TRAFFIC_SAMPLE, sample)
                 lastSample = sample
-                showRate = true
-                if (!zeroSpeed || !lastZeroSpeed) render()
             }
+            val wasShowingRate = showRate
+            showRate = true
+            if (changed || !wasShowingRate) render()
+            lastQueryTime = queryTime
         }
-        lastQueryTime = queryTime
-        return zeroSpeed
     }
 
     /**

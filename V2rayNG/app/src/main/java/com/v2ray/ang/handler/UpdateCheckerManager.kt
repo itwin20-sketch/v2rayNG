@@ -26,9 +26,13 @@ object UpdateCheckerManager {
     const val REPOSITORY = "https://github.com/itwin20-sketch/v2rayNG"
     private const val MAX_APK = 256L * 1024 * 1024
     private val relayTag = Regex("""relay-v(\d+\.\d+\.\d+)""")
+    private val temporaryApk = Regex("""relay-[0-9]+\.apk""")
     private val sha = Regex("[0-9a-fA-F]{64}")
     private val client = OkHttpClient.Builder().followRedirects(false)
         .connectTimeout(10, TimeUnit.SECONDS).readTimeout(12, TimeUnit.SECONDS).build()
+
+    internal fun isExpiredOtaFile(name: String, modified: Long, now: Long): Boolean =
+        temporaryApk.matches(name) && modified > 0 && modified < now - 86_400_000L
 
     internal fun relayVersion(tag: String): String? = relayTag.matchEntire(tag)?.groupValues?.get(1)
 
@@ -88,7 +92,8 @@ object UpdateCheckerManager {
                     ?: Regex("""(?im)^SHA-256(?: APK)?\s+`?([a-f0-9]{64})`?""").find(body)?.groupValues?.get(1)
                         ?.takeIf { asset == null || release.assets.orEmpty().count { it.name.endsWith(".apk") } == 1 }
                 return CheckUpdateResult(true, version, releaseNotes(body), url, abi = abi,
-                    size = asset?.size ?: -1, sha256 = digest, checksumUrl = checksum)
+                    size = asset?.size ?: -1, sha256 = digest, checksumUrl = checksum,
+                    releaseTitle = release.name?.trim()?.take(120))
             }
         }
         return CheckUpdateResult(false, latest, releaseNotes = releaseNotes(eligible.first().second.body.orEmpty()),
@@ -131,7 +136,10 @@ object UpdateCheckerManager {
         } ?: update.sha256
         val destination = File(context.cacheDir, "relay-ota")
         check(destination.isDirectory || destination.mkdirs())
-        destination.listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > 86_400_000 }?.forEach(File::delete)
+        val now = System.currentTimeMillis()
+        destination.listFiles()?.forEach { file ->
+            if (file.isFile && isExpiredOtaFile(file.name, file.lastModified(), now)) file.delete()
+        }
         if (update.size > 0 && destination.usableSpace < update.size) throw NoSpace()
         val candidate = File.createTempFile("relay-", ".apk", destination)
         var verified = false
@@ -147,7 +155,7 @@ object UpdateCheckerManager {
                     candidate.outputStream().use { output ->
                         val bytes = ByteArray(64 * 1024)
                         var loaded = 0L
-                        var lastUpdate = 0L
+                        var lastUpdate = android.os.SystemClock.elapsedRealtime()
                         progress(0, total)
                         while (true) {
                             currentCoroutineContext().ensureActive()
@@ -155,11 +163,15 @@ object UpdateCheckerManager {
                             if (count < 0) break
                             loaded += count
                             if (loaded > MAX_APK || (expectedSize > 0 && loaded > expectedSize)) throw IOException("APK size mismatch")
-                            if (destination.usableSpace < count) throw NoSpace()
-                            output.write(bytes, 0, count)
+                            try {
+                                output.write(bytes, 0, count)
+                            } catch (error: IOException) {
+                                if (destination.usableSpace < count) throw NoSpace()
+                                throw error
+                            }
                             digest.update(bytes, 0, count)
                             val now = android.os.SystemClock.elapsedRealtime()
-                            if (now - lastUpdate >= 150) {
+                            if (now - lastUpdate >= 500) {
                                 progress(loaded, total)
                                 lastUpdate = now
                             }

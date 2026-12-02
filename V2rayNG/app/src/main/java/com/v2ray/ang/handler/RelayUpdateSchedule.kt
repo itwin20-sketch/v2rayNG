@@ -26,6 +26,7 @@ internal object RelayUpdateSchedule {
     private const val SNAPSHOT = "relay_ota_check_v1"
     private const val SKIPPED = "relay_ota_skip"
     private const val LATER = "relay_ota_later"
+    private const val BANNER_DISMISSED = "relay_ota_banner_dismissed"
     internal const val INTERVAL = 86_400_000L
 
     fun automatic(): Boolean = MmkvManager.decodeSettingsBool(AUTOMATIC, true)
@@ -42,6 +43,16 @@ internal object RelayUpdateSchedule {
     fun later(version: String) {
         MmkvManager.encodeSettings(LATER, "$version:${System.currentTimeMillis()}")
     }
+
+    fun dismissBanner(version: String) {
+        MmkvManager.encodeSettings(BANNER_DISMISSED, version)
+    }
+
+    fun banner(snapshot: RelayUpdateSnapshot?, installed: String): CheckUpdateResult? =
+        visibleBanner(offer(snapshot, installed), MmkvManager.decodeSettingsString(BANNER_DISMISSED))
+
+    internal fun visibleBanner(update: CheckUpdateResult?, dismissed: String?): CheckUpdateResult? =
+        update?.takeIf { it.hasUpdate && it.latestVersion != null && it.latestVersion != dismissed }
 
     fun offer(snapshot: RelayUpdateSnapshot?, installed: String): CheckUpdateResult? {
         if (!automatic()) return null
