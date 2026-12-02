@@ -77,33 +77,69 @@ internal fun RelayCatalogDock(
     state: MainUiState,
     canPing: Boolean,
     subscriptionName: String?,
-    onSubscriptions: () -> Unit,
+    panel: ControlPanel,
+    preview: Boolean = false,
+    canReconnect: Boolean = false,
+    canPause: Boolean = false,
+    paused: Boolean = false,
     onToggle: () -> Unit,
-    onPing: () -> Unit,
+    onSideAction: (PanelAction) -> Unit,
     onPingMethod: () -> Unit,
     onNavigate: (MainSection) -> Unit,
 ) {
     val palette = glassPalette(dark)
-    val smart by SmartConnectStatus.phase.collectAsStateWithLifecycle()
+    val liveSmart by SmartConnectStatus.phase.collectAsStateWithLifecycle()
+    val smart = liveSmart.takeUnless { preview }
     val stopping = state.isRunning || smart == SmartPhase.Recovering || smart == SmartPhase.Reserve
     val status = vpnStatusLabel(state, smart)
     val statusText = stringResource(status)
     val action = if (stopping) R.string.glass_disconnect else R.string.glass_connect
-    Column(Modifier.fillMaxWidth().then(relayNoticeClearance()).background(palette.navigationSurface), horizontalAlignment = Alignment.CenterHorizontally) {
+    val side: @Composable (PanelAction, Modifier) -> Unit = { item, modifier ->
+        if (item == PanelAction.Ping) {
+            val progress = state.bulkPingProgress
+            val canTapPing = canPing || progress != null
+            val pingLabel = stringResource(if (progress == null) R.string.title_real_ping_all_server else R.string.relay_stop_ping)
+            val methodLabel = stringResource(R.string.relay_ping_method)
+            val tint = if (canTapPing) palette.accent else LocalContentColor.current
+            Box(
+                modifier.heightIn(min = 48.dp)
+                    .clip(GlassNavigationShape).border(1.dp, palette.edgeShadow, GlassNavigationShape)
+                    .combinedClickable(
+                        enabled = canTapPing, role = Role.Button,
+                        onClickLabel = pingLabel, onClick = { onSideAction(PanelAction.Ping) },
+                        onLongClickLabel = methodLabel, onLongClick = onPingMethod.takeIf { progress == null },
+                    ).padding(horizontal = 5.dp, vertical = 3.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    if (progress == null) {
+                        Icon(painterResource(R.drawable.ic_relay_ping), null, Modifier.size(17.dp), tint = tint)
+                    } else {
+                        CircularProgressIndicator(Modifier.size(17.dp), color = tint, strokeWidth = 2.dp, trackColor = Color.Transparent)
+                    }
+                    Text(progress ?: stringResource(R.string.relay_ping), color = tint,
+                        style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        } else {
+            val label = stringResource(if (item == PanelAction.Pause && paused) R.string.relay_vpn_resume else item.label)
+            RelayDockIcon(item.icon, label, if (item == PanelAction.Subscription) subscriptionName ?: label else label,
+                preview || when (item) {
+                    PanelAction.Reconnect -> canReconnect
+                    PanelAction.Pause -> canPause
+                    else -> true
+                }, { onSideAction(item) }, modifier, palette)
+        }
+    }
+    Column(Modifier.fillMaxWidth().then(if (preview) Modifier else relayNoticeClearance()).background(palette.navigationSurface), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(
             Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)
                 .height(IntrinsicSize.Min),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            RelayDockIcon(
-                icon = R.drawable.ic_subscriptions_24dp,
-                label = stringResource(R.string.glass_subscriptions),
-                caption = subscriptionName ?: stringResource(R.string.soft_subscription),
-                enabled = true,
-                onClick = onSubscriptions,
-                modifier = Modifier.weight(1f).fillMaxHeight(),
-                palette = palette,
-            )
+            val (left, right) = panel.sides
+            val sideModifier = Modifier.weight(1f).fillMaxHeight()
+            side(left, sideModifier)
             Button(
                 onClick = onToggle,
                 enabled = state.connectionTransition == null,
@@ -119,33 +155,9 @@ internal fun RelayCatalogDock(
                 Text(stringResource(if (state.connectionTransition != null) status else action),
                     textAlign = TextAlign.Center)
             }
-            val progress = state.bulkPingProgress
-            val canTapPing = canPing || progress != null
-            val pingLabel = stringResource(if (progress == null) R.string.title_real_ping_all_server else R.string.relay_stop_ping)
-            val methodLabel = stringResource(R.string.relay_ping_method)
-            val tint = if (canTapPing) palette.accent else LocalContentColor.current
-            Box(
-                Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp)
-                    .clip(GlassNavigationShape).border(1.dp, palette.edgeShadow, GlassNavigationShape)
-                    .combinedClickable(
-                        enabled = canTapPing, role = Role.Button,
-                        onClickLabel = pingLabel, onClick = onPing,
-                        onLongClickLabel = methodLabel, onLongClick = onPingMethod.takeIf { progress == null },
-                    ).padding(horizontal = 5.dp, vertical = 3.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    if (progress == null) {
-                        Icon(painterResource(R.drawable.ic_relay_ping), null, Modifier.size(17.dp), tint = tint)
-                    } else {
-                        CircularProgressIndicator(Modifier.size(17.dp), color = tint, strokeWidth = 2.dp, trackColor = Color.Transparent)
-                    }
-                    Text(progress ?: stringResource(R.string.relay_ping), color = tint,
-                        style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
+            side(right, sideModifier)
         }
-        RelayNavigation(MainSection.Servers, dark, onNavigate)
+        if (!preview) RelayNavigation(MainSection.Servers, dark, onNavigate)
     }
 }
 

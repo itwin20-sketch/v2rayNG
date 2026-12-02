@@ -516,6 +516,7 @@ internal fun SettingsScreen(
             if (category == RelaySettingsCategory.Interface) GlassPreferenceGroup(
                 title = stringResource(R.string.title_ui_settings)
             ) {
+                com.v2ray.ang.ui.mobile.main.component.ControlPanelPreference()
                 val accent by ThemeManager.accent.collectAsStateWithLifecycle()
                 SettingsListItem(
                     title = stringResource(R.string.relay_interface_accent),

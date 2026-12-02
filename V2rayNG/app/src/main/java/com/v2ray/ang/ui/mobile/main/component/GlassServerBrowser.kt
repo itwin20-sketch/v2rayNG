@@ -222,6 +222,8 @@ internal fun GlassServerBrowser(
     val pingMethod by viewModel.pingMethod.collectAsStateWithLifecycle()
     val unavailableLast by viewModel.unavailableLast.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val panel by ControlPanelSettings.state.collectAsStateWithLifecycle()
+    val pause by viewModel.vpnPause.collectAsStateWithLifecycle()
     val physicalLink by remember(context) { observeLink(context) }.collectAsStateWithLifecycle(ProfileLink())
     val now by produceState(System.currentTimeMillis()) {
         while (true) {
@@ -417,6 +419,12 @@ internal fun GlassServerBrowser(
     val refreshEnabled = gestures && refreshTarget != null && !loading && refreshingGroup == null
     val refreshing = gestures && refreshTarget != null && refreshingGroup == refreshTarget
     val busy = uiState.isTesting
+    val canPing = filteredRows.isNotEmpty() && !busy
+    val runPing: () -> Unit = {
+        if (uiState.bulkPingProgress != null) onAction(MainAction.CancelTesting)
+        else if (canPing) viewModel.testServerDelays(catalogGroup, filteredRows.map(ServerCandidate::guid),
+            onlyTcp = pingMethod == PingMethod.Tcp, rejectIfRunning = true)
+    }
     Column(
         modifier.fillMaxSize().imePadding(),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -429,8 +437,13 @@ internal fun GlassServerBrowser(
             onQueryChange = { query = it },
             onSearchClose = closeSearch,
             onAction = onAction,
+            showPingActions = PanelAction.Ping !in listOf(panel.sides.first, panel.sides.second),
+            pingActionLabel = if (uiState.bulkPingProgress == null) R.string.relay_ping else R.string.relay_stop_ping,
+            canPing = canPing || uiState.bulkPingProgress != null,
             onMoreMenuAction = { action ->
                 when (action) {
+                    RelayCatalogAction.Ping -> runPing()
+                    RelayCatalogAction.PingMethod -> dialog = "ping-method"
                     RelayCatalogAction.Search -> searchOpen = true
                     RelayCatalogAction.Groups -> dialog = "groups"
                     RelayCatalogAction.Filters -> dialog = "filters"
@@ -577,12 +590,27 @@ internal fun GlassServerBrowser(
             }
         }
         RelayCatalogDock(
-            dark = dark, state = uiState, canPing = filteredRows.isNotEmpty() && !busy,
+            dark = dark, state = uiState, panel = panel, canPing = canPing,
+            canReconnect = uiState.activeVpnSession() != null && uiState.connectionTransition == null && pause == null,
+            canPause = pause != null || (uiState.activeVpnSession() != null && uiState.connectionTransition == null),
+            paused = pause != null,
             subscriptionName = subscriptions.firstOrNull { it.id == catalogGroup }?.remarks?.takeIf(String::isNotBlank),
-            onSubscriptions = { dialog = "subscriptions" }, onToggle = { relayHaptic(view); onAction(MainAction.ToggleService) },
-            onPing = {
-                if (uiState.bulkPingProgress != null) onAction(MainAction.CancelTesting)
-                else viewModel.testServerDelays(catalogGroup, filteredRows.map(ServerCandidate::guid), onlyTcp = pingMethod == PingMethod.Tcp, rejectIfRunning = true)
+            onToggle = { relayHaptic(view); onAction(MainAction.ToggleService) },
+            onSideAction = { action ->
+                when (action) {
+                    PanelAction.Subscription -> dialog = "subscriptions"
+                    PanelAction.Ping -> runPing()
+                    PanelAction.Search -> searchOpen = true
+                    PanelAction.Favorites -> { relayHaptic(view); favoritesOnly = !favoritesOnly }
+                    PanelAction.Recent -> dialog = "recent"
+                    PanelAction.Reconnect -> uiState.activeVpnSession()?.let { reconnectVpn(context, it) }
+                    PanelAction.Doctor -> onNavigate(MainDestination.Diagnostics)
+                    PanelAction.Pause -> {
+                        if (!com.v2ray.ang.core.LauncherManager.resumeVpn(context)) {
+                            context.startActivity(android.content.Intent(context, com.v2ray.ang.ui.VpnPauseActivity::class.java))
+                        }
+                    }
+                }
             },
             onPingMethod = { dialog = "ping-method" },
             onNavigate = { section ->

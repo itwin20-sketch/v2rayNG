@@ -61,9 +61,7 @@ internal fun VpnSessionControls(state: MainUiState, pause: VpnPauseState?, stopD
         return
     }
     if (!state.isRunning) return
-    val session = state.connectedAtElapsedMillis?.let { time ->
-        state.runningServerGuid?.let { guid -> VpnSession(guid, time) }
-    }
+    val session = state.activeVpnSession()
     fun setStopTimer(minutes: Int) {
         LauncherManager.setVpnStopTimer(context, minutes) {
             if (!it) context.toastError(R.string.relay_vpn_control_unavailable)
@@ -81,11 +79,7 @@ internal fun VpnSessionControls(state: MainUiState, pause: VpnPauseState?, stopD
     }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
         TextButton(enabled = session != null && state.connectionTransition == null, onClick = {
-            session?.let { expected ->
-                LauncherManager.reconnectActiveVpn(context, expected) {
-                    if (!it) context.toastError(R.string.relay_vpn_control_unavailable)
-                }
-            }
+            session?.let { reconnectVpn(context, it) }
         }) { Text(stringResource(R.string.relay_vpn_reconnect)) }
         TextButton(onClick = { context.startActivity(Intent(context, VpnPauseActivity::class.java)) }) {
             Text(stringResource(R.string.relay_vpn_pause))
@@ -148,4 +142,18 @@ private fun StopTimerDialog(onDismiss: () -> Unit, onSet: (Int) -> Unit) {
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) } },
     )
+}
+
+
+internal fun MainUiState.activeVpnSession(): VpnSession? {
+    if (!isRunning || !SettingsManager.isVpnMode() || SettingsManager.isRootMode()) return null
+    return connectedAtElapsedMillis?.let { time ->
+        runningServerGuid?.let { guid -> VpnSession(guid, time) }
+    }
+}
+
+internal fun reconnectVpn(context: android.content.Context, session: VpnSession) {
+    LauncherManager.reconnectActiveVpn(context, session) {
+        if (!it) context.toastError(R.string.relay_vpn_control_unavailable)
+    }
 }

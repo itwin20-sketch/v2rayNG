@@ -46,6 +46,9 @@ internal fun MainTopBar(
     onQueryChange: (String) -> Unit,
     onSearchClose: () -> Unit,
     onAction: (MainAction) -> Unit,
+    showPingActions: Boolean,
+    pingActionLabel: Int,
+    canPing: Boolean,
     onMoreMenuAction: (RelayCatalogAction) -> Unit
 ) {
     var showImportMenu by remember { mutableStateOf(false) }
@@ -124,9 +127,12 @@ internal fun MainTopBar(
                         .heightIn(max = maxMenuHeight)
                         .verticalScrollbar(moreMenuScrollState)
                 ) {
-                    RelayCatalogAction.entries.forEach { action ->
+                    RelayCatalogAction.entries.filter {
+                        showPingActions || (it != RelayCatalogAction.Ping && it != RelayCatalogAction.PingMethod)
+                    }.forEach { action ->
                         DropdownMenuItem(
-                            text = { Text(stringResource(action.label)) },
+                            enabled = action != RelayCatalogAction.Ping || canPing,
+                            text = { Text(stringResource(if (action == RelayCatalogAction.Ping) pingActionLabel else action.label)) },
                             leadingIcon = { Icon(painterResource(action.icon), null, tint = palette.accent) },
                             onClick = { showMenu = false; onMoreMenuAction(action) },
                         )
@@ -139,6 +145,8 @@ internal fun MainTopBar(
 
 
 internal enum class RelayCatalogAction(val label: Int, val icon: Int) {
+    Ping(R.string.relay_ping, R.drawable.ic_relay_ping),
+    PingMethod(R.string.relay_ping_method, R.drawable.ic_relay_ping),
     Search(R.string.relay_search_server, R.drawable.ic_search_24dp),
     Groups(R.string.browser_groups, R.drawable.ic_subscriptions_24dp),
     Filters(R.string.browser_filters, R.drawable.ic_outline_filter_alt_24),

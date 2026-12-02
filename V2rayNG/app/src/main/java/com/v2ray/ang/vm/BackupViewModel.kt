@@ -132,6 +132,7 @@ class BackupViewModel(application: Application) : BaseViewModel(application) {
                 }
                 SettingsChangeManager.makeSetupGroupTab()
                 ThemeManager.refresh()
+                com.v2ray.ang.ui.mobile.main.component.ControlPanelSettings.refresh()
                 withContext(Dispatchers.IO) {
                     try {
                         removed.forEach { SubscriptionUpdater.cancelOne(app, it) }

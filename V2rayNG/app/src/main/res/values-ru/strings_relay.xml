@@ -389,4 +389,12 @@
     <string name="relay_vpn_stop_two_hours">2 часа</string>
     <string name="relay_vpn_stop_custom">Свой интервал</string>
     <string name="relay_vpn_stop_custom_minutes">Минуты (1–1440)</string>
+    <string name="relay_control_panel">Панель управления</string>
+    <string name="relay_panel_standard">Стандартная</string>
+    <string name="relay_panel_mirror">Зеркальная</string>
+    <string name="relay_panel_custom">Пользовательская</string>
+    <string name="relay_panel_left">Действие слева</string>
+    <string name="relay_panel_right">Действие справа</string>
+    <string name="relay_panel_preview">Предварительный просмотр</string>
+    <string name="relay_panel_reset">Восстановить стандартную</string>
 </resources>

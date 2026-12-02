@@ -387,4 +387,12 @@
     <string name="relay_vpn_stop_two_hours">2 hours</string>
     <string name="relay_vpn_stop_custom">Custom</string>
     <string name="relay_vpn_stop_custom_minutes">Minutes (1–1440)</string>
+    <string name="relay_control_panel">Control panel</string>
+    <string name="relay_panel_standard">Standard</string>
+    <string name="relay_panel_mirror">Mirrored</string>
+    <string name="relay_panel_custom">Custom</string>
+    <string name="relay_panel_left">Left action</string>
+    <string name="relay_panel_right">Right action</string>
+    <string name="relay_panel_preview">Preview</string>
+    <string name="relay_panel_reset">Restore standard layout</string>
 </resources>
