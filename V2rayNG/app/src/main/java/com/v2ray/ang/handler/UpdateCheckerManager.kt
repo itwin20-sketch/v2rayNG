@@ -155,7 +155,7 @@ object UpdateCheckerManager {
                     candidate.outputStream().use { output ->
                         val bytes = ByteArray(64 * 1024)
                         var loaded = 0L
-                        var lastUpdate = 0L
+                        var lastUpdate = android.os.SystemClock.elapsedRealtime()
                         progress(0, total)
                         while (true) {
                             currentCoroutineContext().ensureActive()
@@ -163,11 +163,15 @@ object UpdateCheckerManager {
                             if (count < 0) break
                             loaded += count
                             if (loaded > MAX_APK || (expectedSize > 0 && loaded > expectedSize)) throw IOException("APK size mismatch")
-                            if (destination.usableSpace < count) throw NoSpace()
-                            output.write(bytes, 0, count)
+                            try {
+                                output.write(bytes, 0, count)
+                            } catch (error: IOException) {
+                                if (destination.usableSpace < count) throw NoSpace()
+                                throw error
+                            }
                             digest.update(bytes, 0, count)
                             val now = android.os.SystemClock.elapsedRealtime()
-                            if (now - lastUpdate >= 150) {
+                            if (now - lastUpdate >= 500) {
                                 progress(loaded, total)
                                 lastUpdate = now
                             }

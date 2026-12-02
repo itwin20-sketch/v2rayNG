@@ -775,4 +775,6 @@
     <string name="relay_banner_dismiss">Скрыть эту версию</string>
     <string name="relay_banner_retry">Повторить</string>
     <string name="relay_banner_version">RELAY %1$s</string>
+    <string name="relay_banner_download_rate">%1$s МБ/с</string>
+    <string name="relay_banner_download_eta">Осталось около %1$s</string>
 </resources>

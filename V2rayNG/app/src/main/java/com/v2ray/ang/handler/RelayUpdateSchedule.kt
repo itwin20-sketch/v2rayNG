@@ -49,9 +49,10 @@ internal object RelayUpdateSchedule {
     }
 
     fun banner(snapshot: RelayUpdateSnapshot?, installed: String): CheckUpdateResult? =
-        offer(snapshot, installed)?.takeUnless {
-            it.latestVersion == MmkvManager.decodeSettingsString(BANNER_DISMISSED)
-        }
+        visibleBanner(offer(snapshot, installed), MmkvManager.decodeSettingsString(BANNER_DISMISSED))
+
+    internal fun visibleBanner(update: CheckUpdateResult?, dismissed: String?): CheckUpdateResult? =
+        update?.takeIf { it.hasUpdate && it.latestVersion != null && it.latestVersion != dismissed }
 
     fun offer(snapshot: RelayUpdateSnapshot?, installed: String): CheckUpdateResult? {
         if (!automatic()) return null

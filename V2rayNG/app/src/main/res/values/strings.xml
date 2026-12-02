@@ -775,4 +775,6 @@
     <string name="relay_banner_dismiss">Dismiss this version</string>
     <string name="relay_banner_retry">Retry</string>
     <string name="relay_banner_version">RELAY %1$s</string>
+    <string name="relay_banner_download_rate">%1$s MB/s</string>
+    <string name="relay_banner_download_eta">About %1$s remaining</string>
 </resources>

@@ -1,6 +1,9 @@
 package com.v2ray.ang.vm
 
 import android.app.Application
+import android.os.SystemClock
+import com.v2ray.ang.handler.RelayDownloadEstimate
+import com.v2ray.ang.handler.RelayDownloadRate
 import androidx.lifecycle.viewModelScope
 import com.v2ray.ang.BuildConfig
 import com.v2ray.ang.dto.CheckUpdateResult
@@ -19,12 +22,22 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
+internal enum class RelayDownloadPhase { Idle, Downloading, Failed, Ready }
+
+internal fun relayDownloadPhase(download: RelayDownload?, version: String): RelayDownloadPhase = when {
+    download == null || download.version != version -> RelayDownloadPhase.Idle
+    download.error != null -> RelayDownloadPhase.Failed
+    download.file != null -> RelayDownloadPhase.Ready
+    else -> RelayDownloadPhase.Downloading
+}
+
 internal data class RelayDownload(
     val loaded: Long = 0,
     val total: Long = -1,
     val file: File? = null,
     val error: String? = null,
     val version: String? = null,
+    val estimate: RelayDownloadEstimate? = null,
 )
 
 class CheckUpdateViewModel(application: Application) : BaseViewModel(application) {
@@ -78,9 +91,11 @@ class CheckUpdateViewModel(application: Application) : BaseViewModel(application
                 val file = withContext(Dispatchers.IO) {
                     old?.delete()
                     val transferContext = currentCoroutineContext()
+                    val rate = RelayDownloadRate()
                     UpdateCheckerManager.download(app, update) { loaded, total ->
                         transferContext.ensureActive()
-                        _download.value = RelayDownload(loaded, total, version = update.latestVersion)
+                        _download.value = RelayDownload(loaded, total, version = update.latestVersion,
+                            estimate = rate.sample(loaded, total, SystemClock.elapsedRealtime()))
                     }
                 }
                 _download.value = _download.value?.copy(file = file)

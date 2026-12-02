@@ -1,6 +1,10 @@
 package com.v2ray.ang.ui.mobile.main.component
 
 import android.text.format.Formatter
+import android.text.format.DateUtils
+import java.text.NumberFormat
+import com.v2ray.ang.vm.RelayDownloadPhase
+import com.v2ray.ang.vm.relayDownloadPhase
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -67,7 +71,7 @@ internal fun RelayUpdateBanner(palette: GlassPalette, model: CheckUpdateViewMode
     if (version == dismissed) return
     val download by model.download.collectAsStateWithLifecycle()
     val state = download?.takeIf { it.version == version }
-    val busy = state?.let { it.file == null && it.error == null } == true
+    val phase = relayDownloadPhase(state, version)
     val description = remember(update.releaseNotes) {
         val lines = update.releaseNotes.orEmpty().lineSequence().map(String::trim)
         lines.firstOrNull { it.startsWith("- ") }?.drop(2)?.take(220)
@@ -110,7 +114,7 @@ internal fun RelayUpdateBanner(palette: GlassPalette, model: CheckUpdateViewMode
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             val total = state?.total?.takeIf { it > 0 } ?: update.size
-            if (busy && state != null) {
+            if (phase == RelayDownloadPhase.Downloading && state != null) {
                 val fraction = if (total > 0) (state.loaded.toFloat() / total).coerceIn(0f, 1f) else null
                 if (fraction == null) LinearProgressIndicator(Modifier.fillMaxWidth())
                 else LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
@@ -118,6 +122,17 @@ internal fun RelayUpdateBanner(palette: GlassPalette, model: CheckUpdateViewMode
                 Text(if (fraction == null) loaded else stringResource(R.string.relay_ota_progress,
                     (fraction * 100).toInt(), loaded, Formatter.formatShortFileSize(context, total)),
                     color = palette.secondary, style = MaterialTheme.typography.labelSmall)
+                state.estimate?.let { metrics ->
+                    val speed = NumberFormat.getNumberInstance().apply {
+                        maximumFractionDigits = 2
+                    }.format(metrics.bytesPerSecond / 1_000_000.0)
+                    val rate = stringResource(R.string.relay_banner_download_rate, speed)
+                    val eta = metrics.secondsLeft?.let {
+                        stringResource(R.string.relay_banner_download_eta, DateUtils.formatElapsedTime(it))
+                    }
+                    Text(listOfNotNull(rate, eta).joinToString(" · "), color = palette.secondary,
+                        style = MaterialTheme.typography.labelSmall)
+                }
                 TextButton(onClick = model::cancelDownload) { Text(stringResource(android.R.string.cancel)) }
             } else {
                 if (total > 0) Text(stringResource(R.string.relay_ota_size, Formatter.formatShortFileSize(context, total)),
@@ -130,9 +145,9 @@ internal fun RelayUpdateBanner(palette: GlassPalette, model: CheckUpdateViewMode
                     else -> null
                 }
                 error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
-                Button(onClick = { if (state?.file != null) install() else model.download(update) }) {
+                Button(onClick = { if (phase == RelayDownloadPhase.Ready) install() else model.download(update) }) {
                     Text(stringResource(when {
-                        state?.file != null -> R.string.relay_ota_install
+                        phase == RelayDownloadPhase.Ready -> R.string.relay_ota_install
                         error != null -> R.string.relay_banner_retry
                         else -> R.string.update_now
                     }))
