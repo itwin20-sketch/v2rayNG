@@ -27,6 +27,7 @@ import com.v2ray.ang.ui.mobile.compose.glassPalette
 import kotlinx.coroutines.launch
 
 class VpnPauseActivity : BaseComponentActivity() {
+    override val protectsInterface = false
     // Material 3 currently exposes the standard swipe-to-dismiss sheet behind this opt-in.
     // Remove it when ModalBottomSheet is stable in the pinned Material 3 version.
     @OptIn(ExperimentalMaterial3Api::class)

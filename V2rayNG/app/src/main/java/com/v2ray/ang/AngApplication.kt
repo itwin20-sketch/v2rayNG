@@ -39,11 +39,17 @@ class AngApplication : Application() {
         }
     }
 
+    internal fun refreshScreenProtection() {
+        val screenshotProtection = MmkvManager.decodeSettingsBool(AppConfig.PREF_RELAY_SECURE_SCREEN, false)
+        activityWindows.keys.toList().forEach { applyScreenProtection(it, screenshotProtection) }
+    }
+
     private fun applyScreenProtection(activity: Activity, enabled: Boolean) {
         val window = activity.window ?: return
         val flag = WindowManager.LayoutParams.FLAG_SECURE
-        if (enabled) window.addFlags(flag) else window.clearFlags(flag)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) activity.setRecentsScreenshotEnabled(!enabled)
+        val protect = enabled || com.v2ray.ang.ui.mobile.base.SmartLock.enabled()
+        if (protect) window.addFlags(flag) else window.clearFlags(flag)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) activity.setRecentsScreenshotEnabled(!protect)
     }
 
     private val workManagerConfiguration: Configuration = Configuration.Builder()

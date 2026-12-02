@@ -401,4 +401,16 @@
     <string name="relay_restore_storage_busy">RELAY could not acquire the database locks. Retry in a moment.</string>
     <string name="relay_restore_disconnect">Disconnect RELAY</string>
     <string name="relay_restore_open_vpn_settings">Open Android VPN settings</string>
+    <string name="relay_lock_privacy">Privacy and Smart Lock</string>
+    <string name="relay_lock_title">Smart Lock</string>
+    <string name="relay_lock_authenticate">Authenticate for RELAY</string>
+    <string name="relay_lock_unavailable">Set up a device screen lock or biometrics in Android settings.</string>
+    <string name="relay_lock_locked">RELAY is locked</string>
+    <string name="relay_lock_unlock">Unlock</string>
+    <string name="relay_lock_timeout">Lock after leaving RELAY</string>
+    <string name="relay_lock_off">Off</string>
+    <string name="relay_lock_immediate">Immediately</string>
+    <string name="relay_lock_one">1 minute</string>
+    <string name="relay_lock_now">Lock now</string>
+    <string name="relay_lock_description">Protects access to the interface. VPN can keep running. Enable Smart Lock again after restoring on another device.</string>
 </resources>

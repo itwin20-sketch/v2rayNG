@@ -132,6 +132,7 @@ val LocalDarkTheme = compositionLocalOf { false }
 @Composable
 fun AppTheme(
     darkTheme: Boolean = resolveDarkTheme(),
+    showNotices: Boolean = true,
     content: @Composable () -> Unit
 ) {
     val accent by ThemeManager.accent.collectAsState()
@@ -163,7 +164,7 @@ fun AppTheme(
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
                 content()
-                AppNotificationBridge(noticeClearance)
+                if (showNotices) AppNotificationBridge(noticeClearance)
             }
         }
     }

@@ -403,4 +403,16 @@
     <string name="relay_restore_storage_busy">Не удалось получить блокировки хранилища RELAY. Повторите попытку через несколько секунд.</string>
     <string name="relay_restore_disconnect">Отключить RELAY</string>
     <string name="relay_restore_open_vpn_settings">Открыть настройки VPN Android</string>
+    <string name="relay_lock_privacy">Конфиденциальность и Smart Lock</string>
+    <string name="relay_lock_title">Smart Lock</string>
+    <string name="relay_lock_authenticate">Подтвердите доступ к RELAY</string>
+    <string name="relay_lock_unavailable">Настройте блокировку экрана или биометрию в Android.</string>
+    <string name="relay_lock_locked">RELAY заблокирован</string>
+    <string name="relay_lock_unlock">Разблокировать</string>
+    <string name="relay_lock_timeout">Блокировка при выходе из RELAY</string>
+    <string name="relay_lock_off">Выключена</string>
+    <string name="relay_lock_immediate">Сразу</string>
+    <string name="relay_lock_one">1 минута</string>
+    <string name="relay_lock_now">Заблокировать сейчас</string>
+    <string name="relay_lock_description">Защищает доступ к интерфейсу. VPN может продолжать работу. После переноса на другое устройство включите Smart Lock заново.</string>
 </resources>

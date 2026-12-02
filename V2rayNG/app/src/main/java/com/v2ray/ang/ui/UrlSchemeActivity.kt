@@ -27,7 +27,6 @@ class UrlSchemeActivity : BaseComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         observeViewModel()
-        viewModel.receive(intent)
     }
 
     private fun observeViewModel() {
@@ -49,6 +48,7 @@ class UrlSchemeActivity : BaseComponentActivity() {
 
     @Composable
     override fun ScreenContent() {
+        androidx.compose.runtime.LaunchedEffect(Unit) { viewModel.receive(intent) }
         val confirming by viewModel.confirming.collectAsStateWithLifecycle()
         if (confirming) {
             val dismiss = { viewModel.cancel(); finish() }

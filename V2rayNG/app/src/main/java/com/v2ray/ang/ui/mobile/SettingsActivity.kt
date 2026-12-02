@@ -97,6 +97,7 @@ internal enum class RelaySettingsCategory(
     val label: Int, val icon: Int, val lightTint: Long, val darkTint: Long,
     val browserUrl: String? = null,
 ) {
+    Privacy(R.string.relay_lock_privacy, R.drawable.ic_privacy_24dp, 0xFF116B65, 0xFF82C9BD),
     Interface(R.string.relay_interface, R.drawable.ic_settings_24dp, 0xFF2B5786, 0xFF9BBCE1),
     Vpn(R.string.relay_vpn, R.drawable.ic_privacy_24dp, 0xFF116B65, 0xFF82C9BD),
     Routing(R.string.relay_routing, R.drawable.ic_routing_24dp, 0xFF5D4D8C, 0xFFBEB1E0),
@@ -172,6 +173,44 @@ class SettingsActivity : DockedSectionActivity() {
                         else -> null
                     }
                     if (activity != null) startActivity(Intent(this, activity)) else category = item
+                }
+                RelaySettingsCategory.Privacy -> {
+                    val timeout by com.v2ray.ang.ui.mobile.base.SmartLock.timeout.collectAsStateWithLifecycle()
+                    Column(Modifier.fillMaxSize()) {
+                        GlassSectionHeader(stringResource(selected.label), goBack)
+                        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
+                            GlassPreferenceGroup(stringResource(R.string.relay_lock_title)) {
+                                val intervals = listOf(-1) + com.v2ray.ang.ui.mobile.base.SmartLock.intervals
+                                SettingsListItem(
+                                    title = stringResource(R.string.relay_lock_timeout),
+                                    entries = listOf(R.string.relay_lock_off, R.string.relay_lock_immediate, R.string.relay_lock_one,
+                                        R.string.relay_vpn_pause_five, R.string.relay_vpn_pause_fifteen).map { stringResource(it) },
+                                    values = intervals.map(Int::toString),
+                                    selectedValue = timeout.toString(),
+                                    onSelected = { value ->
+                                        authenticateSmartLock {
+                                            com.v2ray.ang.ui.mobile.base.SmartLock.save(value.toInt())
+                                            com.v2ray.ang.ui.mobile.base.SmartLock.unlock()
+                                            com.v2ray.ang.AngApplication.application.refreshScreenProtection()
+                                        }
+                                    },
+                                )
+                                SettingsMenuItem(title = stringResource(R.string.relay_lock_now),
+                                    onClick = { com.v2ray.ang.ui.mobile.base.SmartLock.lock() })
+                                Text(stringResource(R.string.relay_lock_description), Modifier.padding(12.dp),
+                                    style = MaterialTheme.typography.bodySmall)
+                            }
+                            GlassPreferenceGroup(stringResource(R.string.relay_privacy)) {
+                                var secure by remember { mutableStateOf(MmkvManager.decodeSettingsBool(AppConfig.PREF_RELAY_SECURE_SCREEN, false)) }
+                                SettingsSwitchItem(title = stringResource(R.string.relay_secure_screen), checked = secure,
+                                    onCheckedChange = {
+                                        com.v2ray.ang.AngApplication.application.setScreenProtection(it)
+                                        secure = MmkvManager.decodeSettingsBool(AppConfig.PREF_RELAY_SECURE_SCREEN, false)
+                                    })
+                            }
+                            NavigationBarsSpacer()
+                        }
+                    }
                 }
                 RelaySettingsCategory.Smart -> {
                     Column(Modifier.fillMaxSize()) {
@@ -504,14 +543,6 @@ internal fun SettingsScreen(
                     SettingsSwitchItem(title = stringResource(R.string.browser_hide_unavailable),
                         checked = browser.hideUnavailable, onCheckedChange = { storedPolicy = browser.copy(hideUnavailable = it).encode() })
                 }
-            }
-            if (category == RelaySettingsCategory.Interface) GlassPreferenceGroup(stringResource(R.string.relay_privacy)) {
-                var secure by remember { mutableStateOf(MmkvManager.decodeSettingsBool(AppConfig.PREF_RELAY_SECURE_SCREEN, false)) }
-                SettingsSwitchItem(title = stringResource(R.string.relay_secure_screen), checked = secure,
-                    onCheckedChange = {
-                        com.v2ray.ang.AngApplication.application.setScreenProtection(it)
-                        secure = MmkvManager.decodeSettingsBool(AppConfig.PREF_RELAY_SECURE_SCREEN, false)
-                    })
             }
             if (category == RelaySettingsCategory.Interface) GlassPreferenceGroup(
                 title = stringResource(R.string.title_ui_settings)
