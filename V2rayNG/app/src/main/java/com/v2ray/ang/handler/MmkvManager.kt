@@ -239,7 +239,7 @@ object MmkvManager {
         val locked = mutableListOf<MMKV>()
         try {
             for (store in stores) {
-                if (!store.tryLock()) throw RelayBackupRestore.Busy()
+                if (!store.tryLock()) throw RelayBackupRestore.Busy(RelayBackupRestore.Blocker.Storage)
                 locked.add(store)
             }
             return run()

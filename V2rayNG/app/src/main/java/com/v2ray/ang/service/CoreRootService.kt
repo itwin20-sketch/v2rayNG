@@ -40,6 +40,10 @@ class CoreRootService : Service(), ServiceControl {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         NotificationManager.ensureForeground()
+        if (!CoreServiceManager.acquireRestoreLease(this)) {
+            stopSelfResult(startId)
+            return START_NOT_STICKY
+        }
         LogUtil.i(AppConfig.TAG, "StartCore-Root: command received")
 
         if (CoreServiceManager.isRunning()) {
@@ -67,6 +71,7 @@ class CoreRootService : Service(), ServiceControl {
 
     override fun onDestroy() {
         super.onDestroy()
+        if (!CoreServiceManager.ownsRestoreLease(this)) return
         // Wait for any in-flight async setup to finish before tearing down. The rules are
         // installed off the main thread and can take seconds (the setup script waits for the
         // tun to appear); if a stop arrives during that window, teardown would run first and

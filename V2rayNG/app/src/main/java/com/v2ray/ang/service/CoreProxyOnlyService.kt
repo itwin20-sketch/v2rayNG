@@ -31,6 +31,10 @@ class CoreProxyOnlyService : Service(), ServiceControl {
      */
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         NotificationManager.ensureForeground()
+        if (!CoreServiceManager.acquireRestoreLease(this)) {
+            stopSelfResult(startId)
+            return START_NOT_STICKY
+        }
         LogUtil.i(AppConfig.TAG, "StartCore-Proxy: Service command received")
 
         if (CoreServiceManager.isRunning()) {
@@ -52,6 +56,7 @@ class CoreProxyOnlyService : Service(), ServiceControl {
      */
     override fun onDestroy() {
         super.onDestroy()
+        if (!CoreServiceManager.ownsRestoreLease(this)) return
         CoreServiceManager.stopCoreLoop()
     }
 

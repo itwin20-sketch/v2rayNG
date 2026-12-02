@@ -1,8 +1,6 @@
 package com.v2ray.ang.handler
 
-import android.app.Application
 import android.content.Context
-import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.system.Os
@@ -19,24 +17,18 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 internal object RelayBackupRestore {
-    class Busy : IOException()
+    enum class Blocker { Core, BackgroundWork, OtherRestore, Storage }
+    class Busy(val blocker: Blocker) : IOException()
+    private const val ADMISSION = "relay-restore-admission.lock"
+    private const val CORE = "relay-restore-core.lock"
     private const val JOURNAL = "relay-restore-v1"
     private const val ROUTING = "relay-routing-custom.json"
     private const val KEY_ALIAS = "relay-local-restore-v1"
     private const val MAX_BYTES = 96 * 1024 * 1024
     private val gson = Gson()
 
-    // A daemon can retain a VPN configuration even between service calls. Keep its
-    // lease for the process lifetime, including system-initiated Always-on starts.
-    private var serviceProcessLease: Closeable? = null
-
     fun initialize(context: Context, initializeAppState: () -> Unit) {
         val privateFiles = context.noBackupFilesDir
-        val process = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) Application.getProcessName()
-        else File("/proc/self/cmdline").inputStream().use { input ->
-            generateSequence { input.read().takeIf { it > 0 } }.take(256).map(Int::toChar).joinToString("")
-        }
-        val retain = process.endsWith(":daemon") || process.endsWith(":tasks")
         val journal = File(privateFiles, JOURNAL)
         val deadline = android.os.SystemClock.elapsedRealtime() + 4_000
         var storageInitialized = false
@@ -44,14 +36,11 @@ internal object RelayBackupRestore {
             val lease = RelayRestoreAccess.tryAcquire(privateFiles, exclusive = false)
             if (lease != null) {
                 if (!journal.exists()) {
-                    try {
+                    lease.use {
                         if (!storageInitialized) MmkvManager.initialize(context)
                         initializeAppState()
-                        if (retain) serviceProcessLease = lease
-                        return
-                    } finally {
-                        if (serviceProcessLease !== lease) lease.close()
                     }
+                    return
                 }
                 lease.close()
                 val recovery = RelayRestoreAccess.tryAcquire(privateFiles, exclusive = true)
@@ -63,14 +52,15 @@ internal object RelayBackupRestore {
                     MmkvManager.withRestoreStores { transaction(context).recover() }
                 }
             }
-            if (android.os.SystemClock.elapsedRealtime() >= deadline) throw Busy()
+            if (android.os.SystemClock.elapsedRealtime() >= deadline) throw Busy(Blocker.Storage)
             Thread.sleep(25)
         }
     }
 
     fun enterBackground(context: Context): Closeable? {
         val files = context.noBackupFilesDir
-        val lease = RelayRestoreAccess.tryAcquire(files, exclusive = false) ?: return null
+        val gate = RelayRestoreAccess.tryAcquire(files, exclusive = false, ADMISSION) ?: return null
+        val lease = gate.use { RelayRestoreAccess.tryAcquire(files, exclusive = false) } ?: return null
         if (File(files, JOURNAL).exists()) {
             lease.close()
             return null
@@ -78,16 +68,57 @@ internal object RelayBackupRestore {
         return lease
     }
 
-    fun apply(context: Context, state: RelayRestoreState): Set<String> {
-        val lease = RelayRestoreAccess.tryAcquire(context.noBackupFilesDir, exclusive = true) ?: throw Busy()
-        return lease.use {
+    fun enterCore(context: Context): Closeable? {
+        val files = context.noBackupFilesDir
+        val gate = RelayRestoreAccess.tryAcquire(files, exclusive = false, ADMISSION) ?: return null
+        return gate.use {
+            val marker = RelayRestoreAccess.tryAcquire(files, exclusive = false, CORE) ?: return null
+            val lease = try {
+                enterBackground(context)
+            } catch (error: Exception) {
+                marker.close()
+                throw error
+            }
+            if (lease == null) {
+                marker.close()
+                return null
+            }
+            Closeable { try { lease.close() } finally { marker.close() } }
+        }
+    }
+
+    private fun coreActive(files: File): Boolean =
+        RelayRestoreAccess.tryAcquire(files, exclusive = true, CORE)?.use { false } ?: true
+
+    internal fun <T> withRestoreLease(files: File, waitMillis: Long = 12_000, now: () -> Long, apply: () -> T): T {
+        val writer = RelayRestoreAccess.tryAcquire(files, exclusive = true, "relay-restore-writer.lock")
+            ?: throw Busy(Blocker.OtherRestore)
+        return writer.use {
+            val deadline = now() + waitMillis
+            fun waitForLease(attempt: () -> Closeable?): Closeable {
+                while (true) {
+                    attempt()?.let { return it }
+                    if (now() >= deadline) throw Busy(Blocker.BackgroundWork)
+                    Thread.sleep(25)
+                }
+            }
+
+            val gate = waitForLease { RelayRestoreAccess.tryAcquire(files, exclusive = true, ADMISSION) }
+            gate.use {
+                if (coreActive(files)) throw Busy(Blocker.Core)
+                waitForLease { RelayRestoreAccess.tryAcquire(files, exclusive = true) }.use { apply() }
+            }
+        }
+    }
+
+    fun apply(context: Context, state: RelayRestoreState): Set<String> =
+        withRestoreLease(context.noBackupFilesDir, now = android.os.SystemClock::elapsedRealtime) {
             MmkvManager.withRestoreStores {
                 val previous = MmkvManager.decodeSubsList().toSet()
                 transaction(context).apply(state)
                 previous - state.subscriptions.keys
             }
         }
-    }
 
     private fun transaction(context: Context): RelayRestoreTransaction<RelayRestoreState> {
         val journal = File(context.noBackupFilesDir, JOURNAL)

@@ -116,20 +116,33 @@ class BackupViewModel(application: Application) : BaseViewModel(application) {
         _preview.value = result.preview
     }
 
+    internal data class RestoreBlock(val reason: RelayBackupRestore.Blocker, val alwaysOn: Boolean = false)
+
+    private val _restoreBlock = kotlinx.coroutines.flow.MutableStateFlow<RestoreBlock?>(null)
+    internal val restoreBlock = _restoreBlock.asStateFlow()
+
+    internal fun disconnectForRestore() {
+        com.v2ray.ang.core.LauncherManager.stopService(app)
+        _restoreBlock.value = null
+    }
+
     internal fun clearPreview() {
+        _restoreBlock.value = null
         prepared = null
         _preview.value = null
     }
 
     internal fun restorePreview() {
         val candidate = prepared ?: return
+        if (_restoring.value) return
         _restoring.value = true
-        clearPreview()
+        _restoreBlock.value = null
         launchLoading {
             try {
                 val removed = withContext(Dispatchers.IO + NonCancellable) {
                     RelayBackupRestore.apply(app, candidate.state)
                 }
+                clearPreview()
                 SettingsChangeManager.makeSetupGroupTab()
                 ThemeManager.refresh()
                 com.v2ray.ang.ui.mobile.main.component.ControlPanelSettings.refresh()
@@ -146,8 +159,10 @@ class BackupViewModel(application: Application) : BaseViewModel(application) {
                 }
                 toastSuccess(getString(R.string.relay_restore_done, candidate.preview.subscriptions,
                     candidate.preview.servers, candidate.state.settings.size()))
-            } catch (_: RelayBackupRestore.Busy) {
-                toastError(R.string.relay_restore_busy)
+            } catch (busy: RelayBackupRestore.Busy) {
+                val alwaysOn = busy.blocker == RelayBackupRestore.Blocker.Core &&
+                    com.v2ray.ang.handler.BatteryStatus.readVpn(app)?.alwaysOn == true
+                _restoreBlock.value = RestoreBlock(busy.blocker, alwaysOn)
             } catch (_: RelayRestoreTransaction.InsufficientSpace) {
                 toastError(R.string.relay_restore_space)
             } catch (_: RelayRestoreTransaction.RolledBack) {

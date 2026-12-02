@@ -10,8 +10,8 @@ internal object RelayRestoreAccess {
     private data class Held(val file: RandomAccessFile, val exclusive: Boolean, var count: Int)
     private val held = mutableMapOf<File, Held>()
 
-    fun tryAcquire(directory: File, exclusive: Boolean): Closeable? = synchronized(held) {
-        val path = File(directory, "relay-restore.lock").canonicalFile
+    fun tryAcquire(directory: File, exclusive: Boolean, name: String = "relay-restore.lock"): Closeable? = synchronized(held) {
+        val path = File(directory, name).canonicalFile
         val current = held[path]
         if (current != null) {
             if (exclusive || current.exclusive) return null

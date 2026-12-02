@@ -97,8 +97,11 @@ class SubscriptionUpdateService : Service() {
         serviceScope.launch {
             updateSemaphore.withPermit {
                 try {
-                    message.subIds.forEach { subId ->
-                        updateSingle(subId, message.forcedUpdate, message.testOnly)
+                    val lease = com.v2ray.ang.handler.RelayBackupRestore.enterBackground(this@SubscriptionUpdateService)
+                    lease?.use {
+                        message.subIds.forEach { subId ->
+                            updateSingle(subId, message.forcedUpdate, message.testOnly)
+                        }
                     }
                 } catch (e: Exception) {
                     LogUtil.e(AppConfig.TAG, "SubscriptionUpdateService update failed", e)

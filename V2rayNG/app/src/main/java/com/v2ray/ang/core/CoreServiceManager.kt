@@ -138,6 +138,43 @@ object CoreServiceManager {
     private val restartScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var restartJob: Job? = null
     private var reconnectJob: Job? = null
+    private var restoreLease: Pair<Service, java.io.Closeable>? = null
+
+    internal fun acquireRestoreLease(service: Service): Boolean {
+        restoreLease?.let { return it.first === service }
+        val completion = java.util.concurrent.CompletableFuture<java.io.Closeable?>()
+        restartScope.launch(Dispatchers.IO) {
+            try {
+                val lease = com.v2ray.ang.handler.RelayBackupRestore.enterCore(service)
+                if (!completion.complete(lease)) lease?.close()
+            } catch (error: Exception) {
+                completion.completeExceptionally(error)
+            }
+        }
+        // Keep the foreground start ordered: no configuration or tunnel may be opened
+        // before obtaining the restore lease. Abandon a late lease off the main thread.
+        val lease = try {
+            completion.get(500, java.util.concurrent.TimeUnit.MILLISECONDS)
+        } catch (error: Exception) {
+            if (!completion.complete(null) && !completion.isCompletedExceptionally) {
+                restartScope.launch(Dispatchers.IO) { completion.getNow(null)?.close() }
+            }
+            LogUtil.w(AppConfig.TAG, "${service.javaClass.simpleName}: restore lease unavailable", error)
+            return false
+        } ?: return false
+        restoreLease = service to lease
+        return true
+    }
+
+    internal fun ownsRestoreLease(service: Service): Boolean = restoreLease?.first === service
+
+    internal fun releaseUnusedRestoreLease(service: Service) {
+        if (pendingCoreStop() != null) return
+        restoreLease?.takeIf { it.first === service }?.let {
+            restoreLease = null
+            it.second.close()
+        }
+    }
 
     @Volatile
     private var isReloading = false
@@ -364,7 +401,14 @@ object CoreServiceManager {
                 LogUtil.w(AppConfig.TAG, "Core receiver already absent during shutdown", e)
             }
             NotificationManager.cancelNotification()
-            afterStop()
+            try {
+                afterStop()
+            } finally {
+                restoreLease?.takeIf { it.first === service }?.let {
+                    restoreLease = null
+                    it.second.close()
+                }
+            }
             if (error == null) {
                 MessageHelper.sendMsg2UI(service, AppConfig.MSG_SMART_CONNECT_STATE, "")
                 MessageHelper.sendMsg2UI(service, AppConfig.MSG_STATE_STOP_SUCCESS, "")

@@ -9,6 +9,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.Text
@@ -138,6 +139,7 @@ class BackupActivity : HelperBaseComponentActivity() {
         val openRelayDocument = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { previewUri = it }
         val preview by viewModel.preview.collectAsState()
         val restoring by viewModel.restoring.collectAsState()
+        val restoreBlock by viewModel.restoreBlock.collectAsState()
         val busy by viewModel.isLoading.collectAsState()
         BackupScreen(
             automaticSection = { AutomaticBackupSection(busy) },
@@ -190,12 +192,34 @@ class BackupActivity : HelperBaseComponentActivity() {
                 properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
             )
         }
-        preview?.let { info ->
+        preview?.takeUnless { restoring }?.let { info ->
             AlertDialog(
                 onDismissRequest = viewModel::clearPreview,
                 title = { Text(stringResource(R.string.relay_backup_contents)) },
                 text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        restoreBlock?.let { block ->
+                            val message = when (block.reason) {
+                                com.v2ray.ang.handler.RelayBackupRestore.Blocker.Core ->
+                                    if (block.alwaysOn) R.string.relay_restore_always_on else R.string.relay_restore_core_busy
+                                com.v2ray.ang.handler.RelayBackupRestore.Blocker.BackgroundWork -> R.string.relay_restore_background_busy
+                                com.v2ray.ang.handler.RelayBackupRestore.Blocker.OtherRestore -> R.string.relay_restore_other_busy
+                                com.v2ray.ang.handler.RelayBackupRestore.Blocker.Storage -> R.string.relay_restore_storage_busy
+                            }
+                            Text(stringResource(message), color = MaterialTheme.colorScheme.error)
+                            if (block.reason == com.v2ray.ang.handler.RelayBackupRestore.Blocker.Core) {
+                                if (!block.alwaysOn) TextButton(onClick = viewModel::disconnectForRestore) {
+                                    Text(stringResource(R.string.relay_restore_disconnect))
+                                }
+                                TextButton(onClick = {
+                                    try {
+                                        startActivity(Intent(android.provider.Settings.ACTION_VPN_SETTINGS))
+                                    } catch (_: android.content.ActivityNotFoundException) {
+                                        startActivity(Intent(android.provider.Settings.ACTION_SETTINGS))
+                                    }
+                                }) { Text(stringResource(R.string.relay_restore_open_vpn_settings)) }
+                            }
+                        }
                         if (info.legacy) Text(stringResource(R.string.relay_backup_legacy))
                         else Text(stringResource(R.string.relay_backup_version, Utils.formatTimestamp(info.createdAt),
                             info.appVersion.orEmpty(), RelayBackupEnvelope.VERSION))

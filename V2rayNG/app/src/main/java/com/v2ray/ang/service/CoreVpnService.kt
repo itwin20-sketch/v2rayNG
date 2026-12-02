@@ -70,7 +70,7 @@ class CoreVpnService : VpnService(), ServiceControl {
 
     override fun onDestroy() {
         lifecycleScope.cancel()
-        if (mInterface != null) stopAllService()
+        if (mInterface != null) stopAllService() else CoreServiceManager.releaseUnusedRestoreLease(this)
         super.onDestroy()
         LogUtil.i(AppConfig.TAG, "StartCore-VPN: Service destroyed")
     }
@@ -118,6 +118,11 @@ class CoreVpnService : VpnService(), ServiceControl {
         val isSystemVpnStart = intent == null || intent.action == SERVICE_INTERFACE
         if (isSystemVpnStart) {
             unlockStart()
+        }
+        if (!CoreServiceManager.acquireRestoreLease(this)) {
+            resumeToken?.let { VpnPause.startFailed(this, it) }
+            stopSelfResult(startId)
+            return START_NOT_STICKY
         }
         if (!tryLockStart()) {
             LogUtil.w(AppConfig.TAG, "StartCore-VPN: Start already in progress")

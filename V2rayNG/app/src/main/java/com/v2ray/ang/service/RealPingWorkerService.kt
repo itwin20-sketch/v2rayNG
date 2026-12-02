@@ -79,6 +79,12 @@ class RealPingWorkerService(
     fun start() {
         scope.launch {
             try {
+                val lease = com.v2ray.ang.handler.RelayBackupRestore.enterBackground(context)
+                if (lease == null) {
+                    if (isActive) onEvent(RealPingEvent.Finish("error"))
+                    return@launch
+                }
+                job.invokeOnCompletion { lease.close() }
                 RealPingExecutionLimiter.batch.withLock {
                     val network = MutableStateFlow(ProbeLink())
                     val monitor = launch(Dispatchers.Default) {

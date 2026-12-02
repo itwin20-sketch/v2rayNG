@@ -30,6 +30,37 @@ class RelayRestoreTransactionTest {
     }
 
     @Test
+    fun idleProcessLeaseEndsAndWaitingRestorePreventsNewWork() {
+        RelayRestoreAccess.tryAcquire(directory, false)!!.use {
+            val denied = assertThrows(RelayBackupRestore.Busy::class.java) {
+                RelayBackupRestore.withRestoreLease(directory, waitMillis = 0, now = { 0 }) { error("overlap") }
+            }
+            assertEquals(RelayBackupRestore.Blocker.BackgroundWork, denied.blocker)
+        }
+
+        RelayBackupRestore.withRestoreLease(directory, now = { 0 }) {
+            assertNull(RelayRestoreAccess.tryAcquire(directory, false))
+            assertNull(RelayRestoreAccess.tryAcquire(directory, false, "relay-restore-admission.lock"))
+            val duplicate = assertThrows(RelayBackupRestore.Busy::class.java) {
+                RelayBackupRestore.withRestoreLease(directory, now = { 0 }) { error("overlap") }
+            }
+            assertEquals(RelayBackupRestore.Blocker.OtherRestore, duplicate.blocker)
+        }
+        assertNotNull(RelayRestoreAccess.tryAcquire(directory, false, "relay-restore-admission.lock")?.use { true })
+    }
+
+    @Test
+    fun liveCoreGetsSpecificBlockerAndReleasedCoreAllowsRestore() {
+        RelayRestoreAccess.tryAcquire(directory, false, "relay-restore-core.lock")!!.use {
+            val denied = assertThrows(RelayBackupRestore.Busy::class.java) {
+                RelayBackupRestore.withRestoreLease(directory, now = { 0 }) { error("overlap") }
+            }
+            assertEquals(RelayBackupRestore.Blocker.Core, denied.blocker)
+        }
+        assertEquals("restored", RelayBackupRestore.withRestoreLease(directory, now = { 0 }) { "restored" })
+    }
+
+    @Test
     fun preservesGuidsAndSettingsFromPreparedPayload() {
         val payload = JsonParser.parseString("""
             {"createdAt":1000,"appVersion":"1.8.9",
@@ -66,7 +97,12 @@ class RelayRestoreTransactionTest {
         val state = directory.resolve("fixture-1.8.10.relay").inputStream().use {
             RelayPortableBackup.prepare(it, password).state
         }
-        disk.transaction().apply(state)
+        RelayBackupRestore.withRestoreLease(directory, now = { 0 }) {
+            val cleanInstall = FakeDisk(state.copy(main = emptyMap(), settings = com.google.gson.JsonObject()))
+            cleanInstall.transaction().apply(state)
+            assertEquals(state, cleanInstall.value)
+            disk.transaction().apply(state)
+        }
         assertEquals(state, disk.value)
         assertEquals("server-id", state.main[RelayRestoreState.SELECTED])
         assertEquals("[\"server-id\"]", state.main[RelayRestoreState.INDEX_PREFIX + "sub-id"])

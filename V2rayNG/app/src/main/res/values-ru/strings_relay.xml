@@ -298,7 +298,6 @@
     <string name="relay_backup_preview_only">Только просмотр. Текущие данные сохранены.</string>
     <string name="relay_restore_replace_warning">Восстановление заменит текущие серверы, подписки и настройки. Перед продолжением отключите RELAY VPN.</string>
     <string name="relay_restore_done">Восстановлено подписок: %1$d, серверов: %2$d, настроек: %3$d.</string>
-    <string name="relay_restore_busy">Восстановление не началось. Отключите RELAY VPN, включая постоянный VPN, если он включён, и дождитесь завершения фоновых задач. Если RELAY всё ещё занят, остановите приложение в настройках Android, откройте его и повторите попытку.</string>
     <string name="relay_restore_space">Восстановление не началось. Не хватает места для проверенной страховочной копии.</string>
     <string name="relay_restore_rolled_back">Восстановление прервано. Возвращены прежние данные из страховочной копии.</string>
     <string name="relay_restore_not_applied">Не удалось завершить восстановление. Откройте RELAY заново перед повторной попыткой.</string>
@@ -397,4 +396,11 @@
     <string name="relay_panel_right">Действие справа</string>
     <string name="relay_panel_preview">Предварительный просмотр</string>
     <string name="relay_panel_reset">Восстановить стандартную</string>
+    <string name="relay_restore_always_on">Для RELAY включён постоянный VPN. Отключите его в настройках Android, разорвите соединение и повторите восстановление.</string>
+    <string name="relay_restore_core_busy">Соединение RELAY активно или ещё останавливается. Отключите его и повторите восстановление.</string>
+    <string name="relay_restore_background_busy">Фоновая операция ещё выполняется. Дождитесь её завершения и повторите восстановление.</string>
+    <string name="relay_restore_other_busy">Другая операция восстановления уже выполняется.</string>
+    <string name="relay_restore_storage_busy">Не удалось получить блокировки хранилища RELAY. Повторите попытку через несколько секунд.</string>
+    <string name="relay_restore_disconnect">Отключить RELAY</string>
+    <string name="relay_restore_open_vpn_settings">Открыть настройки VPN Android</string>
 </resources>
