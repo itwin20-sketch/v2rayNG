@@ -11,6 +11,8 @@ import com.v2ray.ang.handler.UpdateCheckerManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -26,13 +28,19 @@ internal data class RelayDownload(
 )
 
 class CheckUpdateViewModel(application: Application) : BaseViewModel(application) {
-    private val _snapshot = MutableStateFlow<RelayUpdateSnapshot?>(RelayUpdateSchedule.snapshot())
+    private val _snapshot = MutableStateFlow<RelayUpdateSnapshot?>(null)
     internal val snapshot: StateFlow<RelayUpdateSnapshot?> = _snapshot.asStateFlow()
     private val _automatic = MutableStateFlow<Boolean>(RelayUpdateSchedule.automatic())
     internal val automatic: StateFlow<Boolean> = _automatic.asStateFlow()
     private val _download = MutableStateFlow<RelayDownload?>(null)
     internal val download = _download.asStateFlow()
     private var transfer: Job? = null
+
+    init {
+        viewModelScope.launch(Dispatchers.IO) {
+            _snapshot.compareAndSet(null, RelayUpdateSchedule.snapshot())
+        }
+    }
 
     internal suspend fun checkForBanner(): CheckUpdateResult? {
         val current = RelayUpdateSchedule.check(app, manual = false)
@@ -69,7 +77,9 @@ class CheckUpdateViewModel(application: Application) : BaseViewModel(application
             try {
                 val file = withContext(Dispatchers.IO) {
                     old?.delete()
+                    val transferContext = currentCoroutineContext()
                     UpdateCheckerManager.download(app, update) { loaded, total ->
+                        transferContext.ensureActive()
                         _download.value = RelayDownload(loaded, total, version = update.latestVersion)
                     }
                 }
