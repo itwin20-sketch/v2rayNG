@@ -792,4 +792,13 @@
     <string name="doctor_advice_dns">Повторите тест в другой сети и сравните с текущими настройками DNS.</string>
     <string name="doctor_advice_tls">Проверьте дату устройства и повторите тест в другой сети.</string>
     <string name="doctor_advice_service">Повторите позже или проверьте второй сервис через тот же профиль.</string>
+    <string name="relay_settings_connection">Подключение</string>
+    <string name="relay_settings_apps">Выбор приложений</string>
+    <string name="relay_settings_vpn_routing">VPN и маршрутизация</string>
+    <string name="relay_settings_personalization">Персонализация</string>
+    <string name="relay_settings_server_checks">Проверка серверов</string>
+    <string name="relay_settings_security">Безопасность</string>
+    <string name="relay_settings_search">Поиск по настройкам</string>
+    <string name="relay_settings_no_results">Ничего не найдено</string>
+    <string name="relay_settings_quick_tools">Быстрые инструменты</string>
 </resources>

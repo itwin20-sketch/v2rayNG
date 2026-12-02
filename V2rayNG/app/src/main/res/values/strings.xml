@@ -792,4 +792,13 @@
     <string name="doctor_advice_dns">Retry on another network and compare with the current DNS settings.</string>
     <string name="doctor_advice_tls">Check the device date and retry on another network.</string>
     <string name="doctor_advice_service">Retry later or compare a second service using the same profile.</string>
+    <string name="relay_settings_connection">Connection</string>
+    <string name="relay_settings_apps">Choose apps</string>
+    <string name="relay_settings_vpn_routing">VPN and routing</string>
+    <string name="relay_settings_personalization">Personalization</string>
+    <string name="relay_settings_server_checks">Server checks</string>
+    <string name="relay_settings_security">Security</string>
+    <string name="relay_settings_search">Search settings</string>
+    <string name="relay_settings_no_results">No settings found</string>
+    <string name="relay_settings_quick_tools">Quick tools</string>
 </resources>
