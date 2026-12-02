@@ -40,7 +40,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.v2ray.ang.R
-import com.v2ray.ang.ui.mobile.base.BaseComponentActivity
+import com.v2ray.ang.ui.mobile.base.DockedSectionActivity
+import com.v2ray.ang.ui.mobile.main.component.MainSection
 import com.v2ray.ang.ui.mobile.compose.AppTopBar
 import com.v2ray.ang.ui.mobile.compose.ItemDivider
 import com.v2ray.ang.ui.mobile.compose.NavigationBarsBottomPadding
@@ -49,7 +50,9 @@ import com.v2ray.ang.util.Utils
 import com.v2ray.ang.vm.LogcatViewModel
 import kotlinx.coroutines.launch
 
-class LogcatActivity : BaseComponentActivity() {
+class LogcatActivity : DockedSectionActivity() {
+    override val mainSection = MainSection.Diagnostics
+    override val allowParentSectionNavigation = true
     private val viewModel: LogcatViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -73,7 +76,7 @@ class LogcatActivity : BaseComponentActivity() {
     }
 
     @Composable
-    override fun ScreenContent() {
+    override fun SectionContent() {
         LogcatScreen(
             viewModel = viewModel,
             onBackClick = { finish() },

@@ -8,6 +8,7 @@ import com.v2ray.ang.core.LauncherManager
 import com.v2ray.ang.ui.mobile.base.BaseComponentActivity
 
 class ScSwitchActivity : BaseComponentActivity() {
+    override val protectsInterface = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

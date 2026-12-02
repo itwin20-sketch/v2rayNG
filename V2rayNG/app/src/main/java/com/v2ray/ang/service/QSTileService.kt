@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.drawable.Icon
+import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import androidx.core.content.ContextCompat
@@ -26,19 +27,22 @@ class QSTileService : TileService() {
 
     /**
      * Sets the state of the tile.
-     * @param state The state to set.
      */
-    fun setState(state: Int) {
-        qsTile?.icon = Icon.createWithResource(applicationContext, R.drawable.ic_stat_name)
-        if (state == Tile.STATE_INACTIVE) {
-            qsTile?.state = Tile.STATE_INACTIVE
-            qsTile?.label = getString(R.string.app_name)
-        } else if (state == Tile.STATE_ACTIVE) {
-            qsTile?.state = Tile.STATE_ACTIVE
-            qsTile?.label = CoreServiceManager.getRunningServerName()
+    private fun updateState() {
+        val tile = qsTile ?: return
+        val state = VpnSurfaceState.current()
+        tile.icon = Icon.createWithResource(applicationContext, R.drawable.ic_relay_status)
+        tile.state = if (state == VpnSurfaceState.Connected) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
+        val label = getString(R.string.app_name)
+        val status = getString(state.label)
+        tile.label = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) label else "$label · $status"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val server = CoreServiceManager.getRunningServerName().takeIf {
+                state == VpnSurfaceState.Connected && it.isNotBlank()
+            }
+            tile.subtitle = if (server == null) status else getString(R.string.relay_tile_server, status, server)
         }
-
-        qsTile?.updateTile()
+        tile.updateTile()
     }
 
     /**
@@ -48,11 +52,7 @@ class QSTileService : TileService() {
     override fun onStartListening() {
         super.onStartListening()
 
-        if (CoreServiceManager.isRunning()) {
-            setState(Tile.STATE_ACTIVE)
-        } else {
-            setState(Tile.STATE_INACTIVE)
-        }
+        updateState()
         mMsgReceive = ReceiveMessageHandler(this)
         val mFilter = IntentFilter(AppConfig.BROADCAST_ACTION_ACTIVITY)
         ContextCompat.registerReceiver(applicationContext, mMsgReceive, mFilter, Utils.receiverFlags())
@@ -79,14 +79,11 @@ class QSTileService : TileService() {
      */
     override fun onClick() {
         super.onClick()
-        when (qsTile.state) {
-            Tile.STATE_INACTIVE -> {
-                LauncherManager.startServiceFromToggle(this)
-            }
-
-            Tile.STATE_ACTIVE -> {
-                LauncherManager.stopService(this)
-            }
+        when (VpnSurfaceState.current()) {
+            VpnSurfaceState.Connected -> LauncherManager.stopService(this)
+            VpnSurfaceState.Paused -> LauncherManager.resumeVpn(this)
+            VpnSurfaceState.Disconnected -> LauncherManager.startServiceFromToggle(this)
+            VpnSurfaceState.Connecting -> Unit
         }
     }
 
@@ -97,25 +94,10 @@ class QSTileService : TileService() {
         override fun onReceive(ctx: Context?, intent: Intent?) {
             val context = mReference.get()
             when (intent?.getIntExtra("key", 0)) {
-                AppConfig.MSG_STATE_RUNNING -> {
-                    context?.setState(Tile.STATE_ACTIVE)
-                }
-
-                AppConfig.MSG_STATE_NOT_RUNNING -> {
-                    context?.setState(Tile.STATE_INACTIVE)
-                }
-
-                AppConfig.MSG_STATE_START_SUCCESS -> {
-                    context?.setState(Tile.STATE_ACTIVE)
-                }
-
-                AppConfig.MSG_STATE_START_FAILURE -> {
-                    context?.setState(Tile.STATE_INACTIVE)
-                }
-
-                AppConfig.MSG_STATE_STOP_SUCCESS -> {
-                    context?.setState(Tile.STATE_INACTIVE)
-                }
+                AppConfig.MSG_STATE_RUNNING, AppConfig.MSG_STATE_NOT_RUNNING,
+                AppConfig.MSG_STATE_START_SUCCESS, AppConfig.MSG_STATE_START_FAILURE,
+                AppConfig.MSG_STATE_STOP_SUCCESS, AppConfig.MSG_VPN_CONNECTING,
+                AppConfig.MSG_VPN_PAUSE_CHANGED -> context?.updateState()
             }
         }
     }

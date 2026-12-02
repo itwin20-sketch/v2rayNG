@@ -41,6 +41,17 @@ class SubscriptionInfoParserTest {
         assertEquals(10, info.download)
         assertEquals(0, info.total)
         assertEquals(0, info.expire)
+        assertEquals(false, info.quotaReported)
+    }
+
+    @Test
+    fun explicitUnlimitedIsDistinctFromUnreportedQuota() {
+        val titleOnly = parse(title = "Example")!!
+        val explicit = parse(userInfo = "upload=0; download=0; total=0")!!
+        assertEquals(false, titleOnly.quotaReported)
+        assertEquals(false, titleOnly.trafficReported)
+        assertEquals(true, explicit.quotaReported)
+        assertEquals(true, explicit.trafficReported)
     }
 
     @Test

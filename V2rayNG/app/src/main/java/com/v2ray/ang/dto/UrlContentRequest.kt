@@ -1,5 +1,7 @@
 package com.v2ray.ang.dto
 
+import android.net.Network
+
 data class UrlContentRequest(
     val url: String?,
     val timeout: Int = 15000,
@@ -7,5 +9,6 @@ data class UrlContentRequest(
     val proxyUsername: String? = null,
     val proxyPassword: String? = null,
     val userAgent: String? = null,
-    val requestHeaders: String? = null
+    val requestHeaders: String? = null,
+    val network: Network? = null,
 )

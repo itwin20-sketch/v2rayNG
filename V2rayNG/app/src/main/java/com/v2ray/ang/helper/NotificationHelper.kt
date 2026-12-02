@@ -144,6 +144,7 @@ object NotificationHelper {
         channelId: String,
         @StringRes channelNameRes: Int,
         importance: Int,
+        previousChannelId: String? = null,
         configureNewChannel: NotificationChannel.() -> Unit = {},
     ) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -153,10 +154,23 @@ object NotificationHelper {
         val localizedName = AppLocaleManager.localizedContext(context).getString(channelNameRes)
         val existingChannel = notificationManager.getNotificationChannel(channelId)
         if (existingChannel == null) {
-            NotificationChannel(channelId, localizedName, importance)
+            // Android 8+ keeps the original channel's badge behavior for its lifetime.
+            // Copy available user settings once to the new ID and keep the old channel for rollback.
+            val previous = previousChannelId?.let(notificationManager::getNotificationChannel)
+            NotificationChannel(channelId, localizedName, previous?.importance ?: importance)
                 .apply {
                     lockscreenVisibility = Notification.VISIBILITY_PRIVATE
                     configureNewChannel()
+                    if (previous != null) {
+                        setSound(previous.sound, previous.audioAttributes)
+                        vibrationPattern = previous.vibrationPattern
+                        enableVibration(previous.shouldVibrate())
+                        lightColor = previous.lightColor
+                        enableLights(previous.shouldShowLights())
+                        lockscreenVisibility = previous.lockscreenVisibility
+                        group = previous.group
+                        setBypassDnd(previous.canBypassDnd())
+                    }
                 }
                 .also(notificationManager::createNotificationChannel)
         } else if (existingChannel.name.toString() != localizedName) {
@@ -180,7 +194,7 @@ object NotificationHelper {
 
         val displayTitle = title.ifEmpty { context.getString(R.string.app_name) }
         return NotificationCompat.Builder(context, channelId)
-            .setSmallIcon(R.drawable.ic_stat_name)
+            .setSmallIcon(R.drawable.ic_relay_status)
             .setContentTitle(displayTitle)
             .setContentText(content)
             .setOngoing(false)

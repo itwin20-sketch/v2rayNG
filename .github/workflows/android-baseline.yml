@@ -1,0 +1,329 @@
+name: Android baseline APK
+
+'on':
+  workflow_dispatch:
+    inputs:
+      screenshots:
+        description: Capture Android previews, including release checks on the RELAY 1.5 branch
+        type: boolean
+        default: false
+      navigation:
+        description: Test actual navigation on an emulator without collecting screenshots
+        type: boolean
+        default: false
+  push:
+    branches:
+      - stage-1/android-baseline-ci
+      - release/glass-v1
+      - release/soft-ui-v1.1
+      - release/premium-minimal-v1.2
+      - feature/relay-v1.4
+      - feature/relay-v1.5
+      - fix/relay-v1.5.1
+  pull_request:
+    branches:
+      - master
+    paths:
+      - 'V2rayNG/**'
+      - 'AndroidLibXrayLite'
+      - 'hev-socks5-tunnel'
+      - '.gitmodules'
+      - 'compile-hevtun.sh'
+      - '.github/workflows/android-baseline.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out project and native sources
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          submodules: recursive
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install Android SDK and NDK and build HEV libraries
+        run: |
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          ndk_version=30.0.16248370
+          (set +o pipefail; yes | "$sdkmanager" --licenses >/dev/null)
+          "$sdkmanager" --install 'platforms;android-37.1' 'build-tools;37.0.0' "ndk;$ndk_version"
+          NDK_HOME="$ANDROID_HOME/ndk/$ndk_version" bash compile-hevtun.sh
+          cp -r libs V2rayNG/app/
+
+      - name: Find release tag for the pinned Xray source
+        id: xray
+        run: |
+          tag=$(git -C AndroidLibXrayLite describe --tags --exact-match HEAD)
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - name: Download libv2ray
+        env:
+          XRAY_TAG: ${{ steps.xray.outputs.tag }}
+        run: |
+          mkdir -p V2rayNG/app/libs
+          curl --fail --location --retry 3 \
+            "https://github.com/2dust/AndroidLibXrayLite/releases/download/$XRAY_TAG/libv2ray.aar" \
+            --output V2rayNG/app/libs/libv2ray.aar
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
+
+      - name: Test and assemble both debug variants
+        if: ${{ !inputs.screenshots && !inputs.navigation && !startsWith(github.ref_name, 'release/') && !startsWith(github.ref_name, 'feature/relay-v1.') && github.ref_name != 'fix/relay-v1.5.1' }}
+        working-directory: V2rayNG
+        run: ./gradlew :app:testPlaystoreDebugUnitTest :app:testFdroidDebugUnitTest :app:assemblePlaystoreDebug :app:assembleFdroidDebug --stacktrace
+
+      - name: Test and assemble the navigation APK
+        if: ${{ inputs.navigation || startsWith(github.ref_name, 'release/') || startsWith(github.ref_name, 'feature/relay-v1.') || github.ref_name == 'fix/relay-v1.5.1' }}
+        working-directory: V2rayNG
+        run: ./gradlew :app:testPlaystoreDebugUnitTest :app:assemblePlaystoreDebug -PABI_FILTERS=x86_64 -PGLASS_RELEASE=true --stacktrace
+
+      - name: Verify navigation on Android
+        if: ${{ inputs.navigation || startsWith(github.ref_name, 'release/') || startsWith(github.ref_name, 'feature/relay-v1.') || github.ref_name == 'fix/relay-v1.5.1' }}
+        timeout-minutes: 15
+        run: |
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          image='system-images;android-35;google_apis;x86_64'
+          "$sdkmanager" --install emulator platform-tools "$image"
+          sudo chmod a+rw /dev/kvm
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/glass-avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd \
+            --name glass-navigation --package "$image" --device pixel_5 --force <<< no
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          "$ANDROID_HOME/emulator/emulator" -avd glass-navigation -no-window -no-audio \
+            -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/glass-emulator.log" 2>&1 &
+          emulator_pid=$!
+          trap 'kill "$emulator_pid" 2>/dev/null || true' EXIT
+          if ! timeout 180 adb wait-for-device || ! timeout 180 bash -c 'until adb shell getprop sys.boot_completed | tr -d "\r" | grep -qx 1; do sleep 2; done'; then
+            cat "$RUNNER_TEMP/glass-emulator.log"
+            exit 1
+          fi
+          adb shell wm dismiss-keyguard
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          adb install -g V2rayNG/app/build/outputs/apk/playstore/debug/*_x86_64.apk
+          if [[ "$GITHUB_REF_NAME" == fix/relay-v1.5.1 ]]; then
+            python3 .github/scripts/check-relay151-core.py
+          elif [[ "$GITHUB_REF_NAME" == feature/relay-v1.5 ]]; then
+            if [[ "${{ inputs.screenshots }}" == true ]]; then
+              python3 .github/scripts/check-relay15-notification.py
+            elif [[ "${{ inputs.navigation }}" == true ]]; then
+              python3 .github/scripts/check-relay15-navigation.py --tile-only
+            else
+              python3 .github/scripts/check-relay15-navigation.py
+            fi
+          elif [[ "$GITHUB_REF_NAME" == feature/relay-v1.6-smart-ping ]]; then
+            python3 .github/scripts/check-relay16-notification.py
+          elif [[ "$GITHUB_REF_NAME" == feature/relay-v1.4 ]]; then
+            python3 .github/scripts/check-relay-navigation.py
+          else
+            python3 .github/scripts/check-glass-navigation.py
+          fi
+
+      - name: Upload RELAY emulator screenshots
+        if: ${{ always() && startsWith(github.ref_name, 'feature/relay-v1.') }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: relay-android-screenshots
+          path: android-screenshots/*.png
+          if-no-files-found: warn
+
+      - name: Upload Premium Minimal interface screenshots
+        if: ${{ always() && github.ref_name == 'release/premium-minimal-v1.2' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: premium-minimal-android-screenshots
+          path: android-screenshots/*.png
+          if-no-files-found: warn
+
+      - name: Test and assemble the emulator APK
+        if: ${{ inputs.screenshots && github.ref_name != 'feature/relay-v1.5' }}
+        working-directory: V2rayNG
+        run: ./gradlew :app:testPlaystoreDebugUnitTest :app:assemblePlaystoreDebug -PABI_FILTERS=x86_64 --stacktrace
+
+      - name: Capture Android screen previews
+        if: ${{ inputs.screenshots && github.ref_name != 'feature/relay-v1.5' }}
+        timeout-minutes: 15
+        run: |
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          system_image='system-images;android-35;google_apis;x86_64'
+          "$sdkmanager" --install emulator platform-tools "$system_image"
+          sudo chmod a+rw /dev/kvm
+          export ANDROID_USER_HOME="$RUNNER_TEMP/android-preview"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd \
+            --name ui-preview --package "$system_image" --device pixel_5 --force <<< no
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx ui-preview
+
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          adb start-server
+          "$ANDROID_HOME/emulator/emulator" -avd ui-preview -no-window -no-audio \
+            -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/ui-emulator.log" 2>&1 &
+          emulator_pid=$!
+          trap 'kill "$emulator_pid" 2>/dev/null || true' EXIT
+          if ! timeout 180 adb wait-for-device || ! timeout 180 bash -c 'until adb shell getprop sys.boot_completed | tr -d "\r" | grep -qx 1; do sleep 2; done'; then
+            cat "$RUNNER_TEMP/ui-emulator.log"
+            exit 1
+          fi
+
+          adb shell wm size 1080x2340
+          adb shell wm density 440
+          adb shell input keyevent KEYCODE_WAKEUP
+          adb shell wm dismiss-keyguard
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          adb install -g V2rayNG/app/build/outputs/apk/playstore/debug/*_x86_64.apk
+          mkdir -p android-screenshots
+
+          package=com.v2ray.ang
+          adb shell cmd locale set-app-locales "$package" --user 0 --locales ru
+          activity="$package/.ui.mobile.main.MainActivity"
+          tap_preview_label() {
+            adb shell uiautomator dump /sdcard/preview-label.xml >/dev/null
+            adb exec-out cat /sdcard/preview-label.xml > "$RUNNER_TEMP/preview-label.xml"
+            point=$(python3 - "$RUNNER_TEMP/preview-label.xml" "$1" <<'PYTHON'
+          import re
+          import sys
+          import xml.etree.ElementTree as ET
+
+          root = ET.parse(sys.argv[1]).getroot()
+          label = sys.argv[2]
+          for node in root.iter("node"):
+              for attr in ("text", "content-desc"):
+                  value = node.get(attr, "")
+                  if label == value or value.startswith(label + ","):
+                      left, top, right, bottom = map(int, re.findall(r"[0-9]+", node.attrib["bounds"]))
+                      print((left + right) // 2, (top + bottom) // 2)
+                      raise SystemExit(0)
+          raise SystemExit(f"Missing UI label: {label}")
+          PYTHON
+            )
+            read -r label_x label_y <<< "$point"
+            adb shell input tap "$label_x" "$label_y"
+          }
+          for theme in light dark; do
+            night=no
+            if [[ "$theme" == dark ]]; then night=yes; fi
+            adb shell cmd uimode night "$night"
+            adb shell am force-stop "$package"
+            adb shell am start -W -n "$activity"
+            sleep 2
+            adb shell dumpsys activity activities > "$RUNNER_TEMP/ui-activities.txt"
+            grep -E '(topResumedActivity|mResumedActivity).*com.v2ray.ang/.ui.mobile.main.MainActivity' \
+              "$RUNNER_TEMP/ui-activities.txt"
+            adb shell uiautomator dump /sdcard/preview.xml >/dev/null
+            adb exec-out cat /sdcard/preview.xml > "$RUNNER_TEMP/home-preview.xml"
+            server_tab=$(python3 - "$RUNNER_TEMP/home-preview.xml" <<'PYTHON'
+          import re
+          import sys
+          import xml.etree.ElementTree as ET
+
+          root = ET.parse(sys.argv[1]).getroot()
+          if not any(node.get("text") == "Нет соединения" for node in root.iter("node")):
+              labels = [node.get("text", "") for node in root.iter("node") if node.get("text")]
+              raise SystemExit(f"The preview should show the Russian home screen. Visible text: {labels}")
+          home_labels = " ".join(
+              node.get(attr, "") for node in root.iter("node") for attr in ("text", "content-desc")
+          )
+          if not all(text in home_labels for text in ("Скорость", "Загрузка", "Отдача")):
+              raise SystemExit("The Russian Speed card is missing from the home screen")
+          for node in root.iter("node"):
+              if "Серверы" not in (node.get("text"), node.get("content-desc")):
+                  continue
+              left, top, right, bottom = map(int, re.findall(r"[0-9]+", node.attrib["bounds"]))
+              print((left + right) // 2, (top + bottom) // 2)
+              break
+          else:
+              raise SystemExit("Servers tab is missing from the Android accessibility hierarchy")
+          PYTHON
+            )
+            sleep 1
+            adb exec-out screencap -p > "android-screenshots/home-${theme}.png"
+            file "android-screenshots/home-${theme}.png" | grep 'PNG image data'
+            tap_preview_label "Профили подключения"
+            adb shell uiautomator dump /sdcard/profile-preview.xml >/dev/null
+            adb exec-out cat /sdcard/profile-preview.xml > "$RUNNER_TEMP/profile-preview.xml"
+            grep -q 'Основной сервер' "$RUNNER_TEMP/profile-preview.xml"
+            adb exec-out screencap -p > "android-screenshots/profiles-${theme}.png"
+            adb shell input keyevent KEYCODE_BACK
+            if [[ "$theme" == dark ]]; then
+              tap_preview_label "Редактирование главной"
+              adb shell uiautomator dump /sdcard/editor-preview.xml >/dev/null
+              adb exec-out cat /sdcard/editor-preview.xml | grep -q 'Компактный вид'
+              adb exec-out screencap -p > android-screenshots/editor-dark.png
+              tap_preview_label "Сохранить"
+              sleep 1
+            fi
+            read -r tab_x tab_y <<< "$server_tab"
+            adb shell input tap "$tab_x" "$tab_y"
+            sleep 1
+            adb shell uiautomator dump /sdcard/preview.xml >/dev/null
+            adb exec-out cat /sdcard/preview.xml > "$RUNNER_TEMP/servers-preview.xml"
+            python3 - "$RUNNER_TEMP/servers-preview.xml" <<'PYTHON'
+          import sys
+          import xml.etree.ElementTree as ET
+
+          root = ET.parse(sys.argv[1]).getroot()
+          for node in root.iter("node"):
+              if node.get("selected") == "true" and any(
+                  "Серверы" in (child.get("text"), child.get("content-desc"))
+                  for child in node.iter("node")
+              ):
+                  break
+          else:
+              raise SystemExit("Servers tab was not selected after tapping it")
+          PYTHON
+            adb exec-out screencap -p > "android-screenshots/servers-${theme}.png"
+            file "android-screenshots/servers-${theme}.png" | grep 'PNG image data'
+            tap_preview_label "Диагностика"
+            adb shell uiautomator dump /sdcard/diagnostics-preview.xml >/dev/null
+            adb exec-out cat /sdcard/diagnostics-preview.xml > "$RUNNER_TEMP/diagnostics-preview.xml"
+            grep -q 'Журнал' "$RUNNER_TEMP/diagnostics-preview.xml"
+            adb exec-out screencap -p > "android-screenshots/diagnostics-${theme}.png"
+          done
+
+      - name: Upload Android screenshots
+        if: ${{ always() && inputs.screenshots && github.ref_name != 'feature/relay-v1.5' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: android-screenshots
+          path: android-screenshots/*.png
+          if-no-files-found: error
+
+      - name: Upload ARM64 debug APK
+        if: ${{ !inputs.screenshots && !inputs.navigation && !startsWith(github.ref_name, 'release/') && !startsWith(github.ref_name, 'feature/relay-v1.') && github.ref_name != 'fix/relay-v1.5.1' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: playstore-debug-arm64-v8a
+          path: V2rayNG/app/build/outputs/apk/playstore/debug/*_arm64-v8a.apk
+          if-no-files-found: error
+
+      - name: Upload Play Store debug APK
+        if: ${{ !inputs.screenshots && !inputs.navigation && !startsWith(github.ref_name, 'release/') && !startsWith(github.ref_name, 'feature/relay-v1.') && github.ref_name != 'fix/relay-v1.5.1' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: playstore-debug-universal
+          path: V2rayNG/app/build/outputs/apk/playstore/debug/*_universal.apk
+          if-no-files-found: error
+
+      - name: Upload F-Droid debug APK
+        if: ${{ !inputs.screenshots && !inputs.navigation && !startsWith(github.ref_name, 'release/') && !startsWith(github.ref_name, 'feature/relay-v1.') && github.ref_name != 'fix/relay-v1.5.1' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: fdroid-debug-universal
+          path: V2rayNG/app/build/outputs/apk/fdroid/debug/*_universal.apk
+          if-no-files-found: error

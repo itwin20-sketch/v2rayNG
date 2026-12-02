@@ -1,1 +1,1 @@
-A V2Ray client for Android, support Xray core and v2fly core
+Free, non-commercial Android VPN client for user-managed configurations.

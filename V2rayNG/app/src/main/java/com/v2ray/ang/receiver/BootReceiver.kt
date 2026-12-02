@@ -8,6 +8,8 @@ import com.v2ray.ang.AppConfig
 import com.v2ray.ang.core.LauncherManager
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.SubscriptionUpdater
+import com.v2ray.ang.service.SmartConnectEngine
+import com.v2ray.ang.service.VpnPause
 import com.v2ray.ang.util.LogUtil
 
 class BootReceiver : BroadcastReceiver() {
@@ -26,10 +28,8 @@ class BootReceiver : BroadcastReceiver() {
         LogUtil.i(AppConfig.TAG, "BootReceiver received: $action")
 
         when (action) {
-            Intent.ACTION_BOOT_COMPLETED,
-            Intent.ACTION_MY_PACKAGE_REPLACED -> {
-                // Continue
-            }
+            Intent.ACTION_BOOT_COMPLETED -> Unit
+            Intent.ACTION_MY_PACKAGE_REPLACED -> SmartConnectEngine.migrateActiveNotification(context)
 
             Intent.ACTION_LOCKED_BOOT_COMPLETED -> {
                 val userManager = context.getSystemService(Context.USER_SERVICE) as? UserManager
@@ -45,6 +45,13 @@ class BootReceiver : BroadcastReceiver() {
             }
         }
 
+        VpnPause.current()?.let { pause ->
+            VpnPause.requestRestore(context, pause.token)
+            if (MmkvManager.decodeStartOnBoot() && !MmkvManager.getSelectServer().isNullOrEmpty()) {
+                SubscriptionUpdater.sync(context)
+            }
+            return
+        }
         if (!MmkvManager.decodeStartOnBoot()) {
             LogUtil.i(AppConfig.TAG, "BootReceiver: Auto-start on boot is disabled")
             return
@@ -56,7 +63,7 @@ class BootReceiver : BroadcastReceiver() {
         }
 
         LogUtil.i(AppConfig.TAG, "BootReceiver: Starting V2Ray service")
-        LauncherManager.startService(context)
+        if (!LauncherManager.automationHeld()) LauncherManager.startService(context)
         SubscriptionUpdater.sync(context)
     }
 }

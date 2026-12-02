@@ -87,29 +87,29 @@ object WebDavManager {
      * @return true if download and write succeeded, false otherwise.
      */
     suspend fun downloadFile(remoteFileName: String, destFile: File): Boolean = withContext(Dispatchers.IO) {
-        val remote = buildRemoteUrl(remoteFileName)
+        val limit = 32L * 1024 * 1024
         try {
             val cl = client ?: return@withContext false
-            val req = applyAuth(Request.Builder().url(remote).get()).build()
-            cl.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) {
-                    LogUtil.e(AppConfig.TAG, "WebDAV download failed: $remote (HTTP ${resp.code})")
-                    return@withContext false
-                }
-
-                resp.body.byteStream().use { input ->
-                    destFile.parentFile?.mkdirs()
-                    FileOutputStream(destFile).use { fos ->
-                        input.copyTo(fos)
+            val req = applyAuth(Request.Builder().url(buildRemoteUrl(remoteFileName)).get()).build()
+            cl.newCall(req).execute().use { response ->
+                if (!response.isSuccessful || response.body.contentLength() > limit) return@withContext false
+                response.body.byteStream().use { input ->
+                    FileOutputStream(destFile).use { output ->
+                        val buffer = ByteArray(16 * 1024)
+                        var remaining = limit
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            if (count > remaining) return@withContext false
+                            output.write(buffer, 0, count)
+                            remaining -= count
+                        }
                     }
                 }
-
-                LogUtil.i(AppConfig.TAG, "WebDAV download success: $remote")
-                return@withContext true
+                true
             }
-        } catch (e: Exception) {
-            LogUtil.e(AppConfig.TAG, "WebDAV download exception: $remote", e)
-            return@withContext false
+        } catch (_: Exception) {
+            false
         }
     }
 

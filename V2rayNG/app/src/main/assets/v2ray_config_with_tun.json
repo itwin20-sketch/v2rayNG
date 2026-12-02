@@ -20,7 +20,7 @@
   "inbounds": [
     {
       "tag": "socks",
-      "port": 10808,
+      "port": 20808,
       "protocol": "socks",
       "settings": {
         "auth": "noauth",

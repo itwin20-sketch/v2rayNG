@@ -1,5 +1,6 @@
 package com.v2ray.ang.root
 
+import com.v2ray.ang.AppConfig
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -19,10 +20,12 @@ class RootProxyManagerTest {
 
     @Test
     fun `local root keeps default offloads and configured MTU`() {
-        val config = RootProxyManager.buildHevConfig(null, null, 10808, true, 8500, false)
+        val port = AppConfig.PORT_SOCKS.toInt()
+        val config = RootProxyManager.buildHevConfig(null, null, port, true, 8500, false)
 
         assertFalse(config.contains("offload:"))
         assertTrue(config.contains("  mtu: 8500\n"))
+        assertTrue(config.contains("  port: $port\n"))
         assertTrue(config.contains("  ipv6:"))
     }
 

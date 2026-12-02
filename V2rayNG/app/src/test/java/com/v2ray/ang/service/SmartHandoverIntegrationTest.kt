@@ -1,0 +1,306 @@
+package com.v2ray.ang.service
+
+import android.net.Network
+import com.v2ray.ang.core.CoreTransition
+import com.v2ray.ang.ui.mobile.main.ConnectionProfilesStorage
+import com.v2ray.ang.ui.mobile.main.ProfileMode
+import com.v2ray.ang.ui.mobile.main.ProfileNetwork
+import com.v2ray.ang.ui.mobile.main.ProfileRules
+import com.v2ray.ang.ui.mobile.main.ProfileServer
+import com.v2ray.ang.ui.mobile.main.SmartEvent
+import com.v2ray.ang.ui.mobile.main.SmartPhase
+import com.v2ray.ang.ui.mobile.main.SmartProbe
+import com.v2ray.ang.vm.ProfileLink
+import com.v2ray.ang.vm.SmartJournal
+import com.v2ray.ang.vm.SmartJournalEntry
+import com.v2ray.ang.vm.SmartJournalFailure
+import com.v2ray.ang.vm.SmartSwitchAudit
+import kotlinx.coroutines.runBlocking
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import org.mockito.Mockito.mock
+
+class SmartHandoverIntegrationTest {
+    @Test
+    fun `Always-on without lockdown switches both ways through assigned servers with split routes`() = runBlocking {
+        val rig = Rig(lockdown = false, protected = false, rejectMobilePrimary = true)
+        rig.connect(ProfileNetwork.Wifi)
+        rig.connect(ProfileNetwork.Mobile)
+        rig.connect(ProfileNetwork.Wifi)
+        assertEquals(listOf("mobile", "reserve", "wifi"), rig.started)
+        assertEquals("wifi", rig.active)
+        assertEquals(setOf("example.excluded"), rig.excludedApplications)
+        assertEquals(2, rig.log.count { it.verified == true })
+        val mobile = rig.log.first { it.event == SmartEvent.ReserveConnected }
+        assertEquals("reserve", mobile.to)
+        assertEquals("reserve", mobile.actual)
+        assertEquals(SmartSwitchAudit(false, true, false, true, false), mobile.audit)
+        assertEquals(mobile, SmartJournal.decodeEntry(SmartJournal.encodeEntry(mobile)))
+    }
+
+    @Test
+    fun `protected mode waits for confirmed lockdown and then hands over both ways`() = runBlocking {
+        val rig = Rig(lockdown = false, protected = true)
+        rig.connect(ProfileNetwork.Wifi)
+        rig.connect(ProfileNetwork.Mobile)
+        val blocked = rig.log.last()
+        assertTrue(rig.started.isEmpty())
+        assertEquals("mobile", blocked.to)
+        assertEquals("wifi", blocked.actual)
+        assertEquals(SmartJournalFailure.Protection, blocked.failure)
+        assertEquals(SmartSwitchAudit(true, true, false, false, true), blocked.audit)
+        rig.protection = VpnProtection(true, true)
+        rig.reevaluate()
+        rig.connect(ProfileNetwork.Wifi)
+        assertEquals(listOf("mobile", "wifi"), rig.started)
+    }
+
+    @Test
+    fun `daemon refusal does not exhaust the candidate list on the same network revision`() = runBlocking {
+        val rig = Rig(lockdown = false, protected = false)
+        rig.connect(ProfileNetwork.Wifi)
+        rig.restarting = true
+        rig.connect(ProfileNetwork.Mobile)
+        assertTrue(rig.started.isEmpty())
+        assertEquals(SmartJournalFailure.ManualRestart, rig.log.last().failure)
+        assertFalse(requireNotNull(rig.log.last().audit?.allowed))
+        rig.restarting = false
+        rig.reevaluate()
+        assertEquals(listOf("mobile"), rig.started)
+    }
+
+    @Test
+    fun `pause during native shutdown prevents the queued server from starting`() = runBlocking {
+        val rig = Rig(lockdown = false, protected = false)
+        rig.connect(ProfileNetwork.Wifi)
+        rig.pauseDuringShutdown = true
+        rig.connect(ProfileNetwork.Mobile)
+        assertTrue(rig.started.isEmpty())
+        assertEquals(SmartJournalFailure.Paused, rig.log.last().failure)
+    }
+
+    @Test
+    fun `saving normal mode while VPN is active acknowledges and re-evaluates the same network`() = runBlocking {
+        val rig = Rig(lockdown = false, protected = true)
+        rig.connect(ProfileNetwork.Wifi)
+        rig.connect(ProfileNetwork.Mobile)
+        assertEquals(SmartJournalFailure.Protection, rig.log.last().failure)
+
+        assertTrue(rig.saveProtection(false))
+        val received = rig.log.last()
+        assertEquals(SmartEvent.SettingsReceived, received.event)
+        assertEquals(SmartSwitchAudit(true, true, false, null, false), received.audit)
+        rig.reevaluate()
+        assertEquals(listOf("mobile"), rig.started)
+        assertEquals(SmartSwitchAudit(false, true, false, true, false), rig.log.last().audit)
+
+        rig.connect(ProfileNetwork.Wifi)
+        assertEquals(listOf("mobile", "wifi"), rig.started)
+        assertFalse(ConnectionProfilesStorage.decode(rig.savedProfiles).requireLockdown)
+    }
+
+    @Test
+    fun `an older editor cannot overwrite the mode and OTA keeps the stored preferences`() = runBlocking {
+        val rig = Rig(lockdown = false, protected = true)
+        rig.connect(ProfileNetwork.Wifi)
+        val olderDraft = ConnectionProfilesStorage.decode(rig.savedProfiles)
+        assertTrue(rig.saveProtection(false))
+        val newValue = olderDraft.applyEditor(olderDraft,
+            ConnectionProfilesStorage.decode(rig.savedProfiles), protectionChoice = null)
+        assertFalse(newValue.requireLockdown)
+        assertEquals("wifi", newValue.wifi.primary)
+        assertEquals("mobile", newValue.mobile.primary)
+        assertEquals(listOf("reserve"), newValue.mobile.reserves)
+        val reopened = Rig(lockdown = false, protected = true, persisted = rig.savedProfiles)
+        reopened.connect(ProfileNetwork.Wifi)
+        reopened.connect(ProfileNetwork.Mobile)
+        assertEquals(listOf("mobile"), reopened.started)
+        assertFalse(ConnectionProfilesStorage.decode("""{"version":1}""").requireLockdown)
+    }
+
+    @Test
+    fun `saving protected mode before broadcast blocks a queued normal command`() = runBlocking {
+        val rig = Rig(lockdown = false, protected = false)
+        rig.connect(ProfileNetwork.Wifi)
+        rig.protectDuringShutdown = true
+        rig.connect(ProfileNetwork.Mobile)
+        assertTrue(rig.started.isEmpty())
+        assertEquals(SmartJournalFailure.SettingsChanged, rig.log.last().failure)
+        assertEquals(SmartSwitchAudit(false, true, false, false, true), rig.log.last().audit)
+    }
+
+    @Test
+    fun `manual disconnect still prevents automatic switching in ordinary mode`() = runBlocking {
+        val rig = Rig(lockdown = false, protected = false)
+        rig.connect(ProfileNetwork.Wifi)
+        rig.held = true
+        rig.connect(ProfileNetwork.Mobile)
+        assertTrue(rig.started.isEmpty())
+        assertEquals(SmartJournalFailure.ManualStop, rig.log.last().failure)
+    }
+
+    @Test
+    fun `degrading wifi uses two checks and the assigned LTE profile then returns to stable wifi`() = runBlocking {
+        val rig = Rig(lockdown = false, protected = false)
+        rig.connect(ProfileNetwork.Wifi)
+        rig.observeWeakWifi(SmartProbe.Dns, SmartProbe.Healthy)
+        assertTrue(rig.started.isEmpty())
+        assertEquals(ProfileNetwork.Wifi, rig.network)
+        rig.observeWeakWifi(SmartProbe.Dns, SmartProbe.Request)
+        rig.reevaluate()
+        assertEquals(listOf("mobile"), rig.started)
+        assertEquals("mobile", rig.active)
+        rig.restoreWifi()
+        rig.reevaluate()
+        assertEquals(listOf("mobile", "wifi"), rig.started)
+    }
+
+    private class Rig(
+        lockdown: Boolean, protected: Boolean, rejectMobilePrimary: Boolean = false, persisted: String? = null,
+    ) {
+        private val monitor = PhysicalUpstreams<Network, Unit> { clock }
+        private val wifi = mock(Network::class.java)
+        private val mobile = mock(Network::class.java)
+        private val transition = CoreTransition()
+        var savedProfiles = persisted
+            ?: """{"version":1,"requireLockdown":$protected,"wifi":{"primary":"wifi"},"mobile":{"primary":"mobile","reserves":["reserve"]}}"""
+            private set
+        private var settingsRevision = 0
+        private val profiles = mapOf(
+            "wifi" to ProfileServer("wifi", "Wi-Fi", "SE", subscriptionId = "first"),
+            "mobile" to ProfileServer("mobile", "Mobile", "SE", subscriptionId = "second"),
+            "reserve" to ProfileServer("reserve", "Reserve", "DE", subscriptionId = "third"),
+        )
+        // Android/native doubles. The actual service transaction receives the existing tunnel.
+        val excludedApplications = setOf("example.excluded")
+        private val tunnel = Any()
+        private var revision = 0L
+        private lateinit var link: ProfileLink
+        val network get() = link.network
+        private val scripted = ArrayDeque<SmartProbe>()
+        private var boundedWifiProbe = false
+        private var waits = 0
+        var restarting = false
+        var protectDuringShutdown = false
+        var held = false
+        var pauseDuringShutdown = false
+        private var paused = false
+        private var running = true
+        private var nativeProfile = "wifi"
+        var protection = VpnProtection(true, lockdown)
+        var active = "wifi"
+        val started = mutableListOf<String>()
+        val log = mutableListOf<SmartJournalEntry>()
+        private var clock = 0L
+        private val platform = object : SmartConnectPlatform {
+            override fun settings() = ConnectionProfilesStorage.decode(savedProfiles)
+            override suspend fun servers(rules: ProfileRules) = profiles
+            override fun stopToken() = "stop-token"
+            override fun held() = held
+            override fun paused() = paused
+            override fun powerSave() = false
+            override fun elapsed() = clock
+            override suspend fun wait(millis: Long) { clock += millis; if (boundedWifiProbe) waits++ }
+            override fun pinCountry(profile: ProfileMode, rules: ProfileRules, country: String) = false
+            override suspend fun record(entry: SmartJournalEntry) { log += entry }
+            override fun publish(phase: SmartPhase?) = Unit
+            override fun notify(event: SmartEvent) = Unit
+            override fun trace(message: String) = Unit
+        }
+        private val engine = SmartConnectEngine(platform, false, { active }, { running }, { protection },
+            plainHandover = { _, _ -> error("Different assigned servers must use the in-place switch") },
+            switch = { target, observed, protectedMode, current ->
+                transition.handover(
+                    blocked = {
+                        smartSwitchBlock(held, paused, protectedMode, protection,
+                            current() && isCurrentHandover(observed.upstreamRevision, revision, monitor.selected == observed.physicalNetwork),
+                            restarting = restarting, savedProtectionMode = platform.settings().requireLockdown)
+                    },
+                    tunnel = { tunnel },
+                    stopOldCore = {
+                        running = false
+                        if (pauseDuringShutdown) paused = true
+                        if (protectDuringShutdown) persistProtection(true)
+                    },
+                    launch = { originalTunnel, canStart ->
+                        assertTrue(originalTunnel === tunnel)
+                        assertEquals(setOf("example.excluded"), excludedApplications)
+                        canStart().also { permitted ->
+                            if (permitted) {
+                                started += target
+                                nativeProfile = target
+                                running = true
+                            }
+                        }
+                    },
+                    commit = { active = nativeProfile },
+                    finish = {},
+                )
+            },
+            health = { scripted.removeFirstOrNull()
+                ?: if (rejectMobilePrimary && active == "mobile") SmartProbe.Server else SmartProbe.Healthy },
+            confirmWifiFailure = { observed ->
+                val wifiNetwork = requireNotNull(observed.physicalNetwork)
+                monitor.confirmWifiFailure(wifiNetwork).also { switched ->
+                    if (switched) publishLink()
+                }
+            },
+            confirmWifiHealth = { observed -> observed.physicalNetwork?.let(monitor::confirmWifiHealth) },
+        )
+
+        suspend fun connect(network: ProfileNetwork) {
+            val current = if (network == ProfileNetwork.Wifi) wifi else mobile
+            monitor.remove(if (network == ProfileNetwork.Mobile) wifi else mobile)
+            monitor.update(current, PhysicalCandidate(network, false, Unit))
+            publishLink()
+            reevaluate()
+        }
+
+        private fun publishLink(wifiSuspect: Boolean = false) {
+            val candidate = requireNotNull(monitor.current)
+            val selected = requireNotNull(monitor.selected)
+            if (!::link.isInitialized || link.physicalNetwork != selected) revision++
+            link = ProfileLink(candidate.network, selected.hashCode().toLong(), validated = candidate.validated,
+                physicalNetwork = selected, upstreamRevision = revision, wifiSuspect = wifiSuspect)
+        }
+
+        suspend fun observeWeakWifi(vararg results: SmartProbe) {
+            monitor.update(mobile, PhysicalCandidate(ProfileNetwork.Mobile, true, Unit))
+            monitor.update(wifi, PhysicalCandidate(ProfileNetwork.Wifi, true, Unit, -84))
+            publishLink(wifiSuspect = monitor.wifiSuspect)
+            scripted.addAll(results)
+            boundedWifiProbe = true
+            waits = 0
+            reevaluate()
+            boundedWifiProbe = false
+        }
+
+        fun restoreWifi() {
+            monitor.update(wifi, PhysicalCandidate(ProfileNetwork.Wifi, true, Unit, -60))
+            clock += 12_000L
+            monitor.reconsider()
+            publishLink()
+        }
+
+        private fun persistProtection(choice: Boolean) {
+            val current = platform.settings()
+            savedProfiles = ConnectionProfilesStorage.encode(current.applyEditor(current, current, choice))
+        }
+
+        suspend fun saveProtection(choice: Boolean): Boolean {
+            persistProtection(choice)
+            return engine.settingsSaved(choice, link) {
+                settingsRevision++
+                true
+            }
+        }
+
+        suspend fun reevaluate() {
+            val savedRevision = settingsRevision
+            val observed = link
+            engine.evaluate(observed) { observed.upstreamRevision == revision && savedRevision == settingsRevision && (!boundedWifiProbe || waits < 2) }
+        }
+    }
+}

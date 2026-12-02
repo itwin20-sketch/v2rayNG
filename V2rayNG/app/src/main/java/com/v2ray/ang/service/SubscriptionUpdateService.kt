@@ -7,6 +7,7 @@ import android.os.IBinder
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.core.CoreNativeManager
+import com.v2ray.ang.dto.PingMethod
 import com.v2ray.ang.dto.RealPingEvent
 import com.v2ray.ang.dto.SubscriptionUpdateMessage
 import com.v2ray.ang.dto.entities.SubscriptionCache
@@ -96,8 +97,11 @@ class SubscriptionUpdateService : Service() {
         serviceScope.launch {
             updateSemaphore.withPermit {
                 try {
-                    message.subIds.forEach { subId ->
-                        updateSingle(subId, message.forcedUpdate)
+                    val lease = com.v2ray.ang.handler.RelayBackupRestore.enterBackground(this@SubscriptionUpdateService)
+                    lease?.use {
+                        message.subIds.forEach { subId ->
+                            updateSingle(subId, message.forcedUpdate, message.testOnly)
+                        }
                     }
                 } catch (e: Exception) {
                     LogUtil.e(AppConfig.TAG, "SubscriptionUpdateService update failed", e)
@@ -111,7 +115,7 @@ class SubscriptionUpdateService : Service() {
         }
     }
 
-    private suspend fun updateSingle(subId: String, forcedUpdate: Boolean) {
+    private suspend fun updateSingle(subId: String, forcedUpdate: Boolean, testOnly: Boolean) {
         val subItem = MmkvManager.decodeSubscription(subId) ?: return
         if (!subItem.enabled || subItem.url.isEmpty()) {
             return
@@ -126,22 +130,19 @@ class SubscriptionUpdateService : Service() {
             content = getString(R.string.subscription_update_updating, subItem.remarks)
         )
 
-        if (forcedUpdate || MmkvManager.decodeSettingsBool(AppConfig.PREF_UPDATE_SUBSCRIPTION, false)) {
-            AngConfigManager.updateConfigViaSub(sub)
+        if (!testOnly && (forcedUpdate || MmkvManager.decodeSettingsBool(AppConfig.PREF_UPDATE_SUBSCRIPTION, false))) {
+            val result = AngConfigManager.updateConfigViaSub(sub)
+            if (result.successCount == 0) {
+                val reason = if (result.unsupportedClientCount > 0) R.string.subscription_unsupported_client
+                    else R.string.toast_failure
+                showNotification(this, R.string.title_pref_auto_update_subscription, getString(reason))
+                return
+            }
         }
 
         if (MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_TEST_AFTER_UPDATE_SUBSCRIPTION, false)) {
             testSubscriptionServers(sub)
 
-            if (MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_REMOVE_INVALID_AFTER_TEST, false)) {
-                LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService: removing invalid servers for ${subItem.remarks}")
-                showNotification(
-                    context = this,
-                    titleResId = R.string.title_del_invalid_config,
-                    content = subItem.remarks
-                )
-                AngConfigManager.removeInvalidServer(subId)
-            }
             if (MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_SORT_AFTER_TEST, false)) {
                 LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService: sorting servers for ${subItem.remarks}")
                 showNotification(
@@ -188,6 +189,7 @@ class SubscriptionUpdateService : Service() {
 
     private fun handleWorkerEvent(event: RealPingEvent, remarks: String, onWorkerDone: () -> Unit) {
         when (event) {
+            is RealPingEvent.Row -> Unit
             is RealPingEvent.Progress -> {
                 val notificationText = getString(
                     R.string.subscription_update_progress,
@@ -203,7 +205,7 @@ class SubscriptionUpdateService : Service() {
             }
 
             is RealPingEvent.Result -> {
-                MmkvManager.encodeServerTestDelayMillis(event.guid, event.delayMillis)
+                MmkvManager.recordServerPing(event.guid, event.network, PingMethod.Real, event.delayMillis, event.measuredAt)
             }
 
             is RealPingEvent.Finish -> {

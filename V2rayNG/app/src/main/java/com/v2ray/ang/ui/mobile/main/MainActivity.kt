@@ -1,14 +1,23 @@
 package com.v2ray.ang.ui.mobile.main
 
+import android.Manifest
 import android.content.Intent
-import android.net.VpnService
-import android.os.Build
+import androidx.core.app.ActivityOptionsCompat
 import android.os.Bundle
 import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.lifecycleScope
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.core.LauncherManager
@@ -17,13 +26,19 @@ import com.v2ray.ang.enums.EConfigType
 import com.v2ray.ang.enums.PermissionType
 import com.v2ray.ang.extension.toast
 import com.v2ray.ang.handler.SettingsChangeManager
-import com.v2ray.ang.handler.SettingsManager
 import com.v2ray.ang.ui.mobile.AboutActivity
 import com.v2ray.ang.ui.mobile.BackupActivity
-import com.v2ray.ang.ui.mobile.base.HelperBaseComponentActivity
+import com.v2ray.ang.ui.mobile.base.VpnConnectionActivity
 import com.v2ray.ang.ui.mobile.CheckUpdateActivity
+import com.v2ray.ang.ui.mobile.RelayUpdateOffer
 import com.v2ray.ang.ui.mobile.LogcatActivity
+import com.v2ray.ang.ui.mobile.DiagnosticsActivity
 import com.v2ray.ang.vm.MainViewModel
+import com.v2ray.ang.vm.ServiceChecksViewModel
+import com.v2ray.ang.vm.ConnectionProfilesViewModel
+import com.v2ray.ang.vm.ProfileStart
+import com.v2ray.ang.vm.SettingsViewModel
+import com.v2ray.ang.vm.SmartConnectStatus
 import com.v2ray.ang.ui.mobile.PerAppProxyActivity
 import com.v2ray.ang.ui.mobile.RoutingSettingActivity
 import com.v2ray.ang.ui.mobile.server.ProfileEditorResult
@@ -40,23 +55,30 @@ import com.v2ray.ang.ui.mobile.server.ServerVlessActivity
 import com.v2ray.ang.ui.mobile.server.ServerVmessActivity
 import com.v2ray.ang.ui.mobile.server.ServerWireguardActivity
 import com.v2ray.ang.ui.mobile.SettingsActivity
+import com.v2ray.ang.ui.mobile.main.component.ImportMenuAction
 import com.v2ray.ang.ui.mobile.main.component.MainDestination
 import com.v2ray.ang.ui.mobile.main.component.MainScreen
+import com.v2ray.ang.ui.mobile.main.component.MainSection
 import com.v2ray.ang.ui.mobile.SubSettingActivity
 import com.v2ray.ang.ui.mobile.UserAssetActivity
 import com.v2ray.ang.util.LogUtil
 import com.v2ray.ang.util.Utils
+import kotlinx.coroutines.launch
 
-open class MainActivity : HelperBaseComponentActivity() {
+open class MainActivity : VpnConnectionActivity() {
 
     protected val mainViewModel: MainViewModel by viewModels {
         MainViewModel.Factory(application)
     }
 
-    private val requestVpnPermission =
-        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-            if (it.resultCode == RESULT_OK) startV2Ray()
-        }
+    override val connectionViewModel: MainViewModel get() = mainViewModel
+
+    private val profilesDelegate = viewModels<ConnectionProfilesViewModel> {
+        ConnectionProfilesViewModel.Factory(application, mainViewModel)
+    }
+    private val profiles by profilesDelegate
+    private var groupRequest by mutableIntStateOf(0)
+    private var requestedGroup by mutableStateOf<String?>(null)
 
     private val profileEditorLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -77,12 +99,22 @@ open class MainActivity : HelperBaseComponentActivity() {
         }
 
     private val settingsActivityLauncher =
-        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             val restartService = SettingsChangeManager.consumeRestartService()
             val refreshGroups = SettingsChangeManager.consumeSetupGroupTab()
             mainViewModel.refreshUiSettings()
+            if (profilesDelegate.isInitialized()) profiles.refreshSettings()
             if (refreshGroups) mainViewModel.onAction(MainAction.RefreshGroups)
             if (restartService) LauncherManager.restartService(this)
+            val actionName = result.data?.getStringExtra(SettingsActivity.ACTION)
+            if (result.resultCode == RESULT_OK && actionName != null) {
+                val action = when (actionName) {
+                    SettingsActivity.RESTART -> MainAction.RestartService
+                    SettingsActivity.EXPORT -> MainAction.ExportAll
+                    else -> ImportMenuAction.entries.firstOrNull { it.name == actionName }?.action as? MainAction.ImportManually
+                }
+                action?.let(::handleMainAction)
+            }
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -90,10 +122,12 @@ open class MainActivity : HelperBaseComponentActivity() {
         mainViewModel.onAction(MainAction.Initialize)
 
         checkAndRequestPermission(PermissionType.POST_NOTIFICATIONS) {}
+        if (savedInstanceState == null) routeMainSection(intent)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        routeMainSection(intent)
         if (intent.getBooleanExtra(AppConfig.EXTRA_REFRESH_AFTER_IMPORT, false)) {
             mainViewModel.onAction(MainAction.RefreshGroups)
         }
@@ -103,6 +137,7 @@ open class MainActivity : HelperBaseComponentActivity() {
     override fun ScreenContent() {
         BackHandler { moveTaskToBack(false) }
         MainContent(mainViewModel, ::handleMainAction, ::navigateTo)
+        RelayUpdateOffer()
     }
 
     @Composable
@@ -111,7 +146,21 @@ open class MainActivity : HelperBaseComponentActivity() {
         onAction: (MainAction) -> Unit,
         onNavigate: (MainDestination) -> Unit
     ) {
-        MainScreen(mainViewModel, onAction, onNavigate)
+        val profileController = profiles
+        DisposableEffect(profileController) {
+            val observer = object : DefaultLifecycleObserver {
+                override fun onResume(owner: LifecycleOwner) = profileController.setForeground(true)
+                override fun onPause(owner: LifecycleOwner) = profileController.setForeground(false)
+            }
+            lifecycle.addObserver(observer)
+            onDispose {
+                lifecycle.removeObserver(observer)
+                profileController.setForeground(false)
+            }
+        }
+        MainScreen(
+            mainViewModel, onAction, onNavigate, requestedGroup, groupRequest,
+        )
     }
 
     private fun handleMainAction(action: MainAction) {
@@ -124,6 +173,7 @@ open class MainActivity : HelperBaseComponentActivity() {
             MainAction.RestartService -> LauncherManager.restartServiceOrStart(this, ::requestServiceStart)
             MainAction.LocateSelectedServer -> mainViewModel.triggerLocateSelectedServer()
             MainAction.Exit -> {
+                if (profilesDelegate.isInitialized()) profiles.pauseAutomation()
                 LauncherManager.stopService(this)
                 finishAndRemoveTask()
             }
@@ -141,6 +191,7 @@ open class MainActivity : HelperBaseComponentActivity() {
             MainDestination.UserAssets -> Intent(this, UserAssetActivity::class.java)
             MainDestination.Settings -> Intent(this, SettingsActivity::class.java)
             MainDestination.Logcat -> Intent(this, LogcatActivity::class.java)
+            MainDestination.Diagnostics -> Intent(this, DiagnosticsActivity::class.java)
             MainDestination.CheckUpdate -> Intent(this, CheckUpdateActivity::class.java)
             MainDestination.BackupRestore -> Intent(this, BackupActivity::class.java)
             MainDestination.About -> Intent(this, AboutActivity::class.java)
@@ -152,11 +203,15 @@ open class MainActivity : HelperBaseComponentActivity() {
                 return
             }
         }
-        settingsActivityLauncher.launch(intent)
+        val options = if (destination == MainDestination.Settings || destination == MainDestination.Subscriptions)
+            ActivityOptionsCompat.makeCustomAnimation(this, android.R.anim.fade_in, android.R.anim.fade_out) else null
+        settingsActivityLauncher.launch(intent, options)
     }
 
     private fun handleFabAction() {
-        if (mainViewModel.uiState.value.isRunning) {
+        if (mainViewModel.uiState.value.isRunning || SmartConnectStatus.switching()) {
+            SmartConnectStatus.cancel()
+            if (profilesDelegate.isInitialized()) profiles.pauseAutomation()
             LauncherManager.stopService(this)
         } else {
             requestServiceStart()
@@ -164,30 +219,44 @@ open class MainActivity : HelperBaseComponentActivity() {
     }
 
     private fun requestServiceStart() {
-        if (!SettingsManager.isVpnMode()) {
-            startV2Ray()
+        if (LauncherManager.resumeVpn(this)) return
+        if (!profilesDelegate.isInitialized()) {
+            prepareVpnConnection()
             return
         }
-        val intent = VpnService.prepare(this)
-        if (intent == null) startV2Ray() else requestVpnPermission.launch(intent)
+        lifecycleScope.launch {
+            val decision = profiles.manualStart()
+            if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return@launch
+            when (decision) {
+                ProfileStart.Legacy -> prepareVpnConnection()
+                ProfileStart.Blocked -> Unit
+                is ProfileStart.Selected -> {
+                    if (mainViewModel.selectConfiguredServer(decision.guid)) prepareVpnConnection()
+                    else toast(R.string.glass_home_save_error)
+                }
+            }
+        }
+    }
+
+    private fun routeMainSection(intent: Intent) {
+        val section = MainSection.entries.firstOrNull { it.name == intent.getStringExtra(MainSection.EXTRA) } ?: return
+        when (section) {
+            MainSection.Home, MainSection.Servers -> {
+                intent.getStringExtra(MainSection.GROUP_EXTRA)?.let {
+                    requestedGroup = it
+                    groupRequest++
+                }
+            }
+            MainSection.Subscriptions -> navigateTo(MainDestination.Subscriptions)
+            MainSection.Diagnostics -> navigateTo(MainDestination.Diagnostics)
+            MainSection.Settings -> navigateTo(MainDestination.Settings)
+        }
     }
 
     private fun handleLayoutTestClick() {
         if (mainViewModel.uiState.value.isRunning) {
             mainViewModel.testCurrentServerRealPing()
         }
-    }
-
-    private fun startV2Ray() {
-        if (mainViewModel.uiState.value.selectedGuid.isNullOrEmpty()) {
-            toast(R.string.title_file_chooser)
-            return
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN
-        ) {
-            checkAndRequestPermission(PermissionType.ACCESS_LOCAL_NETWORK) {}
-        }
-        LauncherManager.startService(this)
     }
 
     private fun importManually(createConfigType: Int) {
@@ -261,7 +330,11 @@ open class MainActivity : HelperBaseComponentActivity() {
     private fun setSelectServer(guid: String) {
         val selected = mainViewModel.uiState.value.selectedGuid
         if (guid != selected) {
+            if (profilesDelegate.isInitialized()) profiles.pauseAutomation()
             mainViewModel.updateSelectedGuid(guid)
+            if (mainViewModel.uiState.value.isRunning) {
+                mainViewModel.beginConnectionTransition(ConnectionTransition.Reconnecting)
+            }
             LauncherManager.restartService(this)
         }
     }

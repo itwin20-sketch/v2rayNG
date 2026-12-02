@@ -7,7 +7,8 @@ data class SubscriptionUpdateResult(
     val configCount: Int = 0,      // Total configs updated
     val successCount: Int = 0,     // Subscriptions updated successfully
     val failureCount: Int = 0,     // Subscriptions failed to update
-    val skipCount: Int = 0         // Subscriptions skipped (disabled)
+    val skipCount: Int = 0,        // Subscriptions skipped (disabled)
+    val unsupportedClientCount: Int = 0,
 ) {
     /**
      * Combine two results by adding their counts

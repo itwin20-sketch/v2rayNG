@@ -14,6 +14,7 @@ import com.v2ray.ang.handler.SubscriptionUpdater
 import com.v2ray.ang.util.Utils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class SubEditViewModel(application: Application) : BaseViewModel(application) {
 
@@ -38,7 +39,7 @@ class SubEditViewModel(application: Application) : BaseViewModel(application) {
     }
 
     fun saveSubscription(editSubId: String, subItem: SubscriptionItem) {
-        if (TextUtils.isEmpty(subItem.remarks)) {
+        if (isLoading.value || TextUtils.isEmpty(subItem.remarks)) {
             return
         }
         if (subItem.url.isNotEmpty()) {
@@ -50,11 +51,14 @@ class SubEditViewModel(application: Application) : BaseViewModel(application) {
             return
         }
 
-        MmkvManager.encodeSubscription(editSubId, subItem)
-        SubscriptionUpdater.syncOne(subId = editSubId)
-        SettingsChangeManager.makeSetupGroupTab()
-        toastSuccess(R.string.toast_success)
-        viewModelScope.launch {
+        launchLoading {
+            withContext(Dispatchers.IO) {
+                val id = editSubId.ifBlank(Utils::getUuid)
+                MmkvManager.saveSubscriptionSettings(id, subItem)
+                SubscriptionUpdater.syncOne(subId = id)
+                SettingsChangeManager.makeSetupGroupTab()
+            }
+            toastSuccess(R.string.toast_success)
             _viewModelEvent.send(SubEditViewModelEvent.SaveSuccess)
         }
     }

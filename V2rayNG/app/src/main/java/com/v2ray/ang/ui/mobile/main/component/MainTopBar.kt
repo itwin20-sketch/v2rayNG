@@ -1,5 +1,8 @@
 package com.v2ray.ang.ui.mobile.main.component
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -9,9 +12,11 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Text
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -19,26 +24,32 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.v2ray.ang.R
 import com.v2ray.ang.ui.mobile.compose.AppTopBar
+import com.v2ray.ang.ui.mobile.compose.GlassCardShape
+import com.v2ray.ang.ui.mobile.compose.GlassPalette
 import com.v2ray.ang.ui.mobile.compose.verticalScrollbar
 import com.v2ray.ang.ui.mobile.main.MainAction
 
 @Composable
-fun MainTopBar(
+internal fun MainTopBar(
+    palette: GlassPalette,
     isLoading: Boolean,
-    showSearch: Boolean,
-    searchQuery: String,
-    onSearchQueryChange: (String) -> Unit,
+    searchOpen: Boolean,
+    query: String,
+    onQueryChange: (String) -> Unit,
     onSearchClose: () -> Unit,
-    onSearchToggle: (Boolean) -> Unit,
-    onMenuClick: () -> Unit,
     onAction: (MainAction) -> Unit,
-    onMoreMenuAction: (MainMoreMenuAction) -> Unit
+    showPingActions: Boolean,
+    pingActionLabel: Int,
+    canPing: Boolean,
+    onMoreMenuAction: (RelayCatalogAction) -> Unit
 ) {
     var showImportMenu by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
@@ -46,34 +57,32 @@ fun MainTopBar(
     val moreMenuScrollState = rememberScrollState()
     val statusBarHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBarHeight = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val maxMenuHeight = LocalConfiguration.current.screenHeightDp.dp - statusBarHeight - navBarHeight - 20.dp
+    val windowHeight = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
+    val maxMenuHeight = (windowHeight - statusBarHeight - navBarHeight - 20.dp).coerceAtLeast(48.dp)
 
     AppTopBar(
-        title = stringResource(R.string.title_server),
+        title = stringResource(R.string.glass_servers),
         onBackClick = {},
         isLoading = isLoading,
-        isSearchActive = showSearch,
-        searchQuery = searchQuery,
-        onSearchQueryChange = onSearchQueryChange,
+        isSearchActive = searchOpen,
+        searchQuery = query,
+        onSearchQueryChange = onQueryChange,
         onSearchClose = onSearchClose,
         searchPlaceholder = stringResource(R.string.menu_item_search),
-        navigationIcon = {
-            if (showSearch) {
-                IconButton(onClick = onSearchClose) {
-                    Icon(painterResource(R.drawable.ic_arrow_back_24dp), contentDescription = stringResource(R.string.acc_back))
-                }
-            } else {
-                IconButton(onClick = onMenuClick) {
-                    Icon(painterResource(R.drawable.ic_menu_24dp), contentDescription = stringResource(R.string.acc_open_menu))
-                }
-            }
-        },
+        navigationIcon = if (searchOpen) null else ({
+            Image(
+                painter = painterResource(R.drawable.relay_logo),
+                contentDescription = stringResource(R.string.app_name),
+                modifier = Modifier.padding(start = 14.dp).size(28.dp),
+            )
+        }),
+        colors = TopAppBarDefaults.topAppBarColors(
+            containerColor = Color.Transparent,
+            titleContentColor = palette.foreground,
+            navigationIconContentColor = palette.foreground,
+            actionIconContentColor = palette.foreground,
+        ),
         actions = {
-            if (!showSearch) {
-                IconButton(onClick = { onSearchToggle(true) }) {
-                    Icon(painterResource(R.drawable.ic_search_24dp), contentDescription = stringResource(R.string.acc_search))
-                }
-            }
             Box(modifier = Modifier.wrapContentSize(Alignment.TopEnd)) {
                 IconButton(onClick = { showImportMenu = true }) {
                     Icon(painterResource(R.drawable.ic_add_24dp), contentDescription = stringResource(R.string.acc_add))
@@ -82,17 +91,25 @@ fun MainTopBar(
                     expanded = showImportMenu,
                     onDismissRequest = { showImportMenu = false },
                     scrollState = importMenuScrollState,
-                    containerColor = MaterialTheme.colorScheme.surface,
+                    containerColor = palette.surfaceTop,
+                    shape = GlassCardShape,
+                    shadowElevation = 3.dp,
                     modifier = Modifier
                         .heightIn(max = maxMenuHeight)
                         .verticalScrollbar(importMenuScrollState)
                 ) {
-                    ImportMenuContent(
-                        onAction = { action ->
-                            showImportMenu = false
-                            onAction(action)
-                        }
+                    val imports = listOf(
+                        ImportMenuAction.Clipboard to R.drawable.ic_copy,
+                        ImportMenuAction.QRCode to R.drawable.ic_scan_24dp,
+                        ImportMenuAction.LocalFile to R.drawable.ic_backup_24dp,
                     )
+                    imports.forEach { (entry, icon) ->
+                        DropdownMenuItem(
+                            text = { Text(stringResource(entry.labelRes)) },
+                            leadingIcon = { Icon(painterResource(icon), null, tint = palette.accent) },
+                            onClick = { showImportMenu = false; onAction(entry.action) },
+                        )
+                    }
                 }
             }
             Box(modifier = Modifier.wrapContentSize(Alignment.TopEnd)) {
@@ -103,17 +120,40 @@ fun MainTopBar(
                     expanded = showMenu,
                     onDismissRequest = { showMenu = false },
                     scrollState = moreMenuScrollState,
-                    containerColor = MaterialTheme.colorScheme.surface,
+                    containerColor = palette.surfaceTop,
+                    shape = GlassCardShape,
+                    shadowElevation = 3.dp,
                     modifier = Modifier
                         .heightIn(max = maxMenuHeight)
                         .verticalScrollbar(moreMenuScrollState)
                 ) {
-                    MoreMenuContent { action ->
-                        showMenu = false
-                        onMoreMenuAction(action)
+                    RelayCatalogAction.entries.filter {
+                        showPingActions || (it != RelayCatalogAction.Ping && it != RelayCatalogAction.PingMethod)
+                    }.forEach { action ->
+                        DropdownMenuItem(
+                            enabled = action != RelayCatalogAction.Ping || canPing,
+                            text = { Text(stringResource(if (action == RelayCatalogAction.Ping) pingActionLabel else action.label)) },
+                            leadingIcon = { Icon(painterResource(action.icon), null, tint = palette.accent) },
+                            onClick = { showMenu = false; onMoreMenuAction(action) },
+                        )
                     }
                 }
             }
         }
     )
+}
+
+
+internal enum class RelayCatalogAction(val label: Int, val icon: Int) {
+    Ping(R.string.relay_ping, R.drawable.ic_relay_ping),
+    PingMethod(R.string.relay_ping_method, R.drawable.ic_relay_ping),
+    Search(R.string.relay_search_server, R.drawable.ic_search_24dp),
+    Groups(R.string.browser_groups, R.drawable.ic_subscriptions_24dp),
+    Filters(R.string.browser_filters, R.drawable.ic_outline_filter_alt_24),
+    AutoSelect(R.string.browser_auto, R.drawable.ic_catalog_auto),
+    Recent(R.string.relay_recent_servers, R.drawable.ic_relay_clock),
+    Locate(R.string.title_locate_selected_config, R.drawable.ic_nav_servers_24dp),
+    Duplicates(R.string.relay_find_duplicates, R.drawable.ic_search_24dp),
+    CountryGroups(R.string.relay_country_groups, R.drawable.ic_relay_globe),
+    Clean(R.string.relay_clean_profiles, R.drawable.ic_delete_24dp),
 }

@@ -1,34 +1,22 @@
 ---
-name: v2rayNG程序问题
-about: 创建一个报告来帮助我们改进
+name: RELAY bug report / Отчёт об ошибке
+about: Report an issue with RELAY / Сообщить о проблеме в RELAY
 ---
 
-在提出问题前请先自行排除服务器端问题，同时也请通过搜索确认是否有人提出过相同问题。
+### Версия RELAY и устройство / RELAY version and device
 
+Укажите версию RELAY, Android и модель устройства. / Include the RELAY version, Android version, and device model.
 
-### 预期行为
-描述你认为应该发生什么
+### Шаги / Steps to reproduce
 
-### 实际行为
-描述实际发生了什么
-
-### 复现方法
 1.
 2.
 3.
 
-### 日志信息
-<details>
+### Ожидаемый и фактический результат / Expected and actual behavior
 
-通过`adb logcat -s com.v2ray.ang GoLog V2rayConfigUtilGoLog Main`获取日志。请自行删减日志中可能出现的敏感信息。
+### Журналы или скриншоты / Logs or screenshots
 
-如果问题可重现，建议先执行`adb logcat -c`清空系统日志再执行上述命令，再操作重现问题。
-```
-在这里粘贴日志
-```
-</details>
+Перед публикацией удалите персональные данные, рабочие VPN-ссылки и адреса, QR-коды, пароли и ключи. Резервные копии не прикладывайте.
 
-### 环境信息
-
-### 额外信息（可选）
-
+Redact personal data, live VPN links and addresses, QR codes, passwords, and keys before posting. Keep backup files private.

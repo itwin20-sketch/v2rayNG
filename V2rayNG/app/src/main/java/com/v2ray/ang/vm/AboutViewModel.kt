@@ -17,15 +17,7 @@ class AboutViewModel(application: Application) : BaseViewModel(application) {
     val appIdText: String = BuildConfig.APPLICATION_ID
 
     fun openSourceCodeUrl(context: Context) {
-        Utils.openUri(context, AppConfig.APP_URL)
-    }
-
-    fun openIssuesUrl(context: Context) {
-        Utils.openUri(context, AppConfig.APP_ISSUES_URL)
-    }
-
-    fun openTelegramChannelUrl(context: Context) {
-        Utils.openUri(context, AppConfig.TG_CHANNEL_URL)
+        Utils.openUri(context, "https://github.com/itwin20-sketch/v2rayNG")
     }
 
     fun openPrivacyPolicyUrl(context: Context) {

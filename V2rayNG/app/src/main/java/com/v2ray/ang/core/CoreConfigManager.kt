@@ -69,7 +69,9 @@ object CoreConfigManager {
                     errorMessage = "Failed to build config context"
                 )
             if (configContext.isCustom) {
-                return buildV2rayCustomConfig(configContext)
+                val probe = customPingConfig(MmkvManager.decodeServerRaw(guid))
+                    ?: return ConfigResult(false, guid, errorMessage = "CUSTOM has no supported default proxy outbound")
+                return ConfigResult(true, guid, probe)
             }
             val v2rayConfig = buildUnifiedConfig(configContext)
             postProcessForSpeedtest(v2rayConfig)
@@ -83,6 +85,16 @@ object CoreConfigManager {
                 errorMessage = "Failed to get V2ray config: ${e.message ?: e.javaClass.simpleName}"
             )
         }
+    }
+
+    internal fun customPingConfig(raw: String?): String? {
+        val json = JsonUtil.parseString(raw) ?: return null
+        val outbounds = json.get("outbounds")?.takeIf { it.isJsonArray }?.asJsonArray ?: return null
+        val outbound = outbounds.firstOrNull()?.takeIf { it.isJsonObject }?.asJsonObject ?: return null
+        val protocol = outbound.get("protocol")?.takeIf { it.isJsonPrimitive }?.asString
+        // The native probe removes routing and dispatches through the first outbound.
+        if (protocol !in setOf("vmess", "vless", "trojan", "shadowsocks", "socks", "http", "wireguard", "hysteria", "masque")) return null
+        return JsonObject().apply { add("outbounds", outbounds) }.toString()
     }
 
     /**
@@ -99,6 +111,8 @@ object CoreConfigManager {
         val result = ConfigResult(true, configContext.guid, raw)
 
         val json = JsonUtil.parseString(raw)?.takeIf { it.isJsonObject }?.asJsonObject ?: return result
+
+        migrateCustomLocalProxyInbounds(json, SettingsManager.getSocksPort())
 
         // Inject or remove traffic statistics configuration based on user preference
         if (MmkvManager.decodeSettingsBool(AppConfig.PREF_SPEED_ENABLED) == true) {
@@ -447,6 +461,28 @@ object CoreConfigManager {
             // without this default, an enabled empty field creates no observatory.
                 ?: firstMemberTag
         } else null
+    }
+
+    /**
+     * Move the legacy listener in the generated CUSTOM config, leaving the stored profile,
+     * inbound tags and upstream endpoints intact.
+     */
+    internal fun migrateCustomLocalProxyInbounds(config: JsonObject, localProxyPort: Int) {
+        val inbounds = config.get("inbounds")?.takeIf { it.isJsonArray }?.asJsonArray ?: return
+        for (element in inbounds) {
+            val inbound = element.takeIf { it.isJsonObject }?.asJsonObject ?: continue
+            val protocol = inbound.get("protocol")?.takeIf { it.isJsonPrimitive }?.asString
+            if (protocol != "socks" && protocol != "http" && protocol != "mixed") continue
+            val listen = inbound.get("listen")
+            if (listen != null && !listen.isJsonNull) {
+                val address = listen.takeIf { it.isJsonPrimitive }?.asString ?: continue
+                if (address !in setOf("", "127.0.0.1", "localhost", "::1", "0.0.0.0", "::")) continue
+            }
+            val port = inbound.get("port")?.takeIf { it.isJsonPrimitive }?.asJsonPrimitive ?: continue
+            if (port.asString.toIntOrNull() != AppConfig.LEGACY_PORT_SOCKS.toInt()) continue
+            if (port.isString) inbound.addProperty("port", localProxyPort.toString())
+            else inbound.addProperty("port", localProxyPort)
+        }
     }
 
     internal fun shouldUseStandardObservatory(strategyType: BalancerStrategyType, fallbackTag: String?): Boolean =

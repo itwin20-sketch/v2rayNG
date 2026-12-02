@@ -1,0 +1,6 @@
+<resources>
+    <style name="RelayLaunchTheme" parent="AppThemeBase">
+        <item name="android:windowSplashScreenBackground">@color/relay_launcher_background</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/relay_launcher</item>
+    </style>
+</resources>

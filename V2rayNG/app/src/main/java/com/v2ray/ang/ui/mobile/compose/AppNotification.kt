@@ -1,18 +1,18 @@
 package com.v2ray.ang.ui.mobile.compose
 
+import android.view.HapticFeedbackConstants
+import android.view.View
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,235 +20,126 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
-import com.v2ray.ang.extension.delay
+import com.v2ray.ang.AppConfig
+import com.v2ray.ang.R
 import com.v2ray.ang.handler.AppNotificationData
 import com.v2ray.ang.handler.AppNotificationManager
 import com.v2ray.ang.handler.AppNotificationType
+import com.v2ray.ang.handler.MmkvManager
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.math.max
 
-val LocalAppNotification = staticCompositionLocalOf<AppNotificationManager> {
-    AppNotificationManager
-}
-
-private const val MaxNotificationQueueSize = 8
-private const val InterNotificationDelayMs = 250L
-
-private enum class InternalNotificationPosition {
-    BOTTOM, TOP, CENTER
-}
-
-// Single internal variable to control global popup position (BOTTOM, TOP, or CENTER)
-private val GlobalNotificationPosition = InternalNotificationPosition.BOTTOM
+internal val LocalRelayNoticeClearance = staticCompositionLocalOf<((Int) -> Unit)?> { null }
 
 @Composable
-fun AppNotificationBridge() {
-    val lifecycleOwner = LocalLifecycleOwner.current
-    val queue = remember { mutableStateListOf<AppNotificationData>() }
-    var currentData by remember { mutableStateOf<AppNotificationData?>(null) }
+internal fun relayNoticeClearance(): Modifier {
+    val reserve = LocalRelayNoticeClearance.current ?: return Modifier
+    return Modifier.onSizeChanged { reserve(it.height) }
+}
 
-    LaunchedEffect(lifecycleOwner) {
-        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            AppNotificationManager.notifications.collect { data ->
-                if (queue.size >= MaxNotificationQueueSize) {
-                    queue.removeAt(0)
+internal fun relayHaptic(view: View, result: AppNotificationType? = null) {
+    if (!MmkvManager.decodeSettingsBool(AppConfig.PREF_RELAY_HAPTICS, true)) return
+    val effect = if (result == AppNotificationType.ERROR) HapticFeedbackConstants.KEYBOARD_TAP
+        else HapticFeedbackConstants.CLOCK_TICK
+    view.performHapticFeedback(effect)
+}
+
+@Composable
+internal fun AppNotificationBridge(clearance: Int) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val view = LocalView.current
+    var current by remember { mutableStateOf<AppNotificationData?>(null) }
+    LaunchedEffect(lifecycle, view) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            coroutineScope {
+                val pending = Channel<AppNotificationData>(8, BufferOverflow.DROP_OLDEST)
+                launch { AppNotificationManager.notifications.collect { pending.trySend(it) } }
+                try {
+                    for (message in pending) {
+                        current = message
+                        if (message.haptic) relayHaptic(view, message.type)
+                        delay(message.durationMs)
+                        current = null
+                        delay(150)
+                    }
+                } finally {
+                    current = null
+                    pending.cancel()
                 }
-                queue.add(data)
             }
         }
     }
-
-    LaunchedEffect(queue.size, currentData) {
-        if (currentData == null && queue.isNotEmpty()) {
-            val nextData = queue.removeAt(0)
-            currentData = nextData
-        }
-    }
-
-    LaunchedEffect(currentData) {
-        if (currentData != null) {
-            delay(currentData!!.durationMs)
-            currentData = null
-            delay(InterNotificationDelayMs)
-        }
-    }
-
-    AppNotificationHost(
-        data = currentData,
-        onDismiss = { currentData = null }
-    )
-}
-
-// Standard TopAppBar height (56.dp) + 8.dp padding below TopAppBar to prevent blocking back button
-private val NotificationTopOffset = 64.dp
-// Bottom offset (80.dp) to elevate card above navigation bar and bottom action bars
-private val NotificationBottomOffset = 80.dp
-
-// Notification Colors
-private val notificationNormalBgLight = Color(0xD9353A3E)
-private val notificationNormalBgDark = Color(0xD94A4F54)
-private val notificationSuccessBg = Color(0xD9388E3C)
-private val notificationErrorBg = Color(0xD9D50000)
-private val notificationInfoBg = Color(0xD93F51B5)
-
-@Composable
-fun AppNotificationHost(
-    data: AppNotificationData?,
-    onDismiss: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    BoxWithConstraints(modifier = modifier.fillMaxSize().zIndex(999f)) {
-        val maxNotificationCardHeight = maxHeight * 0.6f
-        val maxTextScrollHeight = maxHeight * 0.5f
-        val density = LocalDensity.current
-        val statusBarHeight = with(density) {
-            WindowInsets.statusBars.getTop(this).toDp()
-        }
-        val navigationBarHeight = with(density) {
-            WindowInsets.navigationBars.getBottom(this).toDp()
-        }
-
-        val targetPosition = GlobalNotificationPosition
-        val alignment = when (targetPosition) {
-            InternalNotificationPosition.CENTER -> Alignment.Center
-            InternalNotificationPosition.TOP -> Alignment.TopCenter
-            InternalNotificationPosition.BOTTOM -> Alignment.BottomCenter
-        }
-
-        val containerPadding = when (targetPosition) {
-            InternalNotificationPosition.TOP -> Modifier.padding(top = NotificationTopOffset + statusBarHeight)
-            InternalNotificationPosition.BOTTOM -> Modifier.padding(bottom = NotificationBottomOffset + navigationBarHeight)
-            InternalNotificationPosition.CENTER -> Modifier.padding(horizontal = 16.dp)
-        }
-
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .then(containerPadding),
-            contentAlignment = alignment
+    val density = LocalDensity.current
+    val bottom = with(density) { max(clearance, WindowInsets.navigationBars.getBottom(this)).toDp() } + 8.dp
+    val palette = glassPalette(LocalDarkTheme.current)
+    var last by remember { mutableStateOf<AppNotificationData?>(null) }
+    SideEffect { if (current != null) last = current }
+    Box(Modifier.fillMaxSize().zIndex(1f).padding(horizontal = 12.dp).padding(bottom = bottom),
+        contentAlignment = Alignment.BottomCenter) {
+        AnimatedVisibility(
+            visible = current != null,
+            enter = fadeIn(tween(160)) + slideInVertically(tween(180)) { it / 3 },
+            exit = fadeOut(tween(130)) + slideOutVertically(tween(140)) { it / 4 },
         ) {
-            AnimatedVisibility(
-                visible = data != null,
-                enter = when (targetPosition) {
-                    InternalNotificationPosition.CENTER -> scaleIn(initialScale = 0.85f) + fadeIn()
-                    InternalNotificationPosition.TOP -> slideInVertically(initialOffsetY = { -it }) + fadeIn()
-                    InternalNotificationPosition.BOTTOM -> slideInVertically(initialOffsetY = { it }) + fadeIn()
-                },
-                exit = when (targetPosition) {
-                    InternalNotificationPosition.CENTER -> scaleOut(targetScale = 0.85f) + fadeOut()
-                    InternalNotificationPosition.TOP -> slideOutVertically(targetOffsetY = { -it }) + fadeOut()
-                    InternalNotificationPosition.BOTTOM -> slideOutVertically(targetOffsetY = { it }) + fadeOut()
+            val message = current ?: last
+            if (message != null) {
+                val (icon, accent) = when (message.type) {
+                    AppNotificationType.SUCCESS -> R.drawable.ic_fab_check to palette.connected
+                    AppNotificationType.ERROR -> R.drawable.ic_catalog_clear to lerp(palette.secondary, MaterialTheme.colorScheme.error, 0.55f)
+                    AppNotificationType.INFO, AppNotificationType.NORMAL -> R.drawable.ic_about_24dp to palette.accent
                 }
-            ) {
-                if (data != null) {
-                    val isDark = LocalDarkTheme.current
-                    val bgColor = when (data.type) {
-                        AppNotificationType.NORMAL -> if (isDark) notificationNormalBgDark else notificationNormalBgLight
-                        AppNotificationType.SUCCESS -> notificationSuccessBg
-                        AppNotificationType.ERROR -> notificationErrorBg
-                        AppNotificationType.INFO -> notificationInfoBg
-                    }
-
-                    val textScrollState = rememberScrollState()
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth(0.92f)
-                            .widthIn(max = 420.dp)
-                            .heightIn(max = maxNotificationCardHeight)
-                            .clickable { onDismiss() },
-                        shape = RoundedCornerShape(20.dp),
-                        color = bgColor,
-                        shadowElevation = 6.dp
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.Top
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .heightIn(max = maxTextScrollHeight)
-                                    .verticalScroll(textScrollState)
-                            ) {
-                                Text(
-                                    text = data.message.toString(),
-                                    style = MaterialTheme.typography.bodyMedium.copy(
-                                        fontSize = 14.sp,
-                                        lineHeight = 19.sp
-                                    ),
-                                    color = Color.White,
-                                    maxLines = 50,
-                                    overflow = TextOverflow.Clip
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(8.dp))
-                            CloseButton { onDismiss() }
-                        }
+                val dismissLabel = stringResource(android.R.string.cancel)
+                Surface(
+                    Modifier.widthIn(max = 420.dp).fillMaxWidth().heightIn(max = 180.dp)
+                        .clickable(onClickLabel = dismissLabel) { current = null }
+                        .semantics { liveRegion = LiveRegionMode.Polite },
+                    shape = GlassCardShape, color = palette.surfaceTop,
+                    border = BorderStroke(1.dp, lerp(palette.edgeShadow, accent, 0.35f)), shadowElevation = 3.dp,
+                ) {
+                    Row(Modifier.padding(horizontal = 11.dp, vertical = 9.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(painterResource(icon), null, Modifier.size(17.dp), tint = accent)
+                        Text(message.message.toString(),
+                            Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                            color = palette.foreground, style = MaterialTheme.typography.bodyMedium)
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun CloseButton(onClick: () -> Unit) {
-    val iconColor = Color.White.copy(alpha = 0.8f)
-    Box(
-        modifier = Modifier
-            .size(24.dp)
-            .clip(CircleShape)
-            .clickable { onClick() },
-        contentAlignment = Alignment.Center
-    ) {
-        Canvas(modifier = Modifier.size(10.dp)) {
-            val w = size.width
-            val h = size.height
-            val stroke = 1.8.dp.toPx()
-            drawLine(
-                color = iconColor,
-                start = Offset(0f, 0f),
-                end = Offset(w, h),
-                strokeWidth = stroke,
-                cap = StrokeCap.Round
-            )
-            drawLine(
-                color = iconColor,
-                start = Offset(w, 0f),
-                end = Offset(0f, h),
-                strokeWidth = stroke,
-                cap = StrokeCap.Round
-            )
         }
     }
 }

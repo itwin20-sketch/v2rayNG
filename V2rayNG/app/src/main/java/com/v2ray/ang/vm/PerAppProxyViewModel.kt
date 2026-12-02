@@ -5,6 +5,10 @@ import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.dto.AppInfo
 import com.v2ray.ang.dto.UrlContentRequest
+import com.v2ray.ang.handler.SmartAppPreset
+import com.v2ray.ang.handler.SmartAppPresets
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.launch
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.SettingsChangeManager
 import com.v2ray.ang.handler.SettingsManager
@@ -48,6 +52,25 @@ class PerAppProxyViewModel(application: Application) : BaseViewModel(application
     )
     val bypassApps: StateFlow<Boolean> = _bypassApps.asStateFlow()
 
+    private val _installed = MutableStateFlow<List<AppInfo>>(emptyList())
+    internal val installed = _installed.asStateFlow()
+    private val _presets = MutableStateFlow<List<SmartAppPreset>>(emptyList())
+    internal val presets = _presets.asStateFlow()
+
+    internal fun savePresets(items: List<SmartAppPreset>) {
+        viewModelScope.launch {
+            if (withContext(Dispatchers.IO) { SmartAppPresets.save(items) }) _presets.value = items
+            else toastError(R.string.toast_failure)
+        }
+    }
+
+    internal fun applyPresets(matched: Set<String>) {
+        val next = SmartAppPresets.mergeSelection(_blacklist.value, matched)
+        if (next == _blacklist.value) return
+        replaceBlacklist(next)
+        if (_perAppProxyEnabled.value) SettingsChangeManager.makeRestartService()
+    }
+
     // Cached full list for filtering
     private var appsAll: List<AppInfo>? = null
     private var currentQuery = ""
@@ -62,7 +85,7 @@ class PerAppProxyViewModel(application: Application) : BaseViewModel(application
             currentSelection + packageName
         }
         replaceBlacklist(newSelection)
-        SettingsChangeManager.makeRestartService()
+        restartIfEnabled()
     }
 
     private fun loadBlacklist(): Set<String> {
@@ -91,6 +114,18 @@ class PerAppProxyViewModel(application: Application) : BaseViewModel(application
         }
     }
 
+    fun setMode(value: String) {
+        when (value) {
+            "all" -> setPerAppProxyEnabled(false)
+            "include", "exclude" -> {
+                setBypassAppsEnabled(value == "exclude")
+                setPerAppProxyEnabled(true)
+            }
+            else -> return
+        }
+        SettingsChangeManager.makeRestartService()
+    }
+
     // Load and filter apps
     fun loadApps() {
         if (appsAll != null || isAppListLoading) return
@@ -102,6 +137,8 @@ class PerAppProxyViewModel(application: Application) : BaseViewModel(application
                     val list = AppManagerUtil.loadNetworkAppList(app)
                     sortApps(list)
                 }
+                _presets.value = withContext(Dispatchers.IO) { SmartAppPresets.load() }
+                _installed.value = apps
                 appsAll = apps
                 _displayedApps.value = applyFilter(currentQuery)
             } catch (e: CancellationException) {
@@ -147,23 +184,15 @@ class PerAppProxyViewModel(application: Application) : BaseViewModel(application
     }
 
     // Bulk actions
-    fun selectAll() {
-        val displayedApps = _displayedApps.value
-        val currentSelection = _blacklist.value
-        val allSelected = displayedApps.all { it.packageName in currentSelection }
-        val newSelection = currentSelection.toMutableSet().apply {
-            displayedApps.forEach { app ->
-                if (allSelected) remove(app.packageName) else add(app.packageName)
-            }
-        }
-        replaceBlacklist(newSelection)
-        enablePerAppProxyAndRestart()
+    fun selectAll(packageNames: List<String>) {
+        val current = _blacklist.value
+        replaceBlacklist(if (packageNames.all { it in current }) current - packageNames.toSet() else current + packageNames)
+        restartIfEnabled()
     }
 
-    fun invertSelection() {
-        val packageNames = _displayedApps.value.map { it.packageName }
+    fun invertSelection(packageNames: List<String>) {
         replaceBlacklist(AppSelection.invert(_blacklist.value, packageNames))
-        enablePerAppProxyAndRestart()
+        restartIfEnabled()
     }
 
     fun selectProxyAppAuto() {
@@ -198,7 +227,7 @@ class PerAppProxyViewModel(application: Application) : BaseViewModel(application
                 forceGoogleApps = true
             )
             if (success) {
-                enablePerAppProxyAndRestart()
+                restartIfEnabled()
             }
         }
     }
@@ -213,7 +242,7 @@ class PerAppProxyViewModel(application: Application) : BaseViewModel(application
                 forceGoogleApps = false
             )
             if (success) {
-                enablePerAppProxyAndRestart()
+                restartIfEnabled()
             }
         }
     }
@@ -260,8 +289,7 @@ class PerAppProxyViewModel(application: Application) : BaseViewModel(application
         return true
     }
 
-    private fun enablePerAppProxyAndRestart() {
-        setPerAppProxyEnabled(true)
-        SettingsChangeManager.makeRestartService()
+    private fun restartIfEnabled() {
+        if (_perAppProxyEnabled.value) SettingsChangeManager.makeRestartService()
     }
 }

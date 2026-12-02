@@ -8,10 +8,12 @@ import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.handler.AngConfigManager
 import com.v2ray.ang.util.LogUtil
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.net.URLDecoder
 
 class UrlSchemeViewModel(application: Application) : BaseViewModel(application) {
 
@@ -19,42 +21,67 @@ class UrlSchemeViewModel(application: Application) : BaseViewModel(application) 
         data class ImportFinished(val imported: Boolean) : UrlSchemeViewModelEvent
     }
 
-    fun importFromIntent(source: Intent) {
-        viewModelScope.launch {
-            val uri = source.data
-            val text = when (source.action) {
-                Intent.ACTION_SEND -> source.getStringExtra(Intent.EXTRA_TEXT).takeIf { source.type == "text/plain" }
-                Intent.ACTION_VIEW -> when (uri?.host) {
+    private var received = false
+    private var pending: String? = null
+    private val _confirming = MutableStateFlow(false)
+    internal val confirming = _confirming.asStateFlow()
+
+    fun receive(source: Intent) {
+        if (received) return
+        received = true
+        val uri = source.data?.takeIf { it.isHierarchical }
+        val text = try {
+            when (source.action) {
+                Intent.ACTION_SEND -> if (source.type == "text/plain") {
+                    source.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
+                } else null
+                Intent.ACTION_VIEW -> when (uri?.takeIf { it.scheme == "v2rayng" }?.host) {
                     "install-config", "install-sub" -> uri.getQueryParameter("url")
-                    else -> {
-                        toastError(R.string.toast_failure)
-                        _viewModelEvent.send(UrlSchemeViewModelEvent.ImportFinished(false))
-                        return@launch
-                    }
+                    else -> null
                 }
                 else -> null
             }
-            if (text.isNullOrEmpty()) {
-                _viewModelEvent.send(UrlSchemeViewModelEvent.ImportFinished(false))
-                return@launch
-            }
+        } catch (error: RuntimeException) {
+            LogUtil.w(AppConfig.TAG, "Shared VPN text could not be read (${error.javaClass.simpleName})")
+            null
+        }
+        if (text.isNullOrBlank() || text.length > MAX_SHARED_TEXT) {
+            toastError(R.string.toast_failure)
+            viewModelScope.launch { _viewModelEvent.send(UrlSchemeViewModelEvent.ImportFinished(false)) }
+            return
+        }
+        // Android has already decoded getQueryParameter; shared plain text must stay literal.
+        val fragment = uri?.fragment?.takeIf { source.action == Intent.ACTION_VIEW }
+        pending = if (!fragment.isNullOrEmpty() && Uri.parse(text).fragment.isNullOrEmpty()) "$text#$fragment" else text
+        _confirming.value = true
+    }
 
-            val imported = withContext(Dispatchers.IO) {
-                val decoded = try {
-                    URLDecoder.decode(text, "UTF-8")
-                } catch (e: IllegalArgumentException) {
-                    LogUtil.e(AppConfig.TAG, "Malformed encoding in external import", e)
-                    return@withContext false
+    fun confirm() {
+        val input = pending ?: return
+        cancel()
+        viewModelScope.launch {
+            val imported = try {
+                withContext(Dispatchers.IO) {
+                    val (profiles, subscriptions) = AngConfigManager.importBatchConfig(input, "", true)
+                    profiles > 0 || subscriptions > 0
                 }
-                val fragment = uri?.fragment.takeIf { source.action == Intent.ACTION_VIEW }
-                val config = if (!fragment.isNullOrEmpty() && Uri.parse(decoded).fragment.isNullOrEmpty()) {
-                    "$decoded#$fragment"
-                } else decoded
-                val (profiles, subscriptions) = AngConfigManager.importBatchConfig(config, "", false)
-                profiles > 0 || subscriptions > 0
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                LogUtil.w(AppConfig.TAG, "Shared VPN import failed (${error.javaClass.simpleName})")
+                false
             }
             toast(if (imported) R.string.import_subscription_success else R.string.import_subscription_failure)
             _viewModelEvent.send(UrlSchemeViewModelEvent.ImportFinished(imported))
         }
+    }
+
+    fun cancel() {
+        pending = null
+        _confirming.value = false
+    }
+
+    private companion object {
+        const val MAX_SHARED_TEXT = 1_048_576
     }
 }

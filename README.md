@@ -1,5 +1,7 @@
 # RELAY
 
+![Логотип RELAY / RELAY logo](docs/branding/relay-logo.svg)
+
 Независимый проект Android-клиента на базе [v2rayNG](https://github.com/2dust/v2rayNG) и [Xray-core](https://github.com/XTLS/Xray-core).
 
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE) [![Android](https://img.shields.io/badge/platform-Android-444444.svg)](#техническая-информация) [![Releases](https://img.shields.io/badge/releases-RELAY-444444.svg)](https://github.com/itwin20-sketch/v2rayNG/releases)
@@ -8,7 +10,7 @@
 
 ## О проекте
 
-RELAY — личный некоммерческий open-source проект. Разработка ориентирована на простой интерфейс, стабильность соединения и управление собственными конфигурациями. Проект не предоставляет VPN-серверы или платный доступ к ним.
+RELAY — личный бесплатный некоммерческий open-source проект. Разработка ориентирована на простой интерфейс, стабильность соединения и управление собственными конфигурациями. Проект не предоставляет VPN-серверы или платный доступ к ним.
 
 ## Возможности
 
@@ -32,7 +34,9 @@ RELAY — личный некоммерческий open-source проект. Р
 
 Последний проверенный опубликованный релиз: **1.8.14**, ARM64, пакет `com.v2ray.ang.glass`, код версии `4000790`.
 
-Ветка `master` сохраняет исходную структуру проекта и служит главной страницей репозитория. Для просмотра кода конкретной версии RELAY используйте соответствующий тег релиза, а не исходники `master`.
+Ветка `master` содержит актуальный код RELAY на базе стабильной версии 1.8.14. Каждый опубликованный APK связан с соответствующим тегом релиза.
+
+[Скриншоты приложения](docs/screenshots/README.md) · [Сопровождение веток, релизов и OTA](docs/repository-maintenance.md)
 
 ### Статус и известные ограничения
 
@@ -65,14 +69,15 @@ RELAY — личный некоммерческий open-source проект. Р
 
 ## English
 
-RELAY is an independent, non-commercial, open-source Android client derived from [v2rayNG](https://github.com/2dust/v2rayNG) and using [Xray-core](https://github.com/XTLS/Xray-core). It is developed as a personal project focused on usability, connection stability and user-managed configurations. It does not provide VPN servers or sell access to them.
+RELAY is an independent, free, non-commercial, open-source Android client derived from [v2rayNG](https://github.com/2dust/v2rayNG) and using [Xray-core](https://github.com/XTLS/Xray-core). It is developed as a personal project focused on usability, connection stability and user-managed configurations. It does not provide VPN servers or sell access to them.
 
 Features include network-specific Wi-Fi and mobile profiles, Smart Connect, Smart Backup, connection diagnostics, routing, customizable appearance, widgets and connection controls.
 
 - [Release notes and published versions](https://github.com/itwin20-sketch/v2rayNG/releases)
 - [Source for version 1.8.14](https://github.com/itwin20-sketch/v2rayNG/tree/relay-v1.8.14)
+- [Screenshots](docs/screenshots/README.md) · [Repository and OTA maintenance](docs/repository-maintenance.md)
 
-The latest verified published release is 1.8.14 (ARM64). The default branch is not the release source; use the corresponding tag. Smart Lock has not passed user testing and should not be relied on for protection. Cross-device backup restoration is not yet fully verified.
+The latest verified published release is 1.8.14 (ARM64). The default branch tracks RELAY, starting from the stable 1.8.14 release. Use the corresponding tag to inspect the exact source for a published APK. Smart Lock has not passed user testing and should not be relied on for protection. Cross-device backup restoration is not yet fully verified.
 
 The project retains the original authorship notices and [GPL-3.0 license](LICENSE). See the [original documentation](https://github.com/itwin20-sketch/v2rayNG/blob/e0df2645056ba78cc0c71cdf1bec7b1ee6e6eb46/README.md) for upstream technical references. Third-party components may have separate licenses.
 

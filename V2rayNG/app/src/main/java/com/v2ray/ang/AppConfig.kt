@@ -52,7 +52,27 @@ object AppConfig {
     const val PREF_OBSERVATORY_LEAST_LOAD_TIMEOUT = "pref_observatory_least_load_timeout"
     const val SUBSCRIPTION_UPDATE_TASK_NAME = "subscription_updater"
     const val SUBSCRIPTION_MIN_INTERVAL_MINUTES = 15L
+    const val PREF_RELAY_COUNTRY_GROUPS = "relay_country_groups"
+    const val PREF_RELAY_CONTROL_PANEL = "relay_control_panel"
+    const val PREF_RELAY_FONT_SIZE = "relay_font_size_percent"
+    const val PREF_RELAY_ACCENT = "relay_interface_accent"
+    const val PREF_RELAY_SUB_INTERVAL = "relay_subscription_interval"
+    const val PREF_RELAY_COMPACT_CATALOG = "relay_compact_catalog"
+    const val PREF_RELAY_TAB_SWIPES = "relay_tab_swipes"
+    const val PREF_RELAY_SECURE_SCREEN = "relay_secure_screen"
+    const val PREF_RELAY_GESTURES = "relay_gestures"
+    const val PREF_RELAY_HAPTICS = "relay_haptics"
     const val PREF_SPEED_ENABLED = "pref_speed_enabled"
+    const val PREF_HOME_LAYOUT = "pref_home_layout"
+    const val PREF_VPN_AUTOMATION_HELD = "relay_vpn_automation_held"
+    const val PREF_VPN_STOP_TOKEN = "pref_vpn_stop_token"
+    const val PREF_DOCTOR_HISTORY = "pref_doctor_history"
+    const val PREF_DOCTOR_MONITOR = "pref_doctor_monitor"
+    const val PREF_SMART_JOURNAL = "pref_smart_journal"
+    const val PREF_CONNECTION_PROFILES = "pref_connection_profiles"
+    const val PREF_SERVICE_LAYOUT = "pref_service_layout"
+    const val PREF_SERVER_BROWSER = "pref_server_browser"
+    const val PREF_FAVORITE_SERVERS = "pref_favorite_servers"
     const val PREF_CONFIRM_REMOVE = "pref_confirm_remove"
     const val PREF_DOUBLE_COLUMN_DISPLAY = "pref_double_column_display"
     const val PREF_GROUP_ALL_DISPLAY = "pref_group_all_display"
@@ -92,6 +112,9 @@ object AppConfig {
     const val PREF_AUTO_TEST_AFTER_UPDATE_SUBSCRIPTION = "pref_auto_test_after_update_subscription"
     const val PREF_AUTO_REMOVE_INVALID_AFTER_TEST = "pref_auto_remove_invalid_after_test"
     const val PREF_AUTO_SORT_AFTER_TEST = "pref_auto_sort_after_test"
+    const val PREF_PING_METHOD = "pref_ping_method"
+    const val PREF_PING_TIMEOUT = "pref_ping_timeout"
+    const val PREF_PING_UNAVAILABLE_LAST = "pref_ping_unavailable_last"
     const val PREF_REAL_PING_CONCURRENCY = "pref_real_ping_concurrency"
 
     /** Cache keys. */
@@ -102,6 +125,7 @@ object AppConfig {
 
     /** Broadcast actions. */
     const val BROADCAST_ACTION_SERVICE = "$ANG_PACKAGE.action.service"
+    const val BROADCAST_ACTION_DOCTOR = "$ANG_PACKAGE.action.doctor"
     const val BROADCAST_ACTION_ACTIVITY = "$ANG_PACKAGE.action.activity"
     const val BROADCAST_ACTION_WIDGET_CLICK = "$ANG_PACKAGE.action.widget.click"
 
@@ -135,7 +159,7 @@ object AppConfig {
     const val GITHUB_DOWNLOAD_URL = "$GITHUB_URL/%s/releases/latest/download"
     const val ANDROID_PACKAGE_NAME_LIST_URL = "$GITHUB_RAW_URL/2dust/androidpackagenamelist/master/proxy.txt"
     const val APP_URL = "$GITHUB_URL/2dust/v2rayNG"
-    const val APP_API_URL = "https://api.github.com/repos/2dust/v2rayNG/releases"
+    const val APP_API_URL = "https://api.github.com/repos/itwin20-sketch/v2rayNG/releases"
     const val APP_ISSUES_URL = "$APP_URL/issues"
     const val APP_WIKI_MODE = "$APP_URL/wiki/Mode"
     const val APP_PRIVACY_POLICY = "$GITHUB_RAW_URL/2dust/v2rayNG/master/CR.md"
@@ -169,7 +193,8 @@ object AppConfig {
 
     /** Ports and addresses for various services. */
     const val PORT_LOCAL_DNS = "10853"
-    const val PORT_SOCKS = "10808"
+    const val LEGACY_PORT_SOCKS = "10808"
+    const val PORT_SOCKS = "20808"
     const val WIREGUARD_LOCAL_ADDRESS_V4 = "172.16.0.2/32"
     const val WIREGUARD_LOCAL_ADDRESS_V6 = "2606:4700:110:8f81:d551:a0:532e:a2b3/128"
     const val WIREGUARD_LOCAL_MTU = "1420"
@@ -198,6 +223,25 @@ object AppConfig {
     const val MSG_STATE_STOP = 4
     const val MSG_STATE_STOP_SUCCESS = 41
     const val MSG_STATE_RESTART = 5
+    const val MSG_PROFILE_RESTART = 83
+    const val MSG_PROFILE_PROTECTION = 84
+    const val MSG_PROFILE_MANUAL_STOP = 85
+    const val MSG_SMART_HEALTH = 86
+    const val MSG_SMART_HEALTH_RESULT = 87
+    const val MSG_DOCTOR_PROBE = 88
+    const val MSG_DOCTOR_RESULT = 89
+    const val MSG_DOCTOR_CANCEL = 90
+    const val MSG_VPN_PAUSE = 91
+    const val MSG_VPN_NOTIFICATION_PING = 92
+    const val MSG_VPN_CONNECTING = 93
+    const val MSG_VPN_PAUSE_CHANGED = 94
+    const val MSG_BATTERY_VPN_STATUS = 95
+    const val MSG_PROFILE_SETTINGS_CHANGED = 96
+    const val MSG_SMART_CONNECT_STATE = 97
+    const val MSG_PROFILE_WIFI_PERMISSION_CHANGED = 98
+    const val MSG_VPN_RECONNECT_ACTIVE = 99
+    const val MSG_VPN_STOP_TIMER = 100
+    const val MSG_VPN_STOP_TIMER_STATE = 101
     const val MSG_MEASURE_DELAY = 6
     const val MSG_MEASURE_DELAY_RESULT = 61
     const val MSG_MEASURE_DELAY_CANCEL = 62
@@ -206,13 +250,16 @@ object AppConfig {
     const val MSG_MEASURE_CONFIG_SUCCESS = 72
     const val MSG_MEASURE_CONFIG_NOTIFY = 73
     const val MSG_MEASURE_CONFIG_FINISH = 74
+    const val MSG_MEASURE_CONFIG_ROW = 75
 
     const val MSG_SUB_UPDATE_START = 8
     const val MSG_SUB_UPDATE_CANCEL = 81
+    const val MSG_PROXY_TRAFFIC_SAMPLE = 82
 
     /** Notification channel IDs and names. */
     // Use a new ID because Android does not let an app raise an existing channel's importance.
-    const val RAY_NG_CHANNEL_ID = "CORE_M_CH_ID_V2"
+    const val LEGACY_RAY_NG_CHANNEL_ID = "CORE_M_CH_ID_V2"
+    const val RAY_NG_CHANNEL_ID = "CORE_M_CH_ID_V3"
 
     /** Protocols Scheme **/
     const val VMESS = "vmess://"

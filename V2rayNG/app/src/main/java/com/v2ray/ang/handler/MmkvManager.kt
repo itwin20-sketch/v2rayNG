@@ -12,7 +12,10 @@ import com.tencent.mmkv.MMKV
 import com.tencent.mmkv.MMKVHandler
 import com.tencent.mmkv.MMKVLogLevel
 import com.tencent.mmkv.MMKVRecoverStrategic
+import com.v2ray.ang.AppConfig
 import com.v2ray.ang.AppConfig.DEFAULT_SUBSCRIPTION_ID
+import com.v2ray.ang.AppConfig.PREF_CONNECTION_PROFILES
+import com.v2ray.ang.AppConfig.PREF_SMART_JOURNAL
 import com.v2ray.ang.AppConfig.PREF_IS_BOOTED
 import com.v2ray.ang.AppConfig.PREF_ROUTING_RULESET
 import com.v2ray.ang.AppConfig.TAG
@@ -21,13 +24,22 @@ import com.v2ray.ang.dto.entities.AssetUrlCache
 import com.v2ray.ang.dto.entities.AssetUrlItem
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.dto.entities.RulesetItem
+import com.v2ray.ang.dto.PingMeasurement
+import com.v2ray.ang.dto.PingMethod
 import com.v2ray.ang.dto.entities.ServerAffiliationInfo
 import com.v2ray.ang.dto.entities.SubscriptionCache
 import com.v2ray.ang.dto.entities.SubscriptionItem
+import com.v2ray.ang.dto.entities.SubscriptionUsageInfo
 import com.v2ray.ang.dto.entities.WebDavConfig
 import com.v2ray.ang.extension.moveGuid
 import com.v2ray.ang.util.JsonUtil
+import com.v2ray.ang.util.LogUtil
 import com.v2ray.ang.util.Utils
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -85,6 +97,304 @@ object MmkvManager {
             } finally {
                 mainStorage.unlock()
             }
+        }
+    }
+
+    internal fun updateConnectionProfiles(update: (String?) -> String): String? = synchronized(settingsStorage) {
+        settingsStorage.lock()
+        try {
+            val previous = settingsStorage.decodeString(PREF_CONNECTION_PROFILES)
+            val next = update(previous)
+            next.takeIf { it == previous || settingsStorage.encode(PREF_CONNECTION_PROFILES, it) }
+        } finally {
+            settingsStorage.unlock()
+        }
+    }
+
+    internal fun portableBackupSettings(): Map<String, Any> = readPortableSettings(settingsStorage)
+
+    private val portableStrings = listOf(
+        AppConfig.PREF_RELAY_CONTROL_PANEL,
+        AppConfig.PREF_RELAY_FONT_SIZE,
+        AppConfig.PREF_RELAY_ACCENT,
+        AppConfig.PREF_RELAY_SUB_INTERVAL,
+        AppConfig.PREF_LOCAL_DNS_PORT,
+        AppConfig.PREF_VPN_DNS,
+        AppConfig.PREF_VPN_BYPASS_LAN,
+        AppConfig.PREF_VPN_INTERFACE_ADDRESS_CONFIG_INDEX,
+        AppConfig.PREF_VPN_MTU,
+        AppConfig.PREF_ROUTING_DOMAIN_STRATEGY,
+        AppConfig.PREF_ROUTING_RULESET,
+        AppConfig.PREF_MUX_CONCURRENCY,
+        AppConfig.PREF_MUX_XUDP_CONCURRENCY,
+        AppConfig.PREF_MUX_XUDP_QUIC,
+        AppConfig.PREF_FRAGMENT_PACKETS,
+        AppConfig.PREF_FRAGMENT_LENGTH,
+        AppConfig.PREF_FRAGMENT_INTERVAL,
+        AppConfig.PREF_FRAGMENT_MAXSPLIT,
+        AppConfig.PREF_HYSTERIA_PORT_HOPPING_INTERVAL,
+        AppConfig.PREF_OBSERVATORY_LEAST_PING_INTERVAL,
+        AppConfig.PREF_OBSERVATORY_LEAST_LOAD_INTERVAL,
+        AppConfig.PREF_OBSERVATORY_LEAST_LOAD_METHOD,
+        AppConfig.PREF_OBSERVATORY_LEAST_LOAD_SAMPLING,
+        AppConfig.PREF_OBSERVATORY_LEAST_LOAD_TIMEOUT,
+        AppConfig.PREF_HOME_LAYOUT,
+        AppConfig.PREF_CONNECTION_PROFILES,
+        AppConfig.PREF_SERVICE_LAYOUT,
+        AppConfig.PREF_SERVER_BROWSER,
+        AppConfig.PREF_LANGUAGE,
+        AppConfig.PREF_UI_MODE_NIGHT,
+        AppConfig.PREF_SOCKS_PORT,
+        AppConfig.PREF_SOCKS_USERNAME,
+        AppConfig.PREF_SOCKS_PASSWORD,
+        AppConfig.PREF_REMOTE_DNS,
+        AppConfig.PREF_DOMESTIC_DNS,
+        AppConfig.PREF_DNS_HOSTS,
+        AppConfig.PREF_DELAY_TEST_URL,
+        AppConfig.PREF_IP_API_URL,
+        AppConfig.PREF_LOGLEVEL,
+        AppConfig.PREF_OUTBOUND_DOMAIN_RESOLVE_METHOD,
+        AppConfig.PREF_MODE,
+        AppConfig.PREF_CHECK_UPDATE_PRE_RELEASE,
+        AppConfig.PREF_GEO_FILES_SOURCES,
+        AppConfig.PREF_HEV_TUNNEL_LOGLEVEL,
+        AppConfig.PREF_HEV_TUNNEL_RW_TIMEOUT,
+        AppConfig.PREF_AUTO_REMOVE_INVALID_AFTER_TEST,
+        AppConfig.PREF_PING_METHOD,
+        AppConfig.PREF_PING_TIMEOUT,
+        AppConfig.PREF_REAL_PING_CONCURRENCY,
+        "relay_smart_app_presets_v1", "relay_ota_skip", RECENT_SERVERS_KEY,
+    )
+    private val portableSwitches = listOf(
+        AppConfig.PREF_SNIFFING_ENABLED,
+        AppConfig.PREF_ROUTE_ONLY_ENABLED,
+        AppConfig.PREF_PER_APP_PROXY,
+        AppConfig.PREF_BYPASS_APPS,
+        AppConfig.PREF_LOCAL_DNS_ENABLED,
+        AppConfig.PREF_FAKE_DNS_ENABLED,
+        AppConfig.PREF_APPEND_HTTP_PROXY,
+        AppConfig.PREF_MUX_ENABLED,
+        AppConfig.PREF_FRAGMENT_ENABLED,
+        AppConfig.PREF_RELAY_COUNTRY_GROUPS,
+        AppConfig.PREF_RELAY_COMPACT_CATALOG,
+        AppConfig.PREF_RELAY_TAB_SWIPES,
+        AppConfig.PREF_RELAY_SECURE_SCREEN,
+        AppConfig.PREF_RELAY_GESTURES,
+        AppConfig.PREF_RELAY_HAPTICS,
+        AppConfig.PREF_SPEED_ENABLED,
+        AppConfig.PREF_DOCTOR_MONITOR,
+        AppConfig.PREF_CONFIRM_REMOVE,
+        AppConfig.PREF_DOUBLE_COLUMN_DISPLAY,
+        AppConfig.PREF_GROUP_ALL_DISPLAY,
+        AppConfig.PREF_DYNAMIC_COLOR,
+        AppConfig.PREF_IPV6_ENABLED,
+        AppConfig.PREF_PREFER_IPV6,
+        AppConfig.PREF_PROXY_SHARING,
+        AppConfig.PREF_ENABLE_LOCAL_PROXY,
+        AppConfig.PREF_DYNAMIC_SOCKS_PORT,
+        AppConfig.PREF_SOCKS_ENABLE_UDP,
+        AppConfig.PREF_DNS_VALIDATE_REGION,
+        AppConfig.PREF_DNS_PARALLEL_QUERY,
+        AppConfig.PREF_DNS_SERVE_STALE,
+        AppConfig.PREF_ROOT_MODE_ENABLE,
+        AppConfig.PREF_ROOT_LAN_SHARING,
+        AppConfig.PREF_USE_HEV_TUNNEL,
+        AppConfig.PREF_UPDATE_SUBSCRIPTION,
+        AppConfig.PREF_AUTO_TEST_AFTER_UPDATE_SUBSCRIPTION,
+        AppConfig.PREF_AUTO_SORT_AFTER_TEST,
+        AppConfig.PREF_PING_UNAVAILABLE_LAST,
+        "relay_ota_automatic",
+    )
+
+    internal fun isPortableSetting(key: String, value: com.google.gson.JsonElement): Boolean = when (key) {
+        in portableStrings -> value.isJsonPrimitive && value.asJsonPrimitive.isString
+        in portableSwitches -> value.isJsonPrimitive && value.asJsonPrimitive.isBoolean
+        AppConfig.PREF_PER_APP_PROXY_SET, AppConfig.PREF_FAVORITE_SERVERS ->
+            value.isJsonArray && value.asJsonArray.size() <= 20_000 &&
+                value.asJsonArray.all { it.isJsonPrimitive && it.asJsonPrimitive.isString && it.asString.length <= 255 }
+        else -> false
+    }
+
+    private fun readPortableSettings(store: MMKV): Map<String, Any> = buildMap {
+        portableStrings.forEach { key -> store.decodeString(key)?.let { put(key, it) } }
+        portableSwitches.forEach { key -> if (store.containsKey(key)) put(key, store.decodeBool(key)) }
+        store.decodeStringSet(AppConfig.PREF_PER_APP_PROXY_SET)?.let { put(AppConfig.PREF_PER_APP_PROXY_SET, it.sorted()) }
+        store.decodeStringSet(AppConfig.PREF_FAVORITE_SERVERS)?.let { put(AppConfig.PREF_FAVORITE_SERVERS, it.toList()) }
+    }
+
+    internal fun portableBackupCatalog(): Triple<List<SubscriptionCache>, Map<String, List<String>>, Map<String, RelayBackupServer>> =
+        withProfileIndexLock {
+            val ids = decodeSubsList().ifEmpty { subStorage.allKeys().orEmpty().toList() }
+            val subscriptions = ids.map { id -> SubscriptionCache(id, checkNotNull(decodeSubscription(id))) }
+            val order = (listOf(DEFAULT_SUBSCRIPTION_ID) + subscriptions.map { it.guid }).distinct()
+                .associateWith { decodeServerList(it).toList() }
+            val servers = order.values.flatten().distinct().associateWith { guid ->
+                val profile = checkNotNull(decodeServerConfig(guid))
+                RelayBackupServer(profile, decodeServerRaw(guid), serverAlias(guid), decodeServerAffiliationInfo(guid))
+            }
+            Triple(subscriptions, order, servers)
+        }
+
+    internal fun <T> withRestoreStores(run: () -> T): T {
+        val stores = listOf(mainStorage, subStorage, profileFullStorage, serverRawStorage, serverAffStorage, assetStorage, settingsStorage)
+        val locked = mutableListOf<MMKV>()
+        try {
+            for (store in stores) {
+                if (!store.tryLock()) throw RelayBackupRestore.Busy(RelayBackupRestore.Blocker.Storage)
+                locked.add(store)
+            }
+            return run()
+        } finally {
+            locked.asReversed().forEach(MMKV::unlock)
+        }
+    }
+
+    private fun isRestoreIndex(key: String) =
+        key == KEY_SELECTED_SERVER || key == KEY_SUB_IDS || key == KEY_ANG_CONFIGS || key.startsWith(KEY_SUB_SERVER_PREFIX)
+
+    private fun snapshotStrings(store: MMKV, include: (String) -> Boolean = { true }): Map<String, String> =
+        store.allKeys().orEmpty().filter(include).associateWith { key -> checkNotNull(store.decodeString(key)) }
+
+    internal fun captureRestoreState(customRouting: String?): RelayRestoreState {
+        val settings = readPortableSettings(settingsStorage).toMutableMap()
+        decodeSettingsStringSet(AppConfig.PREF_FAVORITE_SERVERS)?.let { settings[AppConfig.PREF_FAVORITE_SERVERS] = it.sorted() }
+        return RelayRestoreState(
+            snapshotStrings(mainStorage, ::isRestoreIndex),
+            snapshotStrings(subStorage),
+            snapshotStrings(profileFullStorage),
+            snapshotStrings(serverRawStorage),
+            snapshotStrings(serverAffStorage),
+            snapshotStrings(assetStorage),
+            com.google.gson.Gson().toJsonTree(settings).asJsonObject,
+            snapshotStrings(settingsStorage) { it.startsWith(RelayRestoreState.ALIAS_PREFIX) },
+            customRouting,
+        )
+    }
+
+    internal fun applyRestoreState(state: RelayRestoreState) {
+        fun replace(store: MMKV, values: Map<String, String>, include: (String) -> Boolean = { true }) {
+            val stale = store.allKeys().orEmpty().filter { include(it) && it !in values }
+            if (stale.isNotEmpty()) store.removeValuesForKeys(stale.toTypedArray())
+            values.forEach { (key, value) -> check(include(key) && store.encode(key, value)) }
+        }
+
+        replace(subStorage, state.subscriptions)
+        replace(profileFullStorage, state.profiles)
+        replace(serverRawStorage, state.raw)
+        replace(serverAffStorage, state.ping)
+        replace(assetStorage, state.assets)
+        replace(settingsStorage, state.aliases) { it.startsWith(RelayRestoreState.ALIAS_PREFIX) }
+        val preferences = portableStrings + portableSwitches + AppConfig.PREF_PER_APP_PROXY_SET + AppConfig.PREF_FAVORITE_SERVERS
+        preferences.filterNot(state.settings::has).forEach(settingsStorage::removeValueForKey)
+        state.settings.entrySet().forEach { (key, value) ->
+            check(isPortableSetting(key, value))
+            check(when {
+                value.isJsonArray -> settingsStorage.encode(key, value.asJsonArray.map { it.asString }.toSet())
+                value.asJsonPrimitive.isBoolean -> settingsStorage.encode(key, value.asBoolean)
+                else -> settingsStorage.encode(key, value.asString)
+            })
+        }
+        replace(mainStorage, state.main, ::isRestoreIndex)
+        listOf(mainStorage, subStorage, profileFullStorage, serverRawStorage, serverAffStorage, assetStorage, settingsStorage)
+            .forEach(MMKV::sync)
+    }
+
+    internal fun readLegacyBackup(directory: java.io.File): RelayPortableBackup.Payload {
+        val opened = mutableListOf<MMKV>()
+        fun store(id: String): MMKV? {
+            val data = directory.resolve(id)
+            if (!data.exists()) return null
+            check(data.isFile && directory.resolve("$id.crc").isFile)
+            check(MMKV.isFileValid(id, directory.absolutePath))
+            return checkNotNull(MMKV.mmkvWithID(id, MMKV.SINGLE_PROCESS_MODE, null, directory.absolutePath))
+                .also(opened::add)
+        }
+
+        return try {
+            val main = store(ID_MAIN)
+            val subscriptions = store(ID_SUB)
+            val profiles = store(ID_PROFILE_FULL_CONFIG)
+            val raw = store(ID_SERVER_RAW)
+            val affiliation = store(ID_SERVER_AFF)
+            val assetUrls = store(ID_ASSET)
+            val settings = store(ID_SETTING)
+            check(opened.isNotEmpty())
+            fun index(key: String) = main?.decodeString(key)?.let {
+                checkNotNull(JsonUtil.fromJsonSafe(it, Array<String>::class.java)).toList()
+            }.orEmpty()
+            val ids = index(KEY_SUB_IDS).ifEmpty { subscriptions?.allKeys().orEmpty().toList() }
+            val subscriptionsList = ids.map { id ->
+                SubscriptionCache(id, checkNotNull(JsonUtil.fromJsonSafe(
+                    checkNotNull(subscriptions?.decodeString(id)), SubscriptionItem::class.java,
+                )))
+            }
+            val order = (listOf(DEFAULT_SUBSCRIPTION_ID) + ids).distinct().associateWith { index(serverListKey(it)) }
+            val migratedOrder = if (order.values.all(List<String>::isEmpty) && index(KEY_ANG_CONFIGS).isNotEmpty()) {
+                mapOf(DEFAULT_SUBSCRIPTION_ID to index(KEY_ANG_CONFIGS)) + order.filterKeys { it != DEFAULT_SUBSCRIPTION_ID }
+            } else order
+            val servers = migratedOrder.values.flatten().distinct().associateWith { guid ->
+                val profile = checkNotNull(JsonUtil.fromJsonSafe(
+                    checkNotNull(profiles?.decodeString(guid)), ProfileItem::class.java,
+                ))
+                RelayBackupServer(profile, raw?.decodeString(guid), settings?.decodeString("relay_server_alias_$guid"),
+                    affiliation?.decodeString(guid)?.let { JsonUtil.fromJsonSafe(it, ServerAffiliationInfo::class.java) })
+            }
+            val preferences = settings?.let(::readPortableSettings).orEmpty()
+            val assets = assetUrls?.allKeys().orEmpty().map { id ->
+                AssetUrlCache(id, checkNotNull(JsonUtil.fromJsonSafe(
+                    checkNotNull(assetUrls?.decodeString(id)), AssetUrlItem::class.java,
+                )))
+            }
+            RelayPortableBackup.Payload(
+                directory.lastModified(), null, subscriptionsList, migratedOrder, servers, preferences,
+                assets, main?.decodeString(KEY_SELECTED_SERVER), 0, null,
+                assets.isNotEmpty() || servers.values.any { it.raw != null }, 0,
+            )
+        } finally {
+            opened.asReversed().forEach(MMKV::close)
+        }
+    }
+
+    private const val RECENT_SERVERS_KEY = "relay_recent_servers"
+    private val recentServerDispatcher = Dispatchers.IO.limitedParallelism(1)
+    // Persistence owns these writes so stopping a VPN session cannot discard its history entry.
+    private val recentServerWrites = CoroutineScope(SupervisorJob() + recentServerDispatcher)
+
+    private fun readRecentServers(): List<String> =
+        recentServerOrder(settingsStorage.decodeString(RECENT_SERVERS_KEY).orEmpty().lines())
+
+    internal suspend fun recentServers(): List<String> = withContext(recentServerDispatcher) { readRecentServers() }
+
+    internal fun serverAlias(guid: String): String? =
+        decodeSettingsString("relay_server_alias_$guid")?.takeIf(String::isNotBlank)
+
+    internal fun setServerAlias(guid: String, alias: String?): Boolean =
+        encodeSettings("relay_server_alias_$guid", alias?.trim()?.take(100)?.takeIf(String::isNotBlank))
+
+    internal fun recordRecentServer(guid: String) {
+        recentServerWrites.launch { updateRecentServers(guid) }
+    }
+
+    internal suspend fun clearRecentServers() = withContext(recentServerDispatcher) { updateRecentServers(null) }
+
+    private fun updateRecentServers(guid: String?): Unit = synchronized(settingsStorage) {
+        settingsStorage.lock()
+        try {
+            val entries = if (guid == null) emptyList() else recentServerOrder(listOf(guid) + readRecentServers())
+            if (!settingsStorage.encode(RECENT_SERVERS_KEY, entries.joinToString("\n"))) {
+                com.v2ray.ang.util.LogUtil.w(message = "Unable to update recent servers")
+            }
+        } finally {
+            settingsStorage.unlock()
+        }
+    }
+
+    internal fun updateSmartJournal(update: (String) -> String): Boolean = synchronized(settingsStorage) {
+        settingsStorage.lock()
+        try {
+            settingsStorage.encode(PREF_SMART_JOURNAL, update(settingsStorage.decodeString(PREF_SMART_JOURNAL).orEmpty()))
+        } finally {
+            settingsStorage.unlock()
         }
     }
 
@@ -323,62 +633,75 @@ object MmkvManager {
         if (profiles.isEmpty()) return
 
         withProfileIndexLock {
-            val replacedServers = if (append) {
-                emptyList()
-            } else {
-                decodeServerList(subscriptionId).toList()
+            val isSubscription = subscriptionId.isNotBlank() && subscriptionId != DEFAULT_SUBSCRIPTION_ID
+            if (isSubscription && decodeSubscription(subscriptionId) == null) {
+                throw ProfileStorageException("Subscription was removed before profile storage")
+            }
+            val previousOrder = decodeServerList(subscriptionId).toList()
+            val replacedServers = if (append) emptyList() else previousOrder
+            val previous = replacedServers.associateWith(::decodeServerConfig)
+            val retained = ProfileReplacement.unchangedProfileIds(previous, profiles) { old, fresh ->
+                ProfileReplacement.sameRawPayload(serverRawStorage.decodeString(old), rawConfigs[fresh])
+            }
+            val replacementProfiles = profiles.entries.associate { (guid, profile) ->
+                (retained[guid] ?: guid) to profile
             }
             val previousSelection = getSelectServer()
-            val selectedProfile = if (!append &&
-                previousSelection != null &&
-                previousSelection in replacedServers
-            ) {
-                decodeServerConfig(previousSelection)
-            } else {
-                null
-            }
-            val replacementSelection = ProfileReplacement.findSelectedReplacement(
-                profiles = profiles,
-                currentSelection = previousSelection,
-                selectedProfile = selectedProfile,
-            )
-
-            profiles.forEach { (guid, profile) ->
-                requireStorageWrite(
-                    profileFullStorage.encode(guid, JsonUtil.toJson(profile)),
-                    "Failed to save profile payload",
+            // A background refresh must not change the daemon's selected profile.
+            val replacementSelection = previousSelection?.takeIf { it in retained.values || isSubscription }
+                ?: ProfileReplacement.findSelectedReplacement(
+                    profiles = replacementProfiles,
+                    currentSelection = previousSelection,
+                    selectedProfile = previousSelection?.let(previous::get),
                 )
-                rawConfigs[guid]?.let { raw ->
-                    requireStorageWrite(
-                        serverRawStorage.encode(guid, raw),
-                        "Failed to save raw profile payload",
-                    )
-                }
-            }
 
             val serverList = if (append) {
-                decodeServerList(subscriptionId)
+                previousOrder.toMutableList()
             } else {
                 ProfileReplacement.findKeptGroups(
-                    replacedProfiles = replacedServers.associateWith(::decodeServerConfig),
+                    replacedProfiles = previous,
                     profiles = profiles.values,
                 ).toMutableList()
             }
             val indexedServers = serverList.toHashSet()
-            profiles.keys.forEach { guid ->
+            replacementProfiles.keys.forEach { guid ->
                 if (indexedServers.add(guid)) {
                     serverList.add(0, guid)
                 }
             }
-            requireStorageWrite(
-                persistServerList(serverList, subscriptionId),
-                "Failed to publish profile index",
-            )
-            replacementSelection?.let { guid ->
+
+            var indexPublished = false
+            try {
+                profiles.forEach { (guid, profile) ->
+                    if (guid in retained) return@forEach
+                    requireStorageWrite(
+                        profileFullStorage.encode(guid, JsonUtil.toJson(profile)),
+                        "Failed to save profile payload",
+                    )
+                    rawConfigs[guid]?.let { raw ->
+                        requireStorageWrite(
+                            serverRawStorage.encode(guid, raw),
+                            "Failed to save raw profile payload",
+                        )
+                    }
+                }
+
                 requireStorageWrite(
-                    mainStorage.encode(KEY_SELECTED_SERVER, guid),
-                    "Failed to update selected profile",
+                    persistServerList(serverList, subscriptionId),
+                    "Failed to publish profile index",
                 )
+                indexPublished = true
+                replacementSelection?.takeIf { it != previousSelection }?.let { guid ->
+                    requireStorageWrite(
+                        mainStorage.encode(KEY_SELECTED_SERVER, guid),
+                        "Failed to update selected profile",
+                    )
+                }
+            } catch (error: ProfileStorageException) {
+                val restored = !indexPublished || persistServerList(previousOrder, subscriptionId)
+                if (restored) removeProfilePayloads(profiles.keys - retained.keys)
+                else LogUtil.e(TAG, "Failed to restore subscription index: $subscriptionId")
+                throw error
             }
             if (replacedServers.isEmpty()) return@withProfileIndexLock
 
@@ -485,19 +808,19 @@ object MmkvManager {
         return JsonUtil.fromJsonSafe(json, ServerAffiliationInfo::class.java)
     }
 
-    /**
-     * Encodes the server test delay in milliseconds.
-     *
-     * @param guid The server GUID.
-     * @param testResult The test delay in milliseconds.
-     */
-    fun encodeServerTestDelayMillis(guid: String, testResult: Long) {
-        if (guid.isBlank()) {
-            return
-        }
+    @Synchronized
+    fun recordServerPing(guid: String, network: String, method: PingMethod, delay: Long, now: Long): Long {
         val aff = decodeServerAffiliationInfo(guid) ?: ServerAffiliationInfo()
-        aff.testDelayMillis = testResult
-        serverAffStorage.encode(guid, JsonUtil.toJson(aff))
+        val key = PingMeasurement.key(network, method)
+        val measurements = aff.pingMeasurements.orEmpty()
+        val result = PingMeasurement.record(measurements[key], delay, now)
+        aff.pingMeasurements = measurements + (key to result)
+        // Keep TCP out of the existing real-delay ranking and deletion criteria.
+        if (method == PingMethod.Real && !result.failedOnce) aff.testDelayMillis = result.delayMillis
+        if (!serverAffStorage.encode(guid, JsonUtil.toJson(aff))) {
+            LogUtil.w(TAG, "Failed to store server ping for profile $guid")
+        }
+        return if (result.isStale(now)) 0 else result.delayMillis
     }
 
     /**
@@ -509,6 +832,7 @@ object MmkvManager {
         keys?.forEach { key ->
             decodeServerAffiliationInfo(key)?.let { aff ->
                 aff.testDelayMillis = 0
+                aff.pingMeasurements = null
                 serverAffStorage.encode(key, JsonUtil.toJson(aff))
             }
         }
@@ -676,12 +1000,53 @@ object MmkvManager {
      * @param subid The subscription ID.
      */
     fun removeSubscription(subid: String) {
-        subStorage.remove(subid)
-        val subsList = decodeSubsList()
-        subsList.remove(subid)
-        encodeSubsList(subsList)
-
+        withSubscriptionLock {
+            subStorage.remove(subid)
+            val subsList = decodeSubsList()
+            subsList.remove(subid)
+            encodeSubsList(subsList)
+        }
+        SubscriptionCatalogState.remove(subid)
         removeServerViaSubid(subid)
+    }
+
+    private inline fun <T> withSubscriptionLock(block: () -> T): T = synchronized(subStorage) {
+        subStorage.lock()
+        try {
+            block()
+        } finally {
+            subStorage.unlock()
+        }
+    }
+
+    internal fun recordSubscriptionRefresh(id: String, url: String, usage: SubscriptionUsageInfo?): SubscriptionItem? =
+        withSubscriptionLock {
+            val current = decodeSubscription(id)?.takeIf { it.url == url } ?: return@withSubscriptionLock null
+            current.lastUpdated = System.currentTimeMillis()
+            current.usageInfo = usage
+            if (subStorage.encode(id, JsonUtil.toJson(current))) current else {
+                LogUtil.w(TAG, "Failed to persist subscription refresh metadata for $id")
+                null
+            }
+        }
+
+    internal fun updateSubscriptionPresentation(id: String, edit: (SubscriptionItem) -> SubscriptionItem): Boolean =
+        withSubscriptionLock {
+            val current = decodeSubscription(id) ?: return@withSubscriptionLock false
+            storeSubscription(id, edit(current))
+            true
+        }
+
+    internal fun subscriptionUsedBySmartConnect(id: String): Boolean {
+        val profiles = com.v2ray.ang.ui.mobile.main.ConnectionProfilesStorage.decode(decodeSettingsString(PREF_CONNECTION_PROFILES))
+        val assigned = setOfNotNull(profiles.wifi.primary, profiles.mobile.primary) +
+            profiles.wifi.reserves + profiles.mobile.reserves
+        return decodeServerList(id).any(assigned::contains)
+    }
+
+    internal fun saveSubscriptionSettings(id: String, settings: SubscriptionItem) = withSubscriptionLock {
+        val previous = decodeSubscription(id)?.takeIf { it.url == settings.url }
+        storeSubscription(id, settings.copy(lastUpdated = previous?.lastUpdated ?: 0L, usageInfo = previous?.usageInfo))
     }
 
     /**
@@ -690,8 +1055,11 @@ object MmkvManager {
      * @param guid The subscription GUID.
      * @param subItem The subscription item.
      */
-    fun encodeSubscription(guid: String, subItem: SubscriptionItem) {
-        val key = guid.ifBlank { Utils.getUuid() }
+    fun encodeSubscription(guid: String, subItem: SubscriptionItem) = withSubscriptionLock {
+        storeSubscription(guid.ifBlank(Utils::getUuid), subItem)
+    }
+
+    private fun storeSubscription(key: String, subItem: SubscriptionItem) {
         subStorage.encode(key, JsonUtil.toJson(subItem))
 
         val subsList = decodeSubsList()
@@ -1061,3 +1429,6 @@ object MmkvManager {
 
     //endregion
 }
+
+internal fun recentServerOrder(guids: List<String>): List<String> =
+    guids.filter(String::isNotBlank).distinct().take(10)

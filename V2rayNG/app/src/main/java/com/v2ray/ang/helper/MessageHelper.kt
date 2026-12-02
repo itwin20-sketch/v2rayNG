@@ -29,6 +29,8 @@ object MessageHelper {
         sendMsg(ctx, AppConfig.BROADCAST_ACTION_SERVICE, what, content)
     }
 
+    internal fun serviceCommand(what: Int): Intent = messageIntent(AppConfig.BROADCAST_ACTION_SERVICE, what, "")
+
     /**
      * Sends an ordered service message and reports whether a daemon receiver handled it.
      * With no running daemon, the initial canceled result reaches [onResult] unchanged.
@@ -37,16 +39,38 @@ object MessageHelper {
         ctx: Context,
         what: Int,
         content: Serializable,
+        requestId: String? = null,
+        action: String = AppConfig.BROADCAST_ACTION_SERVICE,
         onResult: (handled: Boolean) -> Unit,
+    ) {
+        sendOrderedServiceMessage(ctx, what, content, requestId, action) { result ->
+            onResult(result == Activity.RESULT_OK)
+        }
+    }
+
+    internal fun readBatteryVpnStatus(ctx: Context, onResult: (Int) -> Unit) {
+        sendOrderedServiceMessage(ctx, AppConfig.MSG_BATTERY_VPN_STATUS, "", null,
+            AppConfig.BROADCAST_ACTION_SERVICE, onResult)
+    }
+
+    private fun sendOrderedServiceMessage(
+        ctx: Context,
+        what: Int,
+        content: Serializable,
+        requestId: String?,
+        action: String,
+        onResult: (Int) -> Unit,
     ) {
         val resultReceiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context?, intent: Intent?) {
-                onResult(resultCode == Activity.RESULT_OK)
+                onResult(resultCode)
             }
         }
         try {
             ctx.sendOrderedBroadcast(
-                messageIntent(AppConfig.BROADCAST_ACTION_SERVICE, what, content),
+                messageIntent(action, what, content).apply {
+                    requestId?.let { putExtra(EXTRA_REQUEST_ID, it) }
+                },
                 null,
                 resultReceiver,
                 null,
@@ -56,8 +80,12 @@ object MessageHelper {
             )
         } catch (e: Exception) {
             LogUtil.e(AppConfig.TAG, "Failed to send ordered message to service", e)
-            onResult(false)
+            onResult(Activity.RESULT_CANCELED)
         }
+    }
+
+    internal fun cancelDoctor(ctx: Context, id: String) {
+        sendMsg(ctx, AppConfig.BROADCAST_ACTION_DOCTOR, AppConfig.MSG_DOCTOR_CANCEL, id)
     }
 
     /**

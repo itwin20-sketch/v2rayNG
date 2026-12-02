@@ -42,7 +42,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.v2ray.ang.R
 import com.v2ray.ang.dto.entities.RulesetItem
-import com.v2ray.ang.enums.RoutingType
+import com.v2ray.ang.handler.RelayRoutingMode
+import com.v2ray.ang.handler.RelayRoutingPresets
+import com.v2ray.ang.ui.mobile.compose.ConfirmDialog
+import com.v2ray.ang.ui.mobile.compose.SettingsMenuItem
 import com.v2ray.ang.ui.mobile.base.HelperBaseComponentActivity
 import com.v2ray.ang.ui.mobile.compose.AppDropdownMenuItems
 import com.v2ray.ang.ui.mobile.compose.AppTopBar
@@ -58,18 +61,15 @@ import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
 private enum class RoutingMenuAction(@StringRes val labelRes: Int) {
-    ImportPredefined(R.string.routing_settings_import_predefined_rulesets),
     ImportClipboard(R.string.routing_settings_import_rulesets_from_clipboard),
     ImportQRCode(R.string.routing_settings_import_rulesets_from_qrcode),
     ExportClipboard(R.string.routing_settings_export_rulesets_to_clipboard)
 }
 
-private enum class RoutingPreset(val type: RoutingType, @StringRes val labelRes: Int) {
-    ChinaWhitelist(RoutingType.WHITE, R.string.routing_preset_china_whitelist),
-    ChinaBlacklist(RoutingType.BLACK, R.string.routing_preset_china_blacklist),
-    Global(RoutingType.GLOBAL, R.string.routing_preset_global),
-    IranWhitelist(RoutingType.WHITE_IRAN, R.string.routing_preset_iran_whitelist),
-    RussiaWhitelist(RoutingType.WHITE_RUSSIA, R.string.routing_preset_russia_whitelist)
+private fun RelayRoutingMode.label(): Int = when (this) {
+    RelayRoutingMode.Russia -> R.string.relay_routing_russia
+    RelayRoutingMode.Vpn -> R.string.relay_routing_all
+    RelayRoutingMode.Custom -> R.string.relay_routing_custom
 }
 
 class RoutingSettingActivity : HelperBaseComponentActivity() {
@@ -89,7 +89,6 @@ class RoutingSettingActivity : HelperBaseComponentActivity() {
                 startActivity(Intent(this, RoutingEditActivity::class.java).putExtra("position", position))
             },
             onDomainStrategySelected = { value -> viewModel.setDomainStrategy(value) },
-            onImportPredefined = { type -> viewModel.importPredefined(type) },
             onImportClipboard = { viewModel.importFromClipboard() },
             onImportQRcode = { importQRcode() },
             onExportClipboard = { viewModel.exportToClipboard() }
@@ -117,7 +116,6 @@ fun RoutingSettingScreen(
     onAddRule: () -> Unit,
     onEditRule: (Int) -> Unit,
     onDomainStrategySelected: (String) -> Unit,
-    onImportPredefined: (RoutingType) -> Unit,
     onImportClipboard: () -> Unit,
     onImportQRcode: () -> Unit,
     onExportClipboard: () -> Unit
@@ -126,7 +124,10 @@ fun RoutingSettingScreen(
     val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
     val domainStrategy by viewModel.domainStrategy.collectAsStateWithLifecycle()
     var showMenu by remember { mutableStateOf(false) }
-    var showPresetDialog by remember { mutableStateOf(false) }
+    var advanced by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var pendingMode by remember { mutableStateOf<RelayRoutingMode?>(null) }
+    val mode = RelayRoutingPresets.mode(rulesets)
+    androidx.activity.compose.BackHandler(advanced) { advanced = false }
 
     val domainStrategies = stringArrayResource(R.array.routing_domain_strategy).toList()
     val lazyListState = rememberLazyListState()
@@ -142,34 +143,35 @@ fun RoutingSettingScreen(
         topBar = {
             AppTopBar(
                 title = stringResource(R.string.routing_settings_title),
-                onBackClick = onBackClick,
+                onBackClick = { if (advanced) advanced = false else onBackClick() },
                 isLoading = isLoading,
                 actions = {
-                    IconButton(onClick = onAddRule) {
-                        Icon(
-                            painterResource(R.drawable.ic_add_24dp),
-                            contentDescription = stringResource(R.string.acc_add_rule)
-                        )
-                    }
-                    Box {
-                        IconButton(onClick = { showMenu = true }) {
+                    if (advanced) {
+                        IconButton(onClick = onAddRule) {
                             Icon(
-                                painterResource(R.drawable.ic_more_vert_24dp),
-                                contentDescription = stringResource(R.string.acc_more)
+                                painterResource(R.drawable.ic_add_24dp),
+                                contentDescription = stringResource(R.string.acc_add_rule)
                             )
                         }
-                        DropdownMenu(
-                            expanded = showMenu,
-                            onDismissRequest = { showMenu = false },
-                            containerColor = MaterialTheme.colorScheme.surface
-                        ) {
-                            AppDropdownMenuItems(RoutingMenuAction.entries, { it.labelRes }) { action ->
-                                showMenu = false
-                                when (action) {
-                                    RoutingMenuAction.ImportPredefined -> showPresetDialog = true
-                                    RoutingMenuAction.ImportClipboard -> onImportClipboard()
-                                    RoutingMenuAction.ImportQRCode -> onImportQRcode()
-                                    RoutingMenuAction.ExportClipboard -> onExportClipboard()
+                        Box {
+                            IconButton(onClick = { showMenu = true }) {
+                                Icon(
+                                    painterResource(R.drawable.ic_more_vert_24dp),
+                                    contentDescription = stringResource(R.string.acc_more)
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = showMenu,
+                                onDismissRequest = { showMenu = false },
+                                containerColor = MaterialTheme.colorScheme.surface
+                            ) {
+                                AppDropdownMenuItems(RoutingMenuAction.entries, { it.labelRes }) { action ->
+                                    showMenu = false
+                                    when (action) {
+                                        RoutingMenuAction.ImportClipboard -> onImportClipboard()
+                                        RoutingMenuAction.ImportQRCode -> onImportQRcode()
+                                        RoutingMenuAction.ExportClipboard -> onExportClipboard()
+                                    }
                                 }
                             }
                         }
@@ -178,66 +180,75 @@ fun RoutingSettingScreen(
             )
         }
     ) { innerPadding ->
-        LazyColumn(
-            state = lazyListState,
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .verticalScrollbar(lazyListState),
-            contentPadding = NavigationBarsBottomPadding()
-        ) {
-            item(key = "domain_strategy") {
+        if (!advanced) {
+            Column(Modifier.fillMaxSize().padding(innerPadding)) {
                 SettingsListItem(
-                    title = stringResource(R.string.routing_settings_domain_strategy),
-                    entries = domainStrategies,
-                    values = domainStrategies,
-                    selectedValue = domainStrategy,
-                    onSelected = { onDomainStrategySelected(it) }
+                    title = stringResource(R.string.relay_routing_mode),
+                    entries = RelayRoutingMode.entries.map { stringResource(it.label()) },
+                    values = RelayRoutingMode.entries.map { it.name },
+                    selectedValue = mode.name,
+                    onSelected = { name -> RelayRoutingMode.entries.firstOrNull { it.name == name && it != mode }
+                        ?.let { pendingMode = it } },
                 )
+                SettingsMenuItem(title = stringResource(R.string.title_advanced),
+                    subtitle = stringResource(R.string.relay_routing_custom_notice), onClick = { advanced = true })
             }
-            item {
-                Text(
-                    text = stringResource(R.string.routing_settings_rule_title),
-                    style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier.padding(16.dp)
-                )
-            }
+        } else {
+            LazyColumn(
+                state = lazyListState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .verticalScrollbar(lazyListState),
+                contentPadding = NavigationBarsBottomPadding()
+            ) {
+                item(key = "domain_strategy") {
+                    SettingsListItem(
+                        title = stringResource(R.string.routing_settings_domain_strategy),
+                        entries = domainStrategies,
+                        values = domainStrategies,
+                        selectedValue = domainStrategy,
+                        onSelected = { onDomainStrategySelected(it) }
+                    )
+                }
+                item {
+                    Text(
+                        text = stringResource(R.string.routing_settings_rule_title),
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.padding(16.dp)
+                    )
+                }
 
-            itemsIndexed(
-                items = rulesets,
-                key = { _, ruleset -> ruleset.id }
-            ) { index, ruleset ->
-                ReorderableItem(reorderableState, key = ruleset.id) { isDragging ->
-                    ReorderableListItem(
-                        scope = this,
-                        isDragging = isDragging
-                    ) {
-                        RoutingRulesetItem(
-                            ruleset = ruleset,
-                            onEdit = { onEditRule(index) },
-                            onEnabledChange = { checked ->
-                                val updated = ruleset.copy(enabled = checked)
-                                viewModel.update(index, updated)
-                            }
-                        )
+                itemsIndexed(
+                    items = rulesets,
+                    key = { _, ruleset -> ruleset.id }
+                ) { index, ruleset ->
+                    ReorderableItem(reorderableState, key = ruleset.id) { isDragging ->
+                        ReorderableListItem(
+                            scope = this,
+                            isDragging = isDragging
+                        ) {
+                            RoutingRulesetItem(
+                                ruleset = ruleset,
+                                onEdit = { onEditRule(index) },
+                                onEnabledChange = { checked ->
+                                    val updated = ruleset.copy(enabled = checked)
+                                    viewModel.update(index, updated)
+                                }
+                            )
+                        }
+                        ItemDivider()
                     }
-                    ItemDivider()
                 }
             }
         }
     }
 
-
-    if (showPresetDialog) {
-        SelectListDialog(
-            title = stringResource(R.string.routing_settings_import_predefined_rulesets),
-            options = RoutingPreset.entries,
-            optionText = { stringResource(it.labelRes) },
-            onSelected = { preset ->
-                showPresetDialog = false
-                onImportPredefined(preset.type)
-            },
-            onDismiss = { showPresetDialog = false }
+    if (pendingMode != null) {
+        ConfirmDialog(
+            message = stringResource(R.string.relay_routing_confirm),
+            onConfirm = { pendingMode?.let(viewModel::selectRelayMode); pendingMode = null },
+            onDismiss = { pendingMode = null },
         )
     }
 }

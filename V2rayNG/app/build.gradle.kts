@@ -5,6 +5,8 @@ plugins {
     id("com.jaredsburrows.license")
 }
 
+val glassRelease = providers.gradleProperty("GLASS_RELEASE").map(String::toBoolean).orElse(false)
+
 android {
     namespace = "com.v2ray.ang"
     compileSdk {
@@ -15,6 +17,7 @@ android {
 
     defaultConfig {
         applicationId = "com.v2ray.ang"
+        resValue("string", "shortcut_target_package", "com.v2ray.ang")
         minSdk = 24
         targetSdk = 37
         versionCode = 763
@@ -57,10 +60,17 @@ android {
         create("fdroid") {
             dimension = "distribution"
             applicationIdSuffix = ".fdroid"
+            resValue("string", "shortcut_target_package", "com.v2ray.ang.fdroid")
             buildConfigField("String", "DISTRIBUTION", "\"F-Droid\"")
         }
         create("playstore") {
             dimension = "distribution"
+            if (glassRelease.get()) {
+                applicationIdSuffix = ".glass"
+                resValue("string", "shortcut_target_package", "com.v2ray.ang.glass")
+                versionName = "1.8.14"
+                versionCode = 790
+            }
             buildConfigField("String", "DISTRIBUTION", "\"Play Store\"")
         }
     }
@@ -134,18 +144,7 @@ android {
 
     androidResources {
         generateLocaleConfig = true
-        localeFilters += listOf(
-            "en",
-            "zh-rCN",
-            "zh-rTW",
-            "vi",
-            "ru",
-            "fa",
-            "ar",
-            "az",
-            "bn",
-            "bqi-rIR"
-        )
+        localeFilters += listOf("en", "ru")
     }
 
     packaging {
@@ -174,6 +173,7 @@ dependencies {
     // AndroidX Core Libraries
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)
+    implementation("androidx.biometric:biometric:1.1.0")
 
     // Compose Libraries
     implementation(platform(libs.androidx.compose.bom))
@@ -193,6 +193,7 @@ dependencies {
     // Data and Storage Libraries
     implementation(libs.mmkv.static)
     implementation(libs.gson)
+    implementation(libs.bouncycastle.pbkdf)
     implementation(libs.okhttp)
 
     // Reactive and Utility Libraries

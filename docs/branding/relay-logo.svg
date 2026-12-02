@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="108" height="108" role="img" aria-label="RELAY">
+  <title>RELAY</title>
+  <defs>
+    <linearGradient id="relay-1-stroke" gradientUnits="userSpaceOnUse" x1="12" y1="5" x2="94" y2="100">
+      <stop offset="0" stop-color="#00E5C6" />
+      <stop offset="0.38" stop-color="#4872C1" />
+      <stop offset="0.68" stop-color="#20427B" />
+      <stop offset="1" stop-color="#0A84FF" />
+    </linearGradient>
+    <linearGradient id="relay-2-fill" gradientUnits="userSpaceOnUse" x1="47" y1="35" x2="69" y2="65">
+      <stop offset="0.0" stop-color="#DDF4FF" />
+      <stop offset="0.5" stop-color="#82C9FF" />
+      <stop offset="1.0" stop-color="#0A84FF" />
+    </linearGradient>
+    <linearGradient id="relay-3-fill" gradientUnits="userSpaceOnUse" x1="56" y1="55" x2="75" y2="81">
+      <stop offset="0.0" stop-color="#1733C4" />
+      <stop offset="0.5" stop-color="#075DFF" />
+      <stop offset="1.0" stop-color="#31D1F5" />
+    </linearGradient>
+    <linearGradient id="relay-4-fill" gradientUnits="userSpaceOnUse" x1="30" y1="78" x2="60" y2="57">
+      <stop offset="0.0" stop-color="#00E5C6" />
+      <stop offset="0.5" stop-color="#00A9D8" />
+      <stop offset="1.0" stop-color="#6DF7FE" />
+    </linearGradient>
+  </defs>
+  <path d="M25,5H83C94,5 103,14 103,25V83C103,94 94,103 83,103H25C14,103 5,94 5,83V25C5,14 14,5 25,5Z" fill="#0B0F1A" />
+  <path d="M25,5H83C94,5 103,14 103,25V83C103,94 94,103 83,103H25C14,103 5,94 5,83V25C5,14 14,5 25,5Z" fill="none" stroke-width="1.2" stroke="url(#relay-1-stroke)" />
+  <path d="M30,34H62.5C72,34 79,41 79,50C79,59 72,65 62.5,65H49L40,55H62.4C65.3,55 67.6,52.7 67.6,50C67.6,47.2 65.3,44.8 62.4,44.8H39.5Z" fill="url(#relay-2-fill)" />
+  <path d="M45,55H51C55,55 58,57 61,60L79,81H63C61,81 60,80 58,78L44,65H43Z" fill="url(#relay-3-fill)" />
+  <path d="M21,81L28,66C31.7,59 35,55 43,55H50C54,55 57,57 61,61L65,65H47C43.5,65 41,67 39.5,70L34,81Z" fill="url(#relay-4-fill)" />
+</svg>

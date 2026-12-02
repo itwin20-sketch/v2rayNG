@@ -5,10 +5,14 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.os.IBinder
+import android.os.Handler
+import android.os.Looper
 import androidx.core.app.NotificationCompat
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.core.CoreNativeManager
+import com.v2ray.ang.dto.PingMeasurement
+import com.v2ray.ang.dto.PingMethod
 import com.v2ray.ang.dto.RealPingEvent
 import com.v2ray.ang.dto.RealPingResult
 import com.v2ray.ang.dto.TestServiceMessage
@@ -29,6 +33,9 @@ class CoreTestService : Service() {
     }
 
     // manage active batch workers so each batch is independent and cancellable
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var destroyed = false
+    private var latestStartId = 0
     private val activeWorkers = ConcurrentHashMap<RealPingWorkerService, String>()
     private val cancelAction by lazy {
         val intent = Intent(this, CoreTestService::class.java).putExtra(
@@ -69,6 +76,8 @@ class CoreTestService : Service() {
      * Cleans up resources when the service is destroyed.
      */
     override fun onDestroy() {
+        destroyed = true
+        mainHandler.removeCallbacksAndMessages(null)
         LogUtil.i(AppConfig.TAG, "CoreTestService is being destroyed, cancelling ${activeWorkers.size} active workers")
         cancelWorkers()
         NotificationHelper.stopForeground(this)
@@ -90,6 +99,7 @@ class CoreTestService : Service() {
             getString(R.string.title_real_ping_all_server),
             cancelAction
         )
+        latestStartId = startId
         val message = intent?.serializable<TestServiceMessage>("content")
         if (message == null) {
             stopSelf(startId)
@@ -125,7 +135,7 @@ class CoreTestService : Service() {
                 onlyTcp = message.onlyTcp,
                 onEvent = { event ->
                     if (activeWorkers.containsKey(worker)) {
-                        handleWorkerEvent(event, message, requestId) { activeWorkers.remove(worker) }
+                        handleWorkerEvent(event, message, requestId, guidsList.size > 1) { activeWorkers.remove(worker) }
                     }
                 }
             )
@@ -138,8 +148,9 @@ class CoreTestService : Service() {
         }
     }
 
-    private fun handleWorkerEvent(event: RealPingEvent, message: TestServiceMessage, requestId: String, onWorkerDone: () -> Unit) {
+    private fun handleWorkerEvent(event: RealPingEvent, message: TestServiceMessage, requestId: String, batch: Boolean, onWorkerDone: () -> Unit) {
         when (event) {
+            is RealPingEvent.Row -> MessageHelper.sendMsg2UI(this, AppConfig.MSG_MEASURE_CONFIG_ROW, event, requestId)
             is RealPingEvent.Progress -> {
                 NotificationHelper.updateNotification(
                     channelType = NotificationChannelType.CORE_TEST,
@@ -151,21 +162,18 @@ class CoreTestService : Service() {
             }
 
             is RealPingEvent.Result -> {
-                MmkvManager.encodeServerTestDelayMillis(event.guid, event.delayMillis)
+                val method = if (message.onlyTcp) PingMethod.Tcp else PingMethod.Real
+                val delay = MmkvManager.recordServerPing(event.guid, event.network, method, event.delayMillis, event.measuredAt)
                 MessageHelper.sendMsg2UI(
                     this,
                     AppConfig.MSG_MEASURE_CONFIG_SUCCESS,
-                    RealPingResult(event.guid, event.delayMillis),
+                    RealPingResult(event.guid, delay, PingMeasurement.key(event.network, method), event.measuredAt),
                     requestId,
                 )
             }
 
             is RealPingEvent.Finish -> {
-                if (message.subscriptionId.isNotEmpty()) {
-                    if (MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_REMOVE_INVALID_AFTER_TEST, false)) {
-                        AngConfigManager.removeInvalidServer(message.subscriptionId)
-                    }
-
+                if (event.status == "0" && batch && !message.onlyTcp && message.subscriptionId.isNotEmpty()) {
                     if (MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_SORT_AFTER_TEST, false)) {
                         AngConfigManager.sortByTestResultsForSub(message.subscriptionId)
                     }
@@ -173,9 +181,11 @@ class CoreTestService : Service() {
 
                 MessageHelper.sendMsg2UI(this, AppConfig.MSG_MEASURE_CONFIG_FINISH, event.status, requestId)
                 onWorkerDone()
-                if (activeWorkers.isEmpty()) {
-                    NotificationHelper.stopForeground(this)
-                    stopSelf()
+                mainHandler.post {
+                    if (!destroyed && activeWorkers.isEmpty()) {
+                        // A queued start belongs to a newer Android start ID.
+                        stopSelfResult(latestStartId)
+                    }
                 }
             }
         }

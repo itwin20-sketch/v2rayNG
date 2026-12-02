@@ -67,3 +67,13 @@ V2rayNG/app/google-services.json
 # Ignore OS-specific files
 Thumbs.db
 .DS_Store
+
+# Local signing material, environment files, and portable RELAY backups
+.release-signing/
+*.keystore
+*.p12
+*.pfx
+.env
+.env.*
+!.env.example
+*.relay

@@ -1,6 +1,7 @@
 package com.v2ray.ang.ui.userasset
 
 import android.app.Application
+import com.tencent.mmkv.MMKV
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.dto.entities.AssetUrlCache
 import com.v2ray.ang.dto.entities.AssetUrlItem
@@ -11,11 +12,17 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.mockStatic
 import java.io.File
 import java.nio.file.Files
 
 class UserAssetViewModelTest {
-    private val viewModel = UserAssetViewModel(mock(Application::class.java))
+    private val viewModel = mockStatic(MMKV::class.java).use { mmkv ->
+        val settings = mock(MMKV::class.java)
+        mmkv.`when`<MMKV> { MMKV.mmkvWithID("SETTING", MMKV.MULTI_PROCESS_MODE) }
+            .thenReturn(settings)
+        UserAssetViewModel(mock(Application::class.java))
+    }
 
     @Test
     fun builtInIdentitySurvivesReloadAndSourceChange() {

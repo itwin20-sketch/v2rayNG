@@ -56,6 +56,8 @@ object SubscriptionInfoParser {
             title = title,
             supportUrl = support,
             webPageUrl = webPage,
+            trafficReported = fields?.keys?.containsAll(listOf("upload", "download")) == true,
+            quotaReported = fields?.containsKey("total") == true,
         )
     }
 
@@ -96,7 +98,7 @@ object SubscriptionInfoParser {
             val key = part.substring(0, separator).trim().lowercase(Locale.ROOT)
             val raw = part.substring(separator + 1).trim()
             val number = raw.toLongOrNull() ?: raw.toDoubleOrNull()?.takeIf { it.isFinite() }?.toLong()
-            if (number != null) result[key] = number.coerceAtLeast(0)
+            if (number != null && number >= 0) result[key] = number
         }
         return result.takeIf { it.isNotEmpty() }
     }
@@ -112,7 +114,7 @@ object SubscriptionInfoParser {
                 decodeBase64(value.substring(BASE64_PREFIX.length).trim())
 
             value.contains('%') ->
-                runCatching { URLDecoder.decode(value, "UTF-8") }.getOrDefault(value)
+                runCatching { URLDecoder.decode(value.replace("+", "%2B"), "UTF-8") }.getOrDefault(value)
 
             else -> value
         }

@@ -11,6 +11,7 @@ import com.v2ray.ang.AppConfig.GEOIP_PRIVATE
 import com.v2ray.ang.AppConfig.GEOSITE_PRIVATE
 import com.v2ray.ang.AppConfig.TAG_DIRECT
 import com.v2ray.ang.AppConfig.VPN
+import com.v2ray.ang.dto.PingMethod
 import com.v2ray.ang.dto.V2rayConfig
 import com.v2ray.ang.dto.entities.ProfileEntry
 import com.v2ray.ang.dto.entities.RulesetItem
@@ -34,11 +35,13 @@ import java.io.FileOutputStream
 import kotlin.random.Random
 
 object SettingsManager {
+    private const val LOCAL_PROXY_PORT_MIGRATED = "local_proxy_port_20808_migrated"
 
     @Volatile
     private var runtimeSocksPort: Int? = null
 
     fun initApp(context: Context) {
+        migrateLocalProxyPort()
         ensureDefaultSettings()
         //ensureDefaultSubscription()
         initRoutingRulesets(context)
@@ -47,13 +50,28 @@ object SettingsManager {
         migrateProxyChainProfileList()
     }
 
+    private fun migrateLocalProxyPort() {
+        if (MmkvManager.decodeSettingsBool(LOCAL_PROXY_PORT_MIGRATED)) return
+        val previous = MmkvManager.decodeSettingsString(AppConfig.PREF_SOCKS_PORT)
+        val replacement = localProxyPortUpgrade(previous)
+        if (replacement != null && !MmkvManager.encodeSettings(AppConfig.PREF_SOCKS_PORT, replacement)) {
+            LogUtil.w(AppConfig.TAG, "Failed to migrate the saved local proxy port")
+            return
+        }
+        if (!MmkvManager.encodeSettings(LOCAL_PROXY_PORT_MIGRATED, true)) {
+            LogUtil.w(AppConfig.TAG, "Failed to mark the local proxy port migration")
+        }
+    }
+
+    internal fun localProxyPortUpgrade(saved: String?): String? =
+        AppConfig.PORT_SOCKS.takeIf { saved?.trim()?.toIntOrNull() == AppConfig.LEGACY_PORT_SOCKS.toInt() }
+
     /**
      * Initialize routing rulesets.
      * @param context The application context.
      */
     private fun initRoutingRulesets(context: Context) {
-        val exist = MmkvManager.decodeRoutingRulesets()
-        if (exist.isNullOrEmpty()) {
+        if (MmkvManager.decodeSettingsString(AppConfig.PREF_ROUTING_RULESET) == null) {
             val rulesetList = getPresetRoutingRulesets(context)
             MmkvManager.encodeRoutingRulesets(rulesetList)
         }
@@ -65,7 +83,7 @@ object SettingsManager {
      * @param type The routing preset type.
      * @return A mutable list of RulesetItem.
      */
-    private fun getPresetRoutingRulesets(context: Context, type: RoutingType = RoutingType.WHITE): MutableList<RulesetItem>? {
+    private fun getPresetRoutingRulesets(context: Context, type: RoutingType = RoutingType.GLOBAL): MutableList<RulesetItem>? {
         val assets = Utils.readTextFromAssets(context, type.fileName)
         if (TextUtils.isEmpty(assets)) {
             return null
@@ -380,10 +398,15 @@ object SettingsManager {
         }
     }
 
-    /**
-     * Get real ping concurrency.
-     * @return The number of concurrent real-ping tests (clamped to 1..64).
-     */
+    fun getPingMethod(): PingMethod =
+        if (MmkvManager.decodeSettingsString(AppConfig.PREF_PING_METHOD) == PingMethod.Tcp.name) PingMethod.Tcp else PingMethod.Real
+
+    fun getPingTimeoutMillis(method: PingMethod): Int =
+        getPingTimeoutMillis(MmkvManager.decodeSettingsString(AppConfig.PREF_PING_TIMEOUT), method)
+
+    internal fun getPingTimeoutMillis(seconds: String?, method: PingMethod): Int =
+        (seconds?.toIntOrNull()?.coerceIn(1, 30) ?: if (method == PingMethod.Tcp) 1 else 24) * 1000
+
     fun getRealPingConcurrency(): Int {
         val value = MmkvManager.decodeSettingsString(AppConfig.PREF_REAL_PING_CONCURRENCY)?.toIntOrNull() ?: 16
         return value.coerceIn(1, 128)

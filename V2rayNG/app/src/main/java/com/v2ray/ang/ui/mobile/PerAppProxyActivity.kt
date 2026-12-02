@@ -16,6 +16,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -44,6 +47,7 @@ import com.v2ray.ang.ui.mobile.base.BaseComponentActivity
 import com.v2ray.ang.ui.mobile.compose.AppDivider
 import com.v2ray.ang.ui.mobile.compose.AppDropdownMenuItems
 import com.v2ray.ang.ui.mobile.compose.AppListItem
+import com.v2ray.ang.ui.mobile.compose.SettingsListItem
 import com.v2ray.ang.ui.mobile.compose.AppTopBar
 import com.v2ray.ang.ui.mobile.compose.ConfirmDialog
 import com.v2ray.ang.ui.mobile.compose.ItemDivider
@@ -75,6 +79,14 @@ class PerAppProxyActivity : BaseComponentActivity() {
         val blacklist by viewModel.blacklist.collectAsStateWithLifecycle()
         val perAppProxyEnabled by viewModel.perAppProxyEnabled.collectAsStateWithLifecycle()
         val bypassApps by viewModel.bypassApps.collectAsStateWithLifecycle()
+        val installed by viewModel.installed.collectAsStateWithLifecycle()
+        val presets by viewModel.presets.collectAsStateWithLifecycle()
+        var showPresets by rememberSaveable { mutableStateOf(false) }
+        if (showPresets) {
+            SmartAppPresetDialog(installed, presets, blacklist,
+                if (!perAppProxyEnabled) R.string.relay_app_all else if (bypassApps) R.string.relay_app_exclude else R.string.relay_app_include,
+                viewModel::savePresets, viewModel::applyPresets, { showPresets = false })
+        }
         val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
 
         PerAppProxyScreen(
@@ -84,13 +96,13 @@ class PerAppProxyActivity : BaseComponentActivity() {
             perAppProxyEnabled = perAppProxyEnabled,
             bypassApps = bypassApps,
             searchQuery = searchQuery,
+            onPresets = { showPresets = true },
             onBackClick = { finish() },
-            onPerAppProxyChanged = { viewModel.setPerAppProxyEnabled(it) },
-            onBypassAppsChanged = { viewModel.setBypassAppsEnabled(it) },
+            onModeSelected = viewModel::setMode,
             onToggleApp = { viewModel.toggle(it) },
             onSearch = { viewModel.filterApps(it) },
-            onSelectAll = { viewModel.selectAll() },
-            onInvertSelection = { viewModel.invertSelection() },
+            onSelectAll = viewModel::selectAll,
+            onInvertSelection = viewModel::invertSelection,
             onSelectProxyAuto = { viewModel.selectProxyAppAuto() },
             onImportProxyApp = { viewModel.importProxyApp() },
             onExportProxyApp = { viewModel.exportProxyApp() }
@@ -107,16 +119,22 @@ fun PerAppProxyScreen(
     bypassApps: Boolean,
     searchQuery: String,
     onBackClick: () -> Unit,
-    onPerAppProxyChanged: (Boolean) -> Unit,
-    onBypassAppsChanged: (Boolean) -> Unit,
+    onPresets: () -> Unit = {},
+    onModeSelected: (String) -> Unit,
     onToggleApp: (String) -> Unit,
     onSearch: (String) -> Unit,
-    onSelectAll: () -> Unit,
-    onInvertSelection: () -> Unit,
+    onSelectAll: (List<String>) -> Unit,
+    onInvertSelection: (List<String>) -> Unit,
     onSelectProxyAuto: () -> Unit,
     onImportProxyApp: () -> Unit,
     onExportProxyApp: () -> Unit
 ) {
+    var showSystem by rememberSaveable { mutableStateOf(false) }
+    var packageNames by rememberSaveable { mutableStateOf(false) }
+    val visibleApps = remember(apps, showSystem, blacklist) {
+        apps.filter { showSystem || !it.isSystemApp || it.packageName in blacklist }
+            .sortedByDescending { it.packageName in blacklist }
+    }
     var showSearch by rememberSaveable { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
     var showInfoDialog by rememberSaveable { mutableStateOf(false) }
@@ -164,8 +182,8 @@ fun PerAppProxyScreen(
                             AppDropdownMenuItems(PerAppMenuAction.entries, { it.labelRes }) { action ->
                                 showMenu = false
                                 when (action) {
-                                    PerAppMenuAction.SelectAll -> onSelectAll()
-                                    PerAppMenuAction.InvertSelection -> onInvertSelection()
+                                    PerAppMenuAction.SelectAll -> onSelectAll(visibleApps.map(AppInfo::packageName))
+                                    PerAppMenuAction.InvertSelection -> onInvertSelection(visibleApps.map(AppInfo::packageName))
                                     PerAppMenuAction.SelectProxyApps -> onSelectProxyAuto()
                                     PerAppMenuAction.ImportSelection -> onImportProxyApp()
                                     PerAppMenuAction.ExportSelection -> onExportProxyApp()
@@ -182,66 +200,35 @@ fun PerAppProxyScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                color = MaterialTheme.colorScheme.surface
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceEvenly
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text(
-                            text = stringResource(R.string.per_app_proxy_settings_enable),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Switch(
-                            checked = perAppProxyEnabled,
-                            modifier = Modifier.scale(0.65f),
-                            onCheckedChange = onPerAppProxyChanged,
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = MaterialTheme.colorScheme.onSecondary,
-                                checkedTrackColor = MaterialTheme.colorScheme.secondary
-                            )
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(16.dp))
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text(
-                            text = stringResource(R.string.switch_bypass_apps_mode),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Switch(
-                            checked = bypassApps,
-                            modifier = Modifier.scale(0.65f),
-                            onCheckedChange = onBypassAppsChanged,
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = MaterialTheme.colorScheme.onSecondary,
-                                checkedTrackColor = MaterialTheme.colorScheme.secondary
-                            )
-                        )
-                    }
-                    IconButton(onClick = onInfoClick) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_about_24dp),
-                            contentDescription = stringResource(R.string.acc_per_app_proxy_information),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    SettingsListItem(
+                        title = stringResource(R.string.relay_app_mode),
+                        entries = listOf(R.string.relay_app_all, R.string.relay_app_include, R.string.relay_app_exclude)
+                            .map { stringResource(it) },
+                        values = listOf("all", "include", "exclude"),
+                        selectedValue = if (!perAppProxyEnabled) "all" else if (bypassApps) "exclude" else "include",
+                        onSelected = onModeSelected,
+                    )
                 }
+                IconButton(onClick = onInfoClick) {
+                    Icon(painterResource(R.drawable.ic_about_24dp),
+                        stringResource(R.string.acc_per_app_proxy_information))
+                }
+            }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.relay_apps_selected, blacklist.size), Modifier.weight(1f),
+                    style = MaterialTheme.typography.labelLarge)
+                TextButton(onClick = onPresets, enabled = !isLoading) {
+                    Text(stringResource(R.string.relay_apps_presets))
+                }
+            }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(showSystem, { showSystem = !showSystem },
+                    { Text(stringResource(R.string.relay_apps_system)) }, modifier = Modifier.weight(1f))
+                FilterChip(packageNames, { packageNames = !packageNames },
+                    { Text(stringResource(R.string.relay_apps_package_names)) }, modifier = Modifier.weight(1f))
             }
             AppDivider()
 
@@ -252,13 +239,24 @@ fun PerAppProxyScreen(
                     .verticalScrollbar(listState),
                 contentPadding = NavigationBarsBottomPadding()
             ) {
-                items(items = apps, key = { it.packageName }) { app ->
+                if (isLoading && apps.isEmpty()) item {
+                    Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        CircularProgressIndicator(Modifier.width(18.dp), strokeWidth = 2.dp)
+                        Text(stringResource(R.string.relay_apps_loading))
+                    }
+                }
+                if (visibleApps.isEmpty() && !isLoading) item {
+                    Text(stringResource(R.string.relay_apps_empty), Modifier.padding(16.dp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                items(items = visibleApps, key = { it.packageName }) { app ->
                     val checked = blacklist.contains(app.packageName)
                     AppListItem(
                         appName = app.appName,
                         packageName = app.packageName,
                         icon = null,
                         checked = checked,
+                        showPackageName = packageNames,
                         onCheckedChange = { onToggleApp(app.packageName) }
                     )
                     ItemDivider()

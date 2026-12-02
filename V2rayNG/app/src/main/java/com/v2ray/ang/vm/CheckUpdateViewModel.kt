@@ -1,59 +1,103 @@
 package com.v2ray.ang.vm
 
 import android.app.Application
-import com.v2ray.ang.AppConfig
+import androidx.lifecycle.viewModelScope
 import com.v2ray.ang.BuildConfig
-import com.v2ray.ang.R
-import com.v2ray.ang.core.CoreNativeManager
 import com.v2ray.ang.dto.CheckUpdateResult
-import com.v2ray.ang.handler.MmkvManager
-import com.v2ray.ang.handler.UpdateCheckerManager
-import com.v2ray.ang.util.LogUtil
-import kotlinx.coroutines.flow.MutableStateFlow
+import com.v2ray.ang.handler.RelayUpdateSchedule
+import com.v2ray.ang.handler.RelayUpdateSnapshot
 import kotlinx.coroutines.flow.StateFlow
+import com.v2ray.ang.handler.UpdateCheckerManager
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+
+internal data class RelayDownload(
+    val loaded: Long = 0,
+    val total: Long = -1,
+    val file: File? = null,
+    val error: String? = null,
+)
 
 class CheckUpdateViewModel(application: Application) : BaseViewModel(application) {
+    private val _snapshot = MutableStateFlow<RelayUpdateSnapshot?>(RelayUpdateSchedule.snapshot())
+    internal val snapshot: StateFlow<RelayUpdateSnapshot?> = _snapshot.asStateFlow()
+    private val _automatic = MutableStateFlow<Boolean>(RelayUpdateSchedule.automatic())
+    internal val automatic: StateFlow<Boolean> = _automatic.asStateFlow()
+    private val _download = MutableStateFlow<RelayDownload?>(null)
+    internal val download = _download.asStateFlow()
+    private var transfer: Job? = null
 
-    private val _checkPreRelease = MutableStateFlow(
-        MmkvManager.decodeSettingsBool(AppConfig.PREF_CHECK_UPDATE_PRE_RELEASE, false)
-    )
-    val checkPreRelease: StateFlow<Boolean> = _checkPreRelease.asStateFlow()
-
-    private val _updateResult = MutableStateFlow<CheckUpdateResult?>(null)
-    val updateResult: StateFlow<CheckUpdateResult?> = _updateResult.asStateFlow()
-
-    private val _showUpdateDialog = MutableStateFlow(false)
-    val showUpdateDialog: StateFlow<Boolean> = _showUpdateDialog.asStateFlow()
-
-    val versionText: String by lazy {
-        val libVersion = CoreNativeManager.getLibVersion()
-        "v${BuildConfig.VERSION_NAME} ($libVersion)"
-    }
-
-    fun toggleCheckPreRelease(enabled: Boolean) {
-        _checkPreRelease.value = enabled
-        MmkvManager.encodeSettings(AppConfig.PREF_CHECK_UPDATE_PRE_RELEASE, enabled)
+    fun setAutomatic(enabled: Boolean) {
+        _automatic.value = enabled
+        viewModelScope.launch { RelayUpdateSchedule.sync(app, enabled) }
     }
 
     fun checkForUpdates() {
-        launchLoading {
+        if (isLoading.value || transfer?.isActive == true) return
+        cancelDownload()
+        launchLoading { _snapshot.value = RelayUpdateSchedule.check(app, manual = true) }
+    }
+
+    fun skip(version: String) {
+        cancelDownload()
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { RelayUpdateSchedule.skip(version) }
+            val previous = _snapshot.value
+            _snapshot.value = previous?.copy(result = previous.result.copy(hasUpdate = false, error = "skipped"))
+        }
+    }
+
+    internal fun download(update: CheckUpdateResult) {
+        if (transfer?.isActive == true) return
+        val old = _download.value?.file
+        _download.value = RelayDownload(total = update.size)
+        transfer = viewModelScope.launch {
             try {
-                val result = UpdateCheckerManager.checkForUpdate(_checkPreRelease.value)
-                if (result.hasUpdate) {
-                    _updateResult.value = result
-                    _showUpdateDialog.value = true
-                } else {
-                    toastSuccess(R.string.update_already_latest_version)
+                val file = withContext(Dispatchers.IO) {
+                    old?.delete()
+                    UpdateCheckerManager.download(app, update) { loaded, total ->
+                        _download.value = RelayDownload(loaded, total)
+                    }
                 }
-            } catch (e: Exception) {
-                LogUtil.e(AppConfig.TAG, "Failed to check for updates", e)
-                toastError(R.string.toast_failure)
+                _download.value = _download.value?.copy(file = file)
+            } catch (cancelled: CancellationException) {
+                _download.value = null
+                throw cancelled
+            } catch (error: Exception) {
+                _download.value = RelayDownload(error = when (error) {
+                    is UpdateCheckerManager.NoSpace -> "space"
+                    is UpdateCheckerManager.Rejected -> "rejected"
+                    else -> "download"
+                })
             }
         }
     }
 
-    fun dismissUpdateDialog() {
-        _showUpdateDialog.value = false
+    fun cancelDownload() {
+        transfer?.cancel()
+        val file = _download.value?.file
+        _download.value = null
+        if (file != null) viewModelScope.launch(Dispatchers.IO) { file.delete() }
     }
+
+    internal suspend fun verifiedFile(): File? = withContext(Dispatchers.IO) {
+        val file = _download.value?.file ?: return@withContext null
+        val release = _snapshot.value?.result ?: return@withContext null
+        try {
+            UpdateCheckerManager.verifyArtifact(app, file, release)
+            file
+        } catch (error: Exception) {
+            file.delete()
+            _download.value = RelayDownload(error = "rejected")
+            null
+        }
+    }
+
+    val version = BuildConfig.VERSION_NAME
 }

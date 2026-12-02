@@ -19,7 +19,7 @@ object MasqueFmt : FmtBase() {
 
         getItemFormQuery(config, queryParam)
 
-        config.remarks = Utils.decodeURIComponent(uri.fragment.orEmpty()).let { it.ifEmpty { "none" } }
+        config.remarks = Utils.decodeURIComponent(uri.rawFragment.orEmpty()).let { it.ifEmpty { "none" } }
         config.server = uri.idnHost
         config.serverPort = uri.port.toString()
         config.secretKey = uri.userInfo.orEmpty()

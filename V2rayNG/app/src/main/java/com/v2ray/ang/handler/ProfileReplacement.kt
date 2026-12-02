@@ -1,9 +1,41 @@
 package com.v2ray.ang.handler
 
+import com.google.gson.JsonParser
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.extension.isGroupType
 
 internal object ProfileReplacement {
+    fun sameRawPayload(previous: String?, incoming: String?): Boolean {
+        if (previous == incoming) return true
+        if (previous == null || incoming == null) return false
+        if (!previous.trimStart().startsWith('{') || !incoming.trimStart().startsWith('{')) return false
+        return runCatching { JsonParser.parseString(previous) == JsonParser.parseString(incoming) }.getOrDefault(false)
+    }
+
+
+    /** Match unchanged payloads one to one so their GUIDs and measurements can survive a refresh. */
+    fun unchangedProfileIds(
+        previous: Map<String, ProfileItem?>,
+        incoming: Map<String, ProfileItem>,
+        rawMatches: (String, String) -> Boolean,
+    ): Map<String, String> {
+        val oldByPayload = mutableMapOf<ProfileItem, MutableList<String>>()
+        previous.forEach { (guid, profile) ->
+            if (profile != null && !profile.configType.isGroupType()) {
+                oldByPayload.getOrPut(profile.copy(addedTime = 0)) { mutableListOf() }.add(guid)
+            }
+        }
+        return buildMap {
+            incoming.forEach { (guid, profile) ->
+                val matches = oldByPayload[profile.copy(addedTime = 0)]
+                val match = matches?.firstOrNull { rawMatches(it, guid) }
+                if (match != null) {
+                    put(guid, match)
+                    matches.remove(match)
+                }
+            }
+        }
+    }
 
     /**
      * Finds the profile that should become selected after publishing a replacement batch.

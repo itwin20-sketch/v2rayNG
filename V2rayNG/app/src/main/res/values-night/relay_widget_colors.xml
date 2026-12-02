@@ -1,0 +1,7 @@
+<resources>
+    <color name="relay_widget_surface">#1D2026</color>
+    <color name="relay_widget_text">#E5E7EB</color>
+    <color name="relay_widget_secondary">#A0A6B2</color>
+    <color name="relay_widget_action">#A9A6D0</color>
+    <color name="relay_widget_connected">#73AC9F</color>
+</resources>
