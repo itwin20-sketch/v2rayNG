@@ -8,10 +8,7 @@ import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
@@ -19,15 +16,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
-import com.v2ray.ang.ui.mobile.compose.GlassCardShape
 import com.v2ray.ang.ui.mobile.compose.LocalDarkTheme
 import com.v2ray.ang.ui.mobile.compose.SelectListDialog
 import com.v2ray.ang.ui.mobile.compose.glassPalette
-import com.v2ray.ang.ui.mobile.compose.softAccentSurface
 import com.v2ray.ang.ui.mobile.compose.rememberReducedGlassEffects
 import com.v2ray.ang.ui.mobile.main.MainAction
 import com.v2ray.ang.ui.mobile.main.component.GlassConnectionProfiles
@@ -97,7 +91,10 @@ internal enum class RelaySettingsCategory(
     val browserUrl: String? = null,
 ) {
     Privacy(R.string.relay_lock_privacy, R.drawable.ic_privacy_24dp, 0xFF116B65, 0xFF82C9BD),
-    Interface(R.string.relay_interface, R.drawable.ic_settings_24dp, 0xFF2B5786, 0xFF9BBCE1),
+    Density(R.string.relay_catalog_density, R.drawable.ic_nav_servers_24dp, 0xFF2B5786, 0xFF9BBCE1),
+    Gestures(R.string.relay_appearance_gestures_widgets, R.drawable.ic_settings_24dp, 0xFF2B5786, 0xFF9BBCE1),
+    Doctor(R.string.doctor_title, R.drawable.ic_stopwatch_24dp, 0xFF286378, 0xFF93C5D6),
+    Interface(R.string.relay_appearance_theme_colors, R.drawable.ic_settings_24dp, 0xFF2B5786, 0xFF9BBCE1),
     Vpn(R.string.relay_vpn, R.drawable.ic_privacy_24dp, 0xFF116B65, 0xFF82C9BD),
     Routing(R.string.relay_routing, R.drawable.ic_routing_24dp, 0xFF5D4D8C, 0xFFBEB1E0),
     Apps(R.string.relay_apps, R.drawable.ic_per_apps_24dp, 0xFF356747, 0xFFA1C8AA),
@@ -163,6 +160,7 @@ class SettingsActivity : DockedSectionActivity() {
                         return@RelaySettingsGrid
                     }
                     val activity = when (item) {
+                        RelaySettingsCategory.Doctor -> DiagnosticsActivity::class.java
                         RelaySettingsCategory.Routing -> RoutingSettingActivity::class.java
                         RelaySettingsCategory.Apps -> PerAppProxyActivity::class.java
                         RelaySettingsCategory.Backup -> BackupActivity::class.java
@@ -313,56 +311,41 @@ private fun RelaySettingsGrid(onBack: () -> Unit, onSelect: (RelaySettingsCatego
     val view = LocalView.current
     val dark = LocalDarkTheme.current
     val palette = glassPalette(dark)
-    val cardPalette = palette.copy(surfaceBottom = androidx.compose.ui.graphics.lerp(palette.surfaceTop, palette.surfaceBottom, 0.4f))
+    val groups = with(RelaySettingsCategory) {
+        listOf(
+            R.string.relay_settings_main_group to listOf(Vpn, Smart, Apps, Routing),
+            R.string.relay_settings_appearance_group to listOf(Interface, Density, Gestures),
+            R.string.relay_settings_tools_group to listOf(Ping, Doctor, Speedtest, ConnectionCheck, MyIp, DnsCheck),
+            R.string.relay_settings_system_group to listOf(Backup, Privacy, Battery, Update, Core, Advanced, About),
+        )
+    }
     Column(Modifier.fillMaxSize()) {
         GlassSectionHeader(stringResource(R.string.title_settings), onBack)
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val columns = if (maxWidth >= 320.dp && LocalDensity.current.fontScale <= 1.25f) 2 else 1
-            Column(
-                Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                RelaySettingsCategory.entries.groupBy { it.browserUrl != null }.forEach { (tools, items) ->
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (tools) Text(
-                            stringResource(R.string.relay_tool_title), Modifier.padding(horizontal = 6.dp),
-                            color = palette.foreground, style = MaterialTheme.typography.titleSmall,
-                        )
-                        items.chunked(columns).forEach { row ->
-                            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                row.forEach { category ->
-                                    Row(
-                                        Modifier.weight(1f).fillMaxHeight().softAccentSurface(cardPalette, GlassCardShape)
-                                            .clickable(role = Role.Button) {
-                                                if (category.browserUrl != null) relayHaptic(view)
-                                                onSelect(category)
-                                            }
-                                            .heightIn(min = if (tools) 60.dp else 52.dp)
-                                            .padding(horizontal = 10.dp, vertical = if (tools) 4.dp else 8.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    ) {
-                                        Icon(painterResource(category.icon), null, Modifier.size(21.dp),
-                                            tint = Color(if (dark) category.darkTint else category.lightTint))
-                                        val label = when (category) {
-                                            RelaySettingsCategory.Apps -> R.string.relay_tile_apps
-                                            RelaySettingsCategory.Advanced -> R.string.relay_tile_advanced
-                                            RelaySettingsCategory.Backup -> R.string.relay_tile_backup
-                                            RelaySettingsCategory.Battery -> R.string.relay_tile_battery
-                                            else -> category.label
-                                        }
-                                        Text(stringResource(label), Modifier.weight(1f), color = palette.foreground,
-                                            style = MaterialTheme.typography.bodyMedium)
-                                    }
-                                }
-                            }
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            groups.forEach { (label, items) ->
+                GlassPreferenceGroup(stringResource(label)) {
+                    items.forEach { category ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable(role = Role.Button) {
+                                if (category.browserUrl != null) relayHaptic(view)
+                                onSelect(category)
+                            }.heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Icon(painterResource(category.icon), null, Modifier.size(20.dp),
+                                tint = Color(if (dark) category.darkTint else category.lightTint))
+                            Text(stringResource(category.label), Modifier.weight(1f), color = palette.foreground,
+                                style = MaterialTheme.typography.bodyMedium)
                         }
-                        if (tools) Text(stringResource(R.string.relay_tool_browser_route),
-                            Modifier.padding(horizontal = 6.dp, vertical = 2.dp), color = palette.secondary,
-                            style = MaterialTheme.typography.bodySmall)
                     }
+                    if (label == R.string.relay_settings_tools_group) Text(stringResource(R.string.relay_tool_browser_route),
+                        Modifier.padding(horizontal = 12.dp, vertical = 5.dp), color = palette.secondary,
+                        style = MaterialTheme.typography.bodySmall)
                 }
             }
+            NavigationBarsSpacer()
         }
     }
 }
@@ -543,11 +526,7 @@ internal fun SettingsScreen(
                         checked = browser.hideUnavailable, onCheckedChange = { storedPolicy = browser.copy(hideUnavailable = it).encode() })
                 }
             }
-            if (category == RelaySettingsCategory.Interface) GlassPreferenceGroup(
-                title = stringResource(R.string.title_ui_settings)
-            ) {
-                com.v2ray.ang.ui.mobile.main.component.ControlPanelPreference()
-                com.v2ray.ang.ui.mobile.compose.AccentPicker()
+            if (category == RelaySettingsCategory.Density) GlassPreferenceGroup(stringResource(R.string.relay_catalog_density)) {
                 var compactCatalog by rememberMmkvBool(AppConfig.PREF_RELAY_COMPACT_CATALOG)
                 SettingsListItem(
                     title = stringResource(R.string.relay_catalog_density),
@@ -556,6 +535,8 @@ internal fun SettingsScreen(
                     selectedValue = if (compactCatalog) "compact" else "standard",
                     onSelected = { compactCatalog = it == "compact" },
                 )
+            }
+            if (category == RelaySettingsCategory.Gestures) GlassPreferenceGroup(stringResource(R.string.relay_appearance_gestures_widgets)) {
                 val tabSwipes by SettingsChangeManager.tabSwipes.collectAsStateWithLifecycle()
                 SettingsSwitchItem(title = stringResource(R.string.relay_tab_swipes), checked = tabSwipes ?: MmkvManager.decodeSettingsBool(AppConfig.PREF_RELAY_TAB_SWIPES, true),
                     onCheckedChange = SettingsChangeManager::setTabSwipes)
@@ -565,6 +546,14 @@ internal fun SettingsScreen(
                 var haptics by rememberMmkvBool(AppConfig.PREF_RELAY_HAPTICS, true)
                 SettingsSwitchItem(title = stringResource(R.string.relay_haptics),
                     checked = haptics, onCheckedChange = { haptics = it })
+                Text(stringResource(R.string.relay_settings_widget_hint), Modifier.padding(12.dp),
+                    style = MaterialTheme.typography.bodySmall)
+            }
+            if (category == RelaySettingsCategory.Interface) GlassPreferenceGroup(
+                title = stringResource(R.string.title_ui_settings)
+            ) {
+                com.v2ray.ang.ui.mobile.main.component.ControlPanelPreference()
+                com.v2ray.ang.ui.mobile.compose.AccentPicker()
                 SettingsSwitchItem(
                     title = stringResource(R.string.title_pref_speed_enabled),
                     summary = stringResource(R.string.summary_pref_speed_enabled),

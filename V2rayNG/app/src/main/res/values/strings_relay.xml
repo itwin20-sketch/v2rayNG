@@ -426,4 +426,11 @@
     <string name="relay_widget_off">Off</string>
     <string name="relay_widget_paused_short">Paused</string>
     <string name="relay_widget_starting_short">Starting</string>
+    <string name="relay_settings_main_group">Essentials</string>
+    <string name="relay_settings_appearance_group">Appearance</string>
+    <string name="relay_settings_tools_group">Tools</string>
+    <string name="relay_settings_system_group">System</string>
+    <string name="relay_appearance_gestures_widgets">Gestures and widgets</string>
+    <string name="relay_appearance_theme_colors">Theme and colors</string>
+    <string name="relay_settings_widget_hint">Add RELAY widgets from the Android home-screen widget menu.</string>
 </resources>

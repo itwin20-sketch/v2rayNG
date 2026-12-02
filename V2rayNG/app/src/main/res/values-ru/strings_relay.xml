@@ -428,4 +428,11 @@
     <string name="relay_widget_off">Выкл.</string>
     <string name="relay_widget_paused_short">Пауза</string>
     <string name="relay_widget_starting_short">Запуск</string>
+    <string name="relay_settings_main_group">Основные</string>
+    <string name="relay_settings_appearance_group">Оформление</string>
+    <string name="relay_settings_tools_group">Инструменты</string>
+    <string name="relay_settings_system_group">Система</string>
+    <string name="relay_appearance_gestures_widgets">Жесты и виджеты</string>
+    <string name="relay_appearance_theme_colors">Тема и цвета</string>
+    <string name="relay_settings_widget_hint">Добавляйте виджеты RELAY через меню виджетов на рабочем столе Android.</string>
 </resources>
