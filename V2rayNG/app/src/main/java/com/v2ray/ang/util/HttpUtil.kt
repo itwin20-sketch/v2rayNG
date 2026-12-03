@@ -151,8 +151,8 @@ object HttpUtil {
      */
     internal fun isAllowedSubscriptionUrl(url: HttpUrl, allowInsecure: Boolean): Boolean =
         url.isHttps || allowInsecure || url.host == "::1" ||
-            Utils.isIpv4Address(url.host) && (url.host.startsWith("127.") ||
-                AppConfig.PRIVATE_IP_LIST.any { Utils.isIpInCidr(url.host, it) })
+            Utils.isIpInCidr(url.host, "127.0.0.0/8") ||
+            AppConfig.PRIVATE_IP_LIST.any { Utils.isIpInCidr(url.host, it) }
 
     internal fun isAllowedSubscriptionRedirect(from: HttpUrl, to: HttpUrl, allowInsecure: Boolean): Boolean =
         (!from.isHttps || to.isHttps) && isAllowedSubscriptionUrl(to, allowInsecure)
