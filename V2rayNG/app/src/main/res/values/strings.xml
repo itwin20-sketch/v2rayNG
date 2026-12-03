@@ -812,4 +812,5 @@
     <string name="relay_preview_server">Netherlands</string>
     <string name="relay_preview_protocol">VLESS · REALITY</string>
     <string name="relay_fragment_search">Fragmentation and Noise</string>
+    <string name="relay_catalog_maintenance">Catalog maintenance</string>
 </resources>
