@@ -109,8 +109,6 @@ internal val relaySettingsParameters = listOf(
     RelaySettingMatch(RelaySettingsCategory.Advanced, R.string.relay_diagnostics),
     RelaySettingMatch(RelaySettingsCategory.FontSize, R.string.relay_font_size),
     RelaySettingMatch(RelaySettingsCategory.ControlPanel, R.string.relay_control_panel),
-    RelaySettingMatch(RelaySettingsCategory.Privacy, R.string.relay_lock_timeout),
-    RelaySettingMatch(RelaySettingsCategory.Privacy, R.string.relay_lock_now),
     RelaySettingMatch(RelaySettingsCategory.Privacy, R.string.relay_secure_screen),
 )
 

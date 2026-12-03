@@ -203,26 +203,18 @@ class SettingsActivity : DockedSectionActivity() {
                         Column(Modifier.fillMaxSize()) {
                             GlassSectionHeader(stringResource(selected.label), goBack)
                             Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
-                                GlassPreferenceGroup(stringResource(R.string.relay_lock_title)) {
-                                    val intervals = listOf(-1) + com.v2ray.ang.ui.mobile.base.SmartLock.intervals
-                                    SettingsListItem(
-                                        title = stringResource(R.string.relay_lock_timeout),
-                                        entries = listOf(R.string.relay_lock_off, R.string.relay_lock_immediate, R.string.relay_lock_one,
-                                            R.string.relay_vpn_pause_five, R.string.relay_vpn_pause_fifteen).map { stringResource(it) },
-                                        values = intervals.map(Int::toString),
-                                        selectedValue = timeout.toString(),
-                                        onSelected = { value ->
+                                if (timeout >= 0) GlassPreferenceGroup(stringResource(R.string.relay_lock_title)) {
+                                    SettingsSwitchItem(
+                                        title = stringResource(R.string.relay_lock_title), checked = true,
+                                        onCheckedChange = {
                                             authenticateSmartLock {
-                                                com.v2ray.ang.ui.mobile.base.SmartLock.save(value.toInt())
-                                                com.v2ray.ang.ui.mobile.base.SmartLock.unlock()
+                                                com.v2ray.ang.ui.mobile.base.SmartLock.save(-1)
                                                 com.v2ray.ang.AngApplication.application.refreshScreenProtection()
                                             }
                                         },
                                     )
                                     SettingsMenuItem(title = stringResource(R.string.relay_lock_now),
                                         onClick = { com.v2ray.ang.ui.mobile.base.SmartLock.lock() })
-                                    Text(stringResource(R.string.relay_lock_description), Modifier.padding(12.dp),
-                                        style = MaterialTheme.typography.bodySmall)
                                 }
                                 GlassPreferenceGroup(stringResource(R.string.relay_privacy)) {
                                     var secure by remember { mutableStateOf(MmkvManager.decodeSettingsBool(AppConfig.PREF_RELAY_SECURE_SCREEN, false)) }
