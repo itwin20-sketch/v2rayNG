@@ -28,13 +28,13 @@ RELAY — личный бесплатный некоммерческий open-so
 ## Техническая информация
 
 - [Релизы RELAY](https://github.com/itwin20-sketch/v2rayNG/releases)
-- [Релиз 1.9.4, примечания и контрольная сумма SHA-256](https://github.com/itwin20-sketch/v2rayNG/releases/tag/relay-v1.9.4)
-- [Исходники версии 1.9.4](https://github.com/itwin20-sketch/v2rayNG/tree/relay-v1.9.4)
-- [Ветка разработки версии 1.9.4](https://github.com/itwin20-sketch/v2rayNG/tree/feature/relay-v1.9.4-smart-cleanup)
+- [Релиз 2.0.0, примечания и контрольная сумма SHA-256](https://github.com/itwin20-sketch/v2rayNG/releases/tag/relay-v2.0.0)
+- [Исходники версии 2.0.0](https://github.com/itwin20-sketch/v2rayNG/tree/relay-v2.0.0)
+- [Ветка разработки версии 2.0.0](https://github.com/itwin20-sketch/v2rayNG/tree/feature/relay-v2.0.0-stable-edition)
 
-Последний проверенный опубликованный релиз: **1.9.4**, ARM64, пакет `com.v2ray.ang.glass`, код версии `4000800`.
+Последний проверенный опубликованный релиз: **2.0.0**, ARM64, пакет `com.v2ray.ang.glass`, код версии `4000804`.
 
-Ветка `master` содержит актуальный код RELAY на базе стабильной версии 1.9.4. Каждый опубликованный APK связан с соответствующим тегом релиза.
+Ветка `master` содержит актуальный код RELAY на базе стабильной версии 2.0.0. Каждый опубликованный APK связан с соответствующим тегом релиза.
 
 [Скриншоты приложения](docs/screenshots/README.md) · [Сопровождение веток, релизов и OTA](docs/repository-maintenance.md)
 
@@ -44,13 +44,15 @@ Smart Ping 2.0 разделяет проверки TCP и прокси, хран
 
 VPN Doctor 2.0 показывает маршрут проверки, причины сбоя и рекомендации. Диагностический отчёт включает обезличенные данные. [Сценарии диагностики](docs/vpn-doctor-2.md)
 
-Smart Update Fix проверяет дополнительный источник GitHub и сокращает кеш результата «обновлений нет» до шести часов. С версии 1.9.3 релиз доступен через OTA. Для перехода с 1.9.4 Preview установите подписанный APK поверх текущего приложения. Измерение энергопотребления продолжается.
+Smart Update Fix проверяет дополнительный источник GitHub и сокращает кеш результата «обновлений нет» до шести часов. Обновление с версий 1.9.3 и 1.9.4 доступно через OTA. Стабильный выпуск использует тот же APK, что и Release Candidate. Измерение энергопотребления продолжается.
 
 ### Статус и известные ограничения
 
 Работа VPN Doctor на отдельных конфигурациях не подтверждена. Новая активация Smart Lock недоступна. Проверка переноса резервной копии на другое устройство ещё не завершена.
 
 Не публикуйте конфигурации, ключи, адреса серверов, ссылки подписок или резервные копии в открытых обсуждениях.
+
+[Исходники и инструкция сборки Xray ARM64](https://github.com/itwin20-sketch/v2rayNG/tree/relay-v2.0.0/experiments/xray-dependencies)
 
 ## План разработки
 
@@ -77,12 +79,14 @@ RELAY is an independent, free, non-commercial, open-source Android client derive
 Features include network-specific Wi-Fi and mobile profiles, Smart Connect, Smart Backup, connection diagnostics, routing, customizable appearance, widgets and connection controls. Smart Ping 2.0 separates TCP and proxy results, keeps Wi-Fi and cellular history separate, and adds Connection Score and reliability sorting. The update banner reports download progress, speed, and estimated time remaining. VPN Doctor 2.0 labels probe routes and provides an anonymized report.
 
 - [Release notes and published versions](https://github.com/itwin20-sketch/v2rayNG/releases)
-- [Source for version 1.9.4](https://github.com/itwin20-sketch/v2rayNG/tree/relay-v1.9.4)
+- [Source for version 2.0.0](https://github.com/itwin20-sketch/v2rayNG/tree/relay-v2.0.0)
 - [Screenshots](docs/screenshots/README.md) · [Repository and OTA maintenance](docs/repository-maintenance.md)
 
-The current stable release is 1.9.4 Smart Cleanup & Battery Optimization (ARM64, version code 4000800). OTA is available from 1.9.3. From 1.9.4 Preview, install the signed APK over the existing app. Battery testing is ongoing.
+The current stable release is 2.0.0 Stable Edition (ARM64, version code 4000804). OTA is available from 1.9.3 and 1.9.4. The stable release uses the same APK as the Release Candidate. Battery testing is ongoing.
 
 VPN Doctor remains unverified on some configurations. New Smart Lock activation is unavailable. Cross-device backup restoration is not yet fully verified.
+
+[ARM64 Xray sources and build instructions](https://github.com/itwin20-sketch/v2rayNG/tree/relay-v2.0.0/experiments/xray-dependencies)
 
 The roadmap is 1.9.3 Smart Simplicity, 1.9.4 Smart Cleanup & Battery Optimization, and 2.0.0 Stable Edition. VPN Doctor and Smart Lock work is deferred. Quick Profiles, Smart History, standalone Smart DNS, and Delta Update are outside the required roadmap.
 

@@ -34,6 +34,7 @@ import com.v2ray.ang.ui.mobile.compose.AppTopBar
 import com.v2ray.ang.ui.mobile.compose.NavigationBarsBottomPadding
 import com.v2ray.ang.ui.mobile.compose.SettingsSwitchItem
 import com.v2ray.ang.ui.mobile.compose.verticalScrollbar
+import com.v2ray.ang.handler.TaskerCommandAuthorization
 import com.v2ray.ang.vm.TaskerViewModel
 
 data class TaskerItem(
@@ -47,6 +48,12 @@ class TaskerActivity : BaseComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (callingPackage != TaskerCommandAuthorization.TASKER_PACKAGE ||
+            intent.action != TaskerCommandAuthorization.EDIT_ACTION
+        ) {
+            finish()
+            return
+        }
         viewModel.loadTaskerConfig(intent)
     }
 

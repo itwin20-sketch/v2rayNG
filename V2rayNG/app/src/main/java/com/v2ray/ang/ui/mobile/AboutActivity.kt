@@ -24,11 +24,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.mutableStateOf
@@ -43,7 +45,6 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.v2ray.ang.R
 import com.v2ray.ang.ui.TranslatorsActivity
 import com.v2ray.ang.ui.mobile.base.BaseComponentActivity
-import com.v2ray.ang.ui.mobile.compose.AppTopBar
 import com.v2ray.ang.ui.mobile.compose.NavigationBarsSpacer
 import com.v2ray.ang.ui.mobile.compose.SettingsMenuItem
 import com.v2ray.ang.ui.mobile.compose.VersionInfoBlock
@@ -108,8 +109,16 @@ fun AboutScreen(
             }
             SettingsMenuItem(
                 icon = painterResource(R.drawable.ic_source_code_24dp),
-                title = stringResource(R.string.title_source_code),
+                title = stringResource(R.string.relay_about_github),
                 onClick = { viewModel.openSourceCodeUrl(context) }
+            )
+            SettingsMenuItem(
+                title = stringResource(R.string.relay_about_telegram_channel),
+                onClick = { context.openRelayBrowserTool("https://t.me/Relay_go") }
+            )
+            SettingsMenuItem(
+                title = stringResource(R.string.relay_about_telegram_community),
+                onClick = { context.openRelayBrowserTool("https://t.me/Relay_go_chat") }
             )
             SettingsMenuItem(
                 icon = painterResource(R.drawable.license_24px),
@@ -127,10 +136,12 @@ fun AboutScreen(
                 subtitle = stringResource(R.string.relay_upstream_name),
                 onClick = { viewModel.openPrivacyPolicyUrl(context) }
             )
-            VersionInfoBlock(
-                versionText = viewModel.versionText,
-                appIdText = viewModel.appIdText
-            )
+            CompositionLocalProvider(LocalContentColor provides palette.secondary) {
+                VersionInfoBlock(
+                    versionText = viewModel.versionText,
+                    appIdText = viewModel.appIdText
+                )
+            }
             NavigationBarsSpacer()
         }
     }

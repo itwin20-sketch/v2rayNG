@@ -6,6 +6,7 @@ import com.v2ray.ang.BuildConfig
 import com.v2ray.ang.dto.UrlContentRequest
 import okhttp3.Credentials
 import okhttp3.Headers
+import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
@@ -133,7 +134,7 @@ object HttpUtil {
                 return response.body?.string()
             }
         } catch (e: Exception) {
-            LogUtil.e(AppConfig.TAG, "Failed to get URL content", e)
+            LogUtil.e(AppConfig.TAG, "Failed to get URL content (${e.javaClass.simpleName})")
         }
         return null
     }
@@ -148,9 +149,18 @@ object HttpUtil {
      * @return The content of the URL as a string.
      * @throws IOException If an I/O error occurs.
      */
+    internal fun isAllowedSubscriptionUrl(url: HttpUrl, allowInsecure: Boolean): Boolean =
+        url.isHttps || allowInsecure || url.host == "::1" ||
+            Utils.isIpInCidr(url.host, "127.0.0.0/8") ||
+            AppConfig.PRIVATE_IP_LIST.any { Utils.isIpInCidr(url.host, it) }
+
+    internal fun isAllowedSubscriptionRedirect(from: HttpUrl, to: HttpUrl, allowInsecure: Boolean): Boolean =
+        (!from.isHttps || to.isHttps) && isAllowedSubscriptionUrl(to, allowInsecure)
+
     @Throws(IOException::class)
     fun getUrlContentWithUserAgent(
         request: UrlContentRequest,
+        allowInsecure: Boolean,
         onResponseHeaders: ((Headers) -> Unit)? = null
     ): String {
         var currentUrl = request.url
@@ -159,6 +169,7 @@ object HttpUtil {
 
         // Store origin
         val originalUrl = requireNotNull(request.url).toHttpUrl()
+        if (!isAllowedSubscriptionUrl(originalUrl, allowInsecure)) throw IOException("Subscription URL is not allowed")
         val headersMap = JsonUtil.parseHeadersToMap(request.requestHeaders)
 
         while (redirects++ < maxRedirects) {
@@ -203,8 +214,8 @@ object HttpUtil {
                             ?.toHttpUrlOrNull()
                             ?: throw IOException("Failed to resolve redirect location")
 
-                        if (targetUrl.isHttps && !nextUrl.isHttps) {
-                            throw IOException("HTTPS to HTTP redirect is not allowed")
+                        if (!isAllowedSubscriptionRedirect(targetUrl, nextUrl, allowInsecure)) {
+                            throw IOException("Subscription redirect is not allowed")
                         }
 
                         currentUrl = nextUrl.toString()
@@ -312,7 +323,7 @@ object HttpUtil {
         return try {
             client.newCall(requestBuilder.build()).execute().use { response ->
                 if (!response.isSuccessful) {
-                    LogUtil.w(AppConfig.TAG, "Failed to download file, code=${response.code}, url=$url")
+                    LogUtil.w(AppConfig.TAG, "Failed to download file, code=${response.code}")
                     return false
                 }
                 val body = response.body ?: return false
@@ -324,7 +335,7 @@ object HttpUtil {
                 true
             }
         } catch (e: Exception) {
-            LogUtil.e(AppConfig.TAG, "Failed to download file: $url", e)
+            LogUtil.e(AppConfig.TAG, "Failed to download file (${e.javaClass.simpleName})")
             false
         }
     }

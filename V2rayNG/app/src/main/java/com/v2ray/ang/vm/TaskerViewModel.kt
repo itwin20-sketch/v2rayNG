@@ -7,6 +7,7 @@ import android.text.TextUtils
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.handler.MmkvManager
+import com.v2ray.ang.handler.TaskerCommandAuthorization
 import com.v2ray.ang.ui.shortcut.TaskerItem
 import com.v2ray.ang.util.LogUtil
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -64,9 +65,16 @@ class TaskerViewModel(application: Application) : BaseViewModel(application) {
             return null
         }
 
+        val start = _switchState.value
+        val guid = itemsList[position].guid
+        val proof = TaskerCommandAuthorization.issue(start, guid) ?: run {
+            toastError(R.string.toast_failure)
+            return null
+        }
         val extraBundle = Bundle()
-        extraBundle.putBoolean(AppConfig.TASKER_EXTRA_BUNDLE_SWITCH, _switchState.value)
-        extraBundle.putString(AppConfig.TASKER_EXTRA_BUNDLE_GUID, itemsList[position].guid)
+        extraBundle.putBoolean(AppConfig.TASKER_EXTRA_BUNDLE_SWITCH, start)
+        extraBundle.putString(AppConfig.TASKER_EXTRA_BUNDLE_GUID, guid)
+        extraBundle.putByteArray(TaskerCommandAuthorization.PROOF, proof)
 
         val blurb = getString(
             if (_switchState.value) R.string.tasker_blurb_start else R.string.tasker_blurb_stop,

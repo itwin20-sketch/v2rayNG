@@ -443,4 +443,7 @@
     <string name="relay_font_large">Увеличенный</string>
     <string name="relay_font_option">%1$s · %2$d%%</string>
     <string name="relay_font_sample">Подключиться к избранному серверу</string>
+    <string name="relay_about_github">GitHub</string>
+    <string name="relay_about_telegram_channel">Telegram-канал</string>
+    <string name="relay_about_telegram_community">Сообщество в Telegram</string>
 </resources>
