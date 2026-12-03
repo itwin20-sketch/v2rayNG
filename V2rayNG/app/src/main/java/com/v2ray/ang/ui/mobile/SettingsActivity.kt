@@ -456,6 +456,17 @@ internal fun SettingsScreen(
     var muxXudpQuic by rememberMmkvString(AppConfig.PREF_MUX_XUDP_QUIC, "reject")
 
     var fragment by rememberMmkvBool(AppConfig.PREF_FRAGMENT_ENABLED, false)
+    var noiseOverride by remember {
+        mutableStateOf(
+            MmkvManager.decodeOptionalSettingsBool(AppConfig.PREF_RELAY_NOISE_ENABLED)
+        )
+    }
+    val noiseEnabled = noiseOverride ?: fragment
+    var noiseType by rememberMmkvString(AppConfig.PREF_RELAY_NOISE_TYPE, "random")
+    var noisePacket by rememberMmkvString(AppConfig.PREF_RELAY_NOISE_PACKET, "")
+    var noiseDelay by rememberMmkvString(AppConfig.PREF_RELAY_NOISE_DELAY, "10-16")
+    var noiseRand by rememberMmkvString(AppConfig.PREF_RELAY_NOISE_RAND, "10-20")
+    var noiseRange by rememberMmkvString(AppConfig.PREF_RELAY_NOISE_RAND_RANGE, "0-255")
     var fragmentPackets by rememberMmkvString(AppConfig.PREF_FRAGMENT_PACKETS, "tlshello")
     var fragmentLength by rememberMmkvString(AppConfig.PREF_FRAGMENT_LENGTH, "50-100")
     var fragmentInterval by rememberMmkvString(AppConfig.PREF_FRAGMENT_INTERVAL, "10-20")
@@ -1023,8 +1034,6 @@ internal fun SettingsScreen(
                     checked = fragment,
                     onCheckedChange = { fragment = it }
                 )
-                Text(stringResource(R.string.relay_noise_explanation), Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 if (showDependent(fragment,
                         R.string.title_pref_fragment_packets,
                         R.string.title_pref_fragment_length,
@@ -1055,9 +1064,63 @@ internal fun SettingsScreen(
                         title = stringResource(R.string.title_pref_fragment_maxsplit),
                         value = fragmentMaxSplit,
                         enabled = fragment,
-                        keyboardNumber = true,
                         onValueChanged = { fragmentMaxSplit = it }
                     )
+                }
+            }
+
+            if (advanced) GlassPreferenceGroup(stringResource(R.string.relay_noise_title)) {
+                SettingsSwitchItem(
+                    title = stringResource(R.string.relay_noise_enabled),
+                    summary = stringResource(R.string.relay_noise_explanation),
+                    checked = noiseEnabled,
+                    onCheckedChange = { enabled ->
+                        if (MmkvManager.encodeSettings(AppConfig.PREF_RELAY_NOISE_ENABLED, enabled)) {
+                            noiseOverride = enabled
+                            SettingsChangeManager.notifySettingChanged(AppConfig.PREF_RELAY_NOISE_ENABLED)
+                        }
+                    },
+                )
+                if (showDependent(noiseEnabled, R.string.relay_noise_type, R.string.relay_noise_packet,
+                        R.string.relay_noise_delay, R.string.relay_noise_rand, R.string.relay_noise_rand_range)
+                ) {
+                    SettingsListItem(
+                        title = stringResource(R.string.relay_noise_type),
+                        entries = listOf(stringResource(R.string.relay_noise_random), "HEX", "Array"),
+                        values = listOf("random", "hex", "array"),
+                        selectedValue = noiseType,
+                        enabled = noiseEnabled,
+                        onSelected = { noiseType = it },
+                    )
+                    if (showDependent(noiseType != "random", R.string.relay_noise_packet)) {
+                        SettingsEditItem(
+                            title = stringResource(R.string.relay_noise_packet), value = noisePacket,
+                            enabled = noiseEnabled && noiseType != "random", onValueChanged = { noisePacket = it },
+                        )
+                        if (noiseType != "random" && com.v2ray.ang.core.buildNoiseMaskItem(
+                                noiseType, noisePacket, null, null, null,
+                            ).packet == null
+                        ) {
+                            Text(stringResource(R.string.relay_noise_packet_hint), Modifier.padding(horizontal = 12.dp),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    SettingsEditItem(
+                        title = stringResource(R.string.relay_noise_delay), value = noiseDelay, enabled = noiseEnabled,
+                        onValueChanged = { com.v2ray.ang.core.noiseRange(it, 0..Int.MAX_VALUE)?.let { noiseDelay = it } },
+                    )
+                    if (showDependent(noiseType == "random", R.string.relay_noise_rand, R.string.relay_noise_rand_range)) {
+                        SettingsEditItem(
+                            title = stringResource(R.string.relay_noise_rand), value = noiseRand,
+                            enabled = noiseEnabled && noiseType == "random",
+                            onValueChanged = { com.v2ray.ang.core.noiseRange(it, 1..8192)?.let { noiseRand = it } },
+                        )
+                        SettingsEditItem(
+                            title = stringResource(R.string.relay_noise_rand_range), value = noiseRange,
+                            enabled = noiseEnabled && noiseType == "random",
+                            onValueChanged = { com.v2ray.ang.core.noiseRange(it, 0..255)?.let { noiseRange = it } },
+                        )
+                    }
                 }
             }
 

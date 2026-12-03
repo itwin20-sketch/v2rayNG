@@ -807,10 +807,19 @@
     <string name="relay_advanced_transport">Transport and masking</string>
     <string name="relay_advanced_balancing">Load balancing</string>
     <string name="relay_fragment_explanation">Fragment splits selected TCP packets into smaller pieces.</string>
-    <string name="relay_noise_explanation">On compatible profiles, the same setting adds Noise to UDP traffic for masking. Existing profile masks take precedence.</string>
+    <string name="relay_noise_explanation">Adds masking packets to UDP on compatible profiles. Profile masks take precedence.</string>
     <string name="relay_server_row_preview">Server row preview</string>
     <string name="relay_preview_server">Netherlands</string>
     <string name="relay_preview_protocol">VLESS · REALITY</string>
     <string name="relay_fragment_search">Fragmentation and Noise</string>
     <string name="relay_catalog_maintenance">Catalog maintenance</string>
+    <string name="relay_noise_title">Noise</string>
+    <string name="relay_noise_enabled">Enable Noise</string>
+    <string name="relay_noise_type">Noise packet type</string>
+    <string name="relay_noise_random">Random bytes</string>
+    <string name="relay_noise_packet">Noise packet</string>
+    <string name="relay_noise_packet_hint">Use even-length HEX or comma-separated decimal bytes (0–255). Until the packet is valid, random bytes are used.</string>
+    <string name="relay_noise_delay">Noise delay</string>
+    <string name="relay_noise_rand">Rand (packet length)</string>
+    <string name="relay_noise_rand_range">RandRange (byte values)</string>
 </resources>

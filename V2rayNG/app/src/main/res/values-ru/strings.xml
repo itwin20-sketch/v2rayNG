@@ -807,10 +807,19 @@
     <string name="relay_advanced_transport">Транспорт и маскировка</string>
     <string name="relay_advanced_balancing">Балансировка</string>
     <string name="relay_fragment_explanation">Fragment разбивает выбранные TCP-пакеты на меньшие части.</string>
-    <string name="relay_noise_explanation">В совместимых профилях эта же настройка добавляет Noise для маскировки UDP-трафика. Маски профиля имеют приоритет.</string>
+    <string name="relay_noise_explanation">Добавляет маскирующие пакеты в UDP в совместимых профилях. Маски профиля имеют приоритет.</string>
     <string name="relay_server_row_preview">Предпросмотр строки сервера</string>
     <string name="relay_preview_server">Нидерланды</string>
     <string name="relay_preview_protocol">VLESS · REALITY</string>
     <string name="relay_fragment_search">Фрагментация и Noise</string>
     <string name="relay_catalog_maintenance">Обслуживание каталога</string>
+    <string name="relay_noise_title">Шум</string>
+    <string name="relay_noise_enabled">Включить Noise</string>
+    <string name="relay_noise_type">Тип пакета Noise</string>
+    <string name="relay_noise_random">Случайные байты</string>
+    <string name="relay_noise_packet">Пакет Noise</string>
+    <string name="relay_noise_packet_hint">Введите чётное число HEX-цифр или десятичные байты через запятую (0–255). Пока пакет не задан корректно, используются случайные байты.</string>
+    <string name="relay_noise_delay">Задержка Noise</string>
+    <string name="relay_noise_rand">Rand (длина пакета)</string>
+    <string name="relay_noise_rand_range">RandRange (значения байтов)</string>
 </resources>
