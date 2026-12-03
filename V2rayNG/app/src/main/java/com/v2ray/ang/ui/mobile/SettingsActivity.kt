@@ -1,9 +1,7 @@
 package com.v2ray.ang.ui.mobile
 
 import android.Manifest
-import android.content.ActivityNotFoundException
 import android.content.Intent
-import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
@@ -97,8 +95,6 @@ import com.v2ray.ang.ui.mobile.compose.SettingsSwitchItem
 import com.v2ray.ang.ui.mobile.compose.ThemeManager
 import com.v2ray.ang.ui.mobile.compose.verticalScrollbar
 import com.v2ray.ang.ui.mobile.compose.relayHaptic
-import com.v2ray.ang.handler.AppNotificationManager
-import com.v2ray.ang.handler.AppNotificationType
 import com.v2ray.ang.util.LogUtil
 import com.v2ray.ang.util.Utils
 import com.v2ray.ang.vm.SettingsViewModel
@@ -174,7 +170,7 @@ class SettingsActivity : DockedSectionActivity() {
         }
         BackHandler(category != null, onBack = goBack)
         fun openSetting(item: RelaySettingsCategory) {
-            item.browserUrl?.let { openQuickTool(it); return }
+            item.browserUrl?.let { openRelayBrowserTool(it); return }
             val activity = when (item) {
                 RelaySettingsCategory.Doctor -> DiagnosticsActivity::class.java
                 RelaySettingsCategory.Routing -> RoutingSettingActivity::class.java
@@ -314,17 +310,6 @@ class SettingsActivity : DockedSectionActivity() {
             onSelected = { returnAction(it.name) },
             onDismiss = { showManualAdd = false },
         )
-    }
-
-    private fun openQuickTool(url: String) {
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
-            selector = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_BROWSER)
-        }
-        try {
-            startActivity(intent)
-        } catch (_: ActivityNotFoundException) {
-            AppNotificationManager.show(getString(R.string.relay_tool_no_browser), AppNotificationType.ERROR)
-        }
     }
 
     private fun returnAction(action: String) {

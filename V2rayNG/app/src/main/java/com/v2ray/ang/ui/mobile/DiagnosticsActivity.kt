@@ -6,7 +6,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.v2ray.ang.R
-import com.v2ray.ang.dto.DoctorRequest
 import com.v2ray.ang.ui.mobile.base.DockedSectionActivity
 import com.v2ray.ang.ui.mobile.doctor.DoctorScreen
 import com.v2ray.ang.ui.mobile.main.component.MainSection
@@ -31,7 +30,9 @@ class DiagnosticsActivity : DockedSectionActivity() {
     @Composable
     override fun SectionContent() {
         val state by doctor.state.collectAsStateWithLifecycle()
-        DoctorScreen(state, doctor,
+        val connection by connectionViewModel.uiState.collectAsStateWithLifecycle()
+        DoctorScreen(state, doctor, connection.isRunning,
+            onBrowserTool = { tool -> tool.browserUrl?.let { openRelayBrowserTool(it) } },
             onDns = { startActivity(Intent(this, SettingsActivity::class.java)) },
             onSystemVpn = { settings.openSystemVpnSettings(this) },
             onLogs = { startActivity(Intent(this, LogcatActivity::class.java)) },

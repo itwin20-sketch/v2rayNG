@@ -76,4 +76,9 @@
     <string name="doctor_average">Average %1$d ms · samples %2$d</string>
     <string name="doctor_ip_change">A public exit address changed</string>
     <string name="doctor_clear">Clear history</string>
+    <string name="doctor_tunnel_disconnected">VPN disconnected</string>
+    <string name="doctor_no_findings">No issues identified in the available checks</string>
+    <string name="doctor_technical_details">Technical details</string>
+    <string name="doctor_tools">Diagnostic tools</string>
+    <string name="doctor_browser_tools">External browser checks</string>
 </resources>
