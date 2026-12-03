@@ -7,8 +7,6 @@ plugins {
 
 val glassRelease = providers.gradleProperty("GLASS_RELEASE").map(String::toBoolean).orElse(false)
 
-val relayPreviewNumber = providers.gradleProperty("RELAY_PREVIEW_NUMBER").orNull?.toIntOrNull() ?: 0
-
 android {
     namespace = "com.v2ray.ang"
     compileSdk {
@@ -22,7 +20,6 @@ android {
         resValue("string", "shortcut_target_package", "com.v2ray.ang")
         minSdk = 24
         targetSdk = 37
-        buildConfigField("int", "RELAY_PREVIEW_NUMBER", relayPreviewNumber.toString())
         versionCode = 763
         versionName = "2.4.3"
 
@@ -71,8 +68,8 @@ android {
             if (glassRelease.get()) {
                 applicationIdSuffix = ".glass"
                 resValue("string", "shortcut_target_package", "com.v2ray.ang.glass")
-                versionName = if (relayPreviewNumber == 3) "1.9.3" else "1.9.2.1"
-                versionCode = if (relayPreviewNumber == 3) 797 else 794
+                versionName = "1.9.3"
+                versionCode = 798
             }
             buildConfigField("String", "DISTRIBUTION", "\"Play Store\"")
         }

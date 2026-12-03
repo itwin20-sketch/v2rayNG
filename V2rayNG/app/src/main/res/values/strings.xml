@@ -826,5 +826,4 @@
     <string name="relay_details_pause_short">Pause</string>
     <string name="relay_details_timer_short">Timer</string>
     <string name="relay_details_check_short">Check</string>
-    <string name="relay_ota_preview_build">Test build · Preview %1$d</string>
 </resources>

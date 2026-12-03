@@ -826,5 +826,4 @@
     <string name="relay_details_pause_short">Пауза</string>
     <string name="relay_details_timer_short">Таймер</string>
     <string name="relay_details_check_short">Проверка</string>
-    <string name="relay_ota_preview_build">Тестовая сборка · Preview %1$d</string>
 </resources>

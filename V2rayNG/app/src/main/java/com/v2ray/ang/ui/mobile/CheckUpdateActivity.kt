@@ -163,10 +163,6 @@ private fun RelayVersion(result: CheckUpdateResult?) {
         Image(painterResource(R.drawable.relay_logo), contentDescription = null, modifier = Modifier.size(42.dp))
         Column {
             Text(stringResource(R.string.relay_ota_installed, BuildConfig.VERSION_NAME))
-            if (BuildConfig.RELAY_PREVIEW_NUMBER > 0) {
-                Text(stringResource(R.string.relay_ota_preview_build, BuildConfig.RELAY_PREVIEW_NUMBER),
-                    style = MaterialTheme.typography.labelSmall)
-            }
             result?.latestVersion?.let { Text(stringResource(R.string.relay_ota_latest, it)) }
             if (result?.hasUpdate == true) {
                 val size = if (result.size > 0) Formatter.formatShortFileSize(context, result.size)
