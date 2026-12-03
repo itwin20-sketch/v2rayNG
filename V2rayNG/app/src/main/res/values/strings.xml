@@ -822,4 +822,8 @@
     <string name="relay_noise_delay">Noise delay</string>
     <string name="relay_noise_rand">Rand (packet length)</string>
     <string name="relay_noise_rand_range">RandRange (byte values)</string>
+    <string name="relay_details_restart_short">Restart</string>
+    <string name="relay_details_pause_short">Pause</string>
+    <string name="relay_details_timer_short">Timer</string>
+    <string name="relay_details_check_short">Check</string>
 </resources>

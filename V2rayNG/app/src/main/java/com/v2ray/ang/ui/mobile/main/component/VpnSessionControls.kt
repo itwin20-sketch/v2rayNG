@@ -48,7 +48,7 @@ import kotlinx.coroutines.delay
 @Composable
 internal fun VpnSessionControls(state: MainUiState, pause: VpnPauseState?, stopDeadline: Long?, palette: GlassPalette, onTest: () -> Unit) {
     if (!SettingsManager.isVpnMode() || SettingsManager.isRootMode()) {
-        if (state.isRunning) SessionAction(R.string.relay_details_test, R.drawable.ic_relay_ping,
+        if (state.isRunning) SessionAction(R.string.relay_details_check_short, R.drawable.ic_relay_ping,
             Modifier.fillMaxWidth(), onClick = onTest)
         return
     }
@@ -87,18 +87,18 @@ internal fun VpnSessionControls(state: MainUiState, pause: VpnPauseState?, stopD
         )
     }
     Row(Modifier.fillMaxWidth()) {
-        SessionAction(R.string.relay_vpn_reconnect, R.drawable.ic_refresh_24dp, Modifier.weight(1f),
+        SessionAction(R.string.relay_details_restart_short, R.drawable.ic_refresh_24dp, Modifier.weight(1f),
             session != null && state.connectionTransition == null) { session?.let { reconnectVpn(context, it) } }
-        SessionAction(R.string.relay_vpn_pause, R.drawable.ic_relay_pause, Modifier.weight(1f)) {
+        SessionAction(R.string.relay_details_pause_short, R.drawable.ic_relay_pause, Modifier.weight(1f)) {
             context.startActivity(Intent(context, VpnPauseActivity::class.java))
         }
     }
     Row(Modifier.fillMaxWidth()) {
-        SessionAction(if (stopDeadline == null) R.string.relay_vpn_stop_timer else R.string.relay_vpn_stop_timer_cancel,
+        SessionAction(if (stopDeadline == null) R.string.relay_details_timer_short else R.string.relay_vpn_stop_timer_cancel,
             R.drawable.ic_relay_clock, Modifier.weight(1f)) {
             if (stopDeadline == null) chooseTimer = true else setStopTimer(0)
         }
-        SessionAction(R.string.relay_details_test, R.drawable.ic_relay_ping, Modifier.weight(1f), onClick = onTest)
+        SessionAction(R.string.relay_details_check_short, R.drawable.ic_relay_ping, Modifier.weight(1f), onClick = onTest)
     }
     if (chooseTimer) StopTimerDialog(
         onDismiss = { chooseTimer = false },

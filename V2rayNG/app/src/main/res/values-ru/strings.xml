@@ -822,4 +822,8 @@
     <string name="relay_noise_delay">Задержка Noise</string>
     <string name="relay_noise_rand">Rand (длина пакета)</string>
     <string name="relay_noise_rand_range">RandRange (значения байтов)</string>
+    <string name="relay_details_restart_short">Перезапуск</string>
+    <string name="relay_details_pause_short">Пауза</string>
+    <string name="relay_details_timer_short">Таймер</string>
+    <string name="relay_details_check_short">Проверка</string>
 </resources>
