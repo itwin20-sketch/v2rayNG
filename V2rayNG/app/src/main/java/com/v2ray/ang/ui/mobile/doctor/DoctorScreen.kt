@@ -206,7 +206,8 @@ internal fun DoctorScreen(
                 Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
                     Text(stringResource(R.string.relay_tool_browser_route), color = palette.secondary,
                         style = MaterialTheme.typography.bodySmall)
-                    listOf(RelaySettingsCategory.MyIp, RelaySettingsCategory.DnsCheck, RelaySettingsCategory.Speedtest)
+                    listOf(RelaySettingsCategory.MyIp, RelaySettingsCategory.DnsCheck,
+                        RelaySettingsCategory.Speedtest, RelaySettingsCategory.ConnectionCheck)
                         .forEach { tool -> DoctorLink(tool.label) { dialog = null; onBrowserTool(tool) } }
                 }
             },

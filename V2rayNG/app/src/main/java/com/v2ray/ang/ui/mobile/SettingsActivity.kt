@@ -32,7 +32,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import com.v2ray.ang.ui.mobile.compose.LocalDarkTheme
@@ -94,7 +93,6 @@ import com.v2ray.ang.ui.mobile.compose.SettingsMenuItem
 import com.v2ray.ang.ui.mobile.compose.SettingsSwitchItem
 import com.v2ray.ang.ui.mobile.compose.ThemeManager
 import com.v2ray.ang.ui.mobile.compose.verticalScrollbar
-import com.v2ray.ang.ui.mobile.compose.relayHaptic
 import com.v2ray.ang.util.LogUtil
 import com.v2ray.ang.util.Utils
 import com.v2ray.ang.vm.SettingsViewModel
@@ -328,9 +326,7 @@ private fun RelaySettingsGrid(
     val focus = LocalFocusManager.current
     val palette = glassPalette(LocalDarkTheme.current)
     val terms = remember(resources, configuration) {
-        val categories = (settingsGroups.flatMap { it.second } + listOf(RelaySettingsCategory.Routing,
-            RelaySettingsCategory.Speedtest, RelaySettingsCategory.ConnectionCheck,
-            RelaySettingsCategory.MyIp, RelaySettingsCategory.DnsCheck)).map {
+        val categories = (settingsGroups.flatMap { it.second } + RelaySettingsCategory.Routing).map {
             Triple(it, null, resources.getString(it.label))
         }
         val parameters = relaySettingsParameters.map { (category, title) ->
@@ -625,19 +621,9 @@ internal fun SettingsScreen(
                         checked = browser.hideUnavailable, onCheckedChange = { storedPolicy = browser.copy(hideUnavailable = it).encode() })
                 }
             }
-            if (category == RelaySettingsCategory.Ping) GlassPreferenceGroup(stringResource(R.string.relay_settings_quick_tools)) {
-                val view = LocalView.current
-                listOf(RelaySettingsCategory.Speedtest, RelaySettingsCategory.ConnectionCheck,
-                    RelaySettingsCategory.MyIp, RelaySettingsCategory.DnsCheck).forEach { tool ->
-                    SettingsMenuItem(title = stringResource(tool.label), onClick = { relayHaptic(view); openNested(tool) })
-                }
-                Text(stringResource(R.string.relay_tool_browser_route), Modifier.padding(12.dp),
-                    style = MaterialTheme.typography.bodySmall)
-            }
             if (category == RelaySettingsCategory.Personalization) GlassPreferenceGroup(
                 title = stringResource(R.string.title_ui_settings)
             ) {
-                Column(Modifier.settingsSearchAnchor(stringResource(R.string.relay_appearance_theme_colors))) { com.v2ray.ang.ui.mobile.compose.AccentPicker() }
                 SettingsSwitchItem(
                     title = stringResource(R.string.title_pref_speed_enabled),
                     summary = stringResource(R.string.summary_pref_speed_enabled),
@@ -669,6 +655,11 @@ internal fun SettingsScreen(
                         AppLocaleManager.setApplicationLanguage(it)
                     }
                 )
+            }
+            if (category == RelaySettingsCategory.Personalization) GlassPreferenceGroup(
+                stringResource(R.string.relay_appearance_theme_colors)
+            ) {
+                Column(Modifier.settingsSearchAnchor(stringResource(R.string.relay_appearance_theme_colors))) { com.v2ray.ang.ui.mobile.compose.AccentPicker() }
                 SettingsListItem(
                     title = stringResource(R.string.title_pref_ui_mode_night),
                     entries = uiModeNightEntries,
@@ -679,7 +670,6 @@ internal fun SettingsScreen(
                         ThemeManager.setThemeMode(it)
                     }
                 )
-                SettingsMenuItem(title = stringResource(R.string.relay_notification_settings), onClick = onNotifications)
             }
 
             if (category == RelaySettingsCategory.Personalization) {
@@ -721,13 +711,9 @@ internal fun SettingsScreen(
                 Text(stringResource(R.string.relay_settings_widget_hint), Modifier.padding(12.dp),
                     style = MaterialTheme.typography.bodySmall)
             }
-            if (category == RelaySettingsCategory.Vpn) {
-                GlassPreferenceGroup(stringResource(R.string.relay_routing)) {
-                    SettingsMenuItem(title = stringResource(R.string.relay_routing),
-                        onClick = { openNested(RelaySettingsCategory.Routing) })
-                }
-            }
             if (category == RelaySettingsCategory.Vpn) GlassPreferenceGroup(stringResource(R.string.title_vpn_settings)) {
+                SettingsMenuItem(title = stringResource(R.string.relay_routing),
+                    onClick = { openNested(RelaySettingsCategory.Routing) })
                 SettingsSwitchItem(
                     title = stringResource(R.string.title_pref_ipv6_enabled),
                     summary = stringResource(R.string.summary_pref_ipv6_enabled),
@@ -1186,6 +1172,7 @@ internal fun SettingsScreen(
                     value = ipApiUrl,
                     onValueChanged = { ipApiUrl = it }
                 )
+                SettingsMenuItem(title = stringResource(R.string.relay_notification_settings), onClick = onNotifications)
                 advancedActions()
             }
 

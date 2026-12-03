@@ -32,7 +32,7 @@ internal val relaySettingsParameters = listOf(
     RelaySettingMatch(RelaySettingsCategory.Interface, R.string.title_pref_group_all_display),
     RelaySettingMatch(RelaySettingsCategory.Interface, R.string.title_language),
     RelaySettingMatch(RelaySettingsCategory.Interface, R.string.title_pref_ui_mode_night),
-    RelaySettingMatch(RelaySettingsCategory.Interface, R.string.relay_notification_settings),
+    RelaySettingMatch(RelaySettingsCategory.Advanced, R.string.relay_notification_settings),
     RelaySettingMatch(RelaySettingsCategory.Interface, R.string.relay_appearance_theme_colors),
     RelaySettingMatch(RelaySettingsCategory.Vpn, R.string.title_pref_ipv6_enabled),
     RelaySettingMatch(RelaySettingsCategory.Vpn, R.string.title_pref_prefer_ipv6),
