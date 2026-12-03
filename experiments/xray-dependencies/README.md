@@ -17,3 +17,5 @@ The Android wrapper is the pinned [AndroidLibXrayLite revision](https://github.c
 4. Prepare the existing HEV libraries using `compile-hevtun.sh` as in the repository workflow. From `V2rayNG`, build with `./gradlew :app:assemblePlaystoreRelease -PABI_FILTERS=arm64-v8a -PGLASS_RELEASE=true`.
 
 The loopback rule in the WS test applies only to its temporary local HTTP fixture.
+
+For a byte-for-byte ARM64 reproduction of this RC, place the wrapper sources at `/tmp/relay-xray-experiment/src`. The gomobile binding records that absolute module-replacement path. An independent build from that path reproduced the packaged ARM64 `libgojni.so` with SHA-256 `22493a718852a40d43bff450566d3f1b4734833a3f41da6f774073de22e3f77c`.
