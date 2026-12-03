@@ -316,7 +316,6 @@
     <string name="title_translators">Translators</string>
     <string name="title_tg_channel">Telegram channel</string>
 
-    <string name="title_pref_promotion">Promotion</string>
 
     <string name="title_pref_auto_update_subscription">Automatically update subscriptions</string>
     <string name="summary_pref_auto_update_subscription">Update your subscriptions automatically at set intervals in the background. Depending on the device, this feature may not always work</string>
@@ -351,7 +350,7 @@
     <string name="title_del_duplicate_config">Delete duplicate configs</string>
     <string name="title_del_invalid_config">Delete invalid configs</string>
     <string name="title_export_all">Export configs to clipboard</string>
-    <string name="title_sub_setting">Subscriptions</string>
+
     <string name="sub_setting_remarks">Remarks</string>
     <string name="sub_setting_url">Optional URL</string>
     <string name="sub_setting_user_agent" translatable="false">User Agent</string>
@@ -605,24 +604,21 @@
     <string name="glass_services">Services</string>
     <string name="glass_services_empty">Choose apps for VPN</string>
     <string name="glass_services_more" translatable="false">+%1$d</string>
-    <string name="glass_traffic_title">Speed</string>
+
     <string name="glass_traffic_download">Download</string>
     <string name="glass_traffic_upload">Upload</string>
     <string name="glass_traffic_rate">%1$s/s</string>
     <string name="glass_traffic_unavailable" translatable="false">—</string>
-    <string name="glass_home_chart">Speed chart</string>
+
     <string name="glass_home_compact">Compact layout</string>
-    <string name="glass_home_diagnostics">Diagnostics</string>
+
     <string name="glass_home_duration_missing">Session time unavailable</string>
-    <string name="glass_home_edit">Edit home screen</string>
-    <string name="glass_home_edit_hint">Hold a handle and drag to move a block.</string>
+
     <string name="glass_home_external_ip">External IP</string>
     <string name="glass_home_favorite">Add to favorites</string>
-    <string name="glass_home_move_down">Move down</string>
-    <string name="glass_home_move_up">Move up</string>
-    <string name="glass_home_no_test">No test result</string>
+
     <string name="glass_home_pending">In development</string>
-    <string name="glass_home_profiles">Connection profiles</string>
+
     <string name="glass_home_profiles_networks">Auto · Wi-Fi · LTE/5G</string>
     <string name="glass_home_regions">Regions</string>
     <string name="glass_home_reset">Reset</string>
@@ -826,4 +822,7 @@
     <string name="relay_details_pause_short">Pause</string>
     <string name="relay_details_timer_short">Timer</string>
     <string name="relay_details_check_short">Check</string>
+    <string name="title_pref_promotion">Promotion</string>
+    <string name="title_sub_setting">Subscriptions</string>
+    <string name="glass_home_diagnostics">Diagnostics</string>
 </resources>

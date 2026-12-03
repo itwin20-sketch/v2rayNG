@@ -118,7 +118,7 @@ object NotificationManager {
                 ""
             }
 
-        mBuilder = NotificationCompat.Builder(service, channelId)
+        mBuilder = NotificationCompat.Builder(service.applicationContext, channelId)
             .setSmallIcon(R.drawable.ic_relay_status)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setOngoing(true)
