@@ -510,6 +510,7 @@ object AngConfigManager {
                         proxyPassword = proxyPassword,
                         network = network,
                     ),
+                    it.subscription.allowInsecureUrl,
                     captureUsageInfo
                 )
             } catch (rejected: SubscriptionHttpException) {
@@ -528,6 +529,7 @@ object AngConfigManager {
                             userAgent = userAgent,
                             requestHeaders = requestHeaders
                         ),
+                        it.subscription.allowInsecureUrl,
                         captureUsageInfo
                     )
                 } catch (rejected: SubscriptionHttpException) {
