@@ -1,11 +1,12 @@
 package com.v2ray.ang.ui.mobile.doctor
 
 import androidx.annotation.StringRes
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.text.style.TextAlign
+import com.v2ray.ang.ui.mobile.RelaySettingsCategory
+import com.v2ray.ang.ui.mobile.compose.SettingsMenuItem
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,7 +30,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -38,10 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -59,9 +56,7 @@ import com.v2ray.ang.ui.mobile.compose.GlassCardShape
 import com.v2ray.ang.ui.mobile.compose.GlassPalette
 import com.v2ray.ang.ui.mobile.compose.LocalDarkTheme
 import com.v2ray.ang.ui.mobile.compose.glassPalette
-import com.v2ray.ang.ui.mobile.compose.softAccentSurface
 import com.v2ray.ang.ui.mobile.compose.glassSurface
-import com.v2ray.ang.ui.mobile.compose.rememberReducedGlassEffects
 import com.v2ray.ang.ui.mobile.main.ProfileNetwork
 import com.v2ray.ang.vm.DoctorSnapshot
 import com.v2ray.ang.vm.DoctorState
@@ -70,40 +65,32 @@ import com.v2ray.ang.vm.label
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
-import kotlinx.coroutines.delay
 
 @Composable
 internal fun DoctorScreen(
     state: DoctorState,
     doctor: DoctorViewModel,
+    connected: Boolean,
+    onBrowserTool: (RelaySettingsCategory) -> Unit,
     onDns: () -> Unit,
     onSystemVpn: () -> Unit,
     onLogs: () -> Unit,
     onExport: (String) -> Unit,
 ) {
     val palette = glassPalette(LocalDarkTheme.current)
-    val reduced = rememberReducedGlassEffects()
     val snapshot = state.snapshot
     val score = connectionScore(state.scoreSamples, now = System.currentTimeMillis(),
         observedOutages = state.scoreOutages)
     val causes = likelyDoctorCauses(snapshot?.physical?.validated, snapshot?.probe)
     var showCauses by rememberSaveable { mutableStateOf(false) }
-    var history by rememberSaveable { mutableStateOf(false) }
+    var details by rememberSaveable { mutableStateOf(false) }
     var dialog by rememberSaveable { mutableStateOf<String?>(null) }
     var reserveGuid by rememberSaveable { mutableStateOf<String?>(null) }
-    var revealed by rememberSaveable { mutableIntStateOf(0) }
-    val checks = doctorChecks(snapshot)
-    LaunchedEffect(snapshot, reduced) {
-        revealed = 0
-        repeat(checks.size) {
-            if (!reduced && snapshot != null && it < 7) delay(45)
-            revealed++
-        }
-    }
+    val checks = if (details) doctorChecks(snapshot) else emptyList()
 
     LazyColumn(
         Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(9.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         item {
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -111,106 +98,145 @@ internal fun DoctorScreen(
                     style = MaterialTheme.typography.headlineSmall)
                 TextButton(onClick = { dialog = "report" }) { Text(stringResource(R.string.doctor_report)) }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                DoctorTab(R.string.glass_home_diagnostics, !history, palette, Modifier.weight(1f)) { history = false }
-                DoctorTab(R.string.doctor_history, history, palette, Modifier.weight(1f)) { history = true }
-            }
         }
-        if (history) {
-            item { HistoryCard(state, palette) }
-            item {
-                DoctorPanel(palette) {
-                    Text(stringResource(R.string.smart_journal), color = palette.foreground, style = MaterialTheme.typography.titleMedium)
-                    if (state.journal.isEmpty()) Text(stringResource(R.string.smart_history_empty), color = palette.secondary)
-                    state.journal.take(12).forEach {
-                        Timed(stringResource(it.event.label()), it.time, palette)
-                    }
-                    TextButton(onClick = { dialog = "journal" }, enabled = state.journal.isNotEmpty()) {
-                        Text(stringResource(R.string.acc_delete))
-                    }
+        item {
+            DoctorPanel(palette) {
+                val status = when {
+                    state.running != null -> R.string.svc_checking
+                    connected -> R.string.relay_vpn_connected_notice
+                    else -> R.string.doctor_tunnel_disconnected
                 }
-            }
-            item {
-                Row {
-                    TextButton(onClick = { dialog = "history" }, enabled = state.history.isNotEmpty()) {
-                        Text(stringResource(R.string.doctor_clear))
-                    }
-                    TextButton(onClick = onLogs) { Text(stringResource(R.string.glass_logs)) }
+                Text(stringResource(status), color = palette.secondary, style = MaterialTheme.typography.labelLarge)
+                ScoreCard(score, palette)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    DoctorTab(R.string.doctor_quick, state.running == DoctorRequest.Quick, palette,
+                        Modifier.weight(1f), enabled = state.running == null) { doctor.run(DoctorRequest.Quick) }
+                    DoctorTab(R.string.doctor_deep, state.running == DoctorRequest.Deep, palette,
+                        Modifier.weight(1f), enabled = state.running == null) { doctor.run(DoctorRequest.Deep) }
                 }
-            }
-        } else {
-            item {
-                DoctorPanel(palette) {
-                    ScoreCard(score, reduced, palette)
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        DoctorTab(R.string.doctor_quick, state.running == DoctorRequest.Quick, palette,
-                            Modifier.weight(1f), enabled = state.running == null) { doctor.run(DoctorRequest.Quick) }
-                        DoctorTab(R.string.doctor_deep, state.running == DoctorRequest.Deep, palette,
-                            Modifier.weight(1f), enabled = state.running == null) { doctor.run(DoctorRequest.Deep) }
+                val first = causes.firstOrNull()
+                when {
+                    first != null -> {
+                        Text(stringResource(first.title()), color = palette.foreground, style = MaterialTheme.typography.titleSmall)
+                        Text(stringResource(first.advice()), color = palette.secondary, style = MaterialTheme.typography.bodySmall)
                     }
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(stringResource(R.string.doctor_monitor), color = palette.foreground)
-                            Text(stringResource(R.string.doctor_monitor_scope), color = palette.secondary,
-                                style = MaterialTheme.typography.labelSmall)
-                        }
-                        Switch(state.monitor, doctor::setMonitor)
-                    }
-                    if (state.running != null) Text(stringResource(R.string.svc_checking), color = palette.accent)
+                    snapshot?.probe != null -> Text(stringResource(R.string.doctor_no_findings),
+                        color = palette.secondary, style = MaterialTheme.typography.bodySmall)
                 }
-            }
-            if (causes.isNotEmpty()) item {
-                DoctorPanel(palette) {
-                    Text(stringResource(R.string.doctor_likely), color = palette.foreground, style = MaterialTheme.typography.titleMedium)
-                    Text(stringResource(causes.first().title()), color = palette.secondary)
+                if (causes.size > 1) {
                     TextButton(onClick = { showCauses = !showCauses }) {
                         Text(stringResource(if (showCauses) R.string.doctor_hide_causes else R.string.doctor_show_causes))
                     }
-                    if (showCauses) causes.forEach {
+                    if (showCauses) causes.drop(1).forEach {
                         Text(stringResource(it.title()), color = palette.foreground, style = MaterialTheme.typography.titleSmall)
                         Text(stringResource(it.advice()), color = palette.secondary, style = MaterialTheme.typography.bodySmall)
                     }
-                    TextButton(onClick = { dialog = "fix" }) { Text(stringResource(R.string.doctor_fix)) }
                 }
-            } else if (snapshot != null) item {
-                TextButton(onClick = { dialog = "fix" }) { Text(stringResource(R.string.doctor_fix)) }
-            }
-            state.repairResult?.let { accepted ->
-                item {
-                    Text(stringResource(if (accepted) R.string.doctor_sent else R.string.doctor_repair_blocked),
-                        color = palette.secondary)
+                DoctorLink(if (details) R.string.doctor_hide_causes else R.string.doctor_technical_details) { details = !details }
+                if (snapshot != null && (causes.isNotEmpty() || details)) {
+                    DoctorLink(R.string.doctor_fix) { dialog = "fix" }
+                }
+                state.repairResult?.let {
+                    Text(stringResource(if (it) R.string.doctor_sent else R.string.doctor_repair_blocked), color = palette.secondary)
                 }
             }
-            if (snapshot == null) item {
-                DoctorPanel(palette) { Text(stringResource(R.string.doctor_intro), color = palette.secondary) }
-            } else {
-                items(checks.size, key = { checks[it].title }) { index ->
-                    AnimatedVisibility(index < revealed) { DoctorCheckRow(checks[index], palette) }
+        }
+        items(checks, key = { it.title }) { DoctorCheckRow(it, palette) }
+        if (details) item {
+            DoctorPanel(palette) {
+                score?.deductions?.forEach { (factor, points) ->
+                    Text(stringResource(R.string.doctor_deduction, stringResource(factor.title()), points),
+                        color = palette.secondary, style = MaterialTheme.typography.labelMedium)
                 }
-                item {
-                    DoctorPanel(palette) {
-                        Text(stringResource(R.string.doctor_services), color = palette.foreground, style = MaterialTheme.typography.titleMedium)
-                        Text(stringResource(R.string.svc_limit), color = palette.secondary, style = MaterialTheme.typography.bodySmall)
-                        ServiceCatalog.defaults.forEach { service ->
-                            val result = snapshot.probe?.services?.get(service.id)
-                            val status = when (result?.availability) {
-                                ServiceAvailability.Available -> CheckStatus.Good
-                                ServiceAvailability.Unstable -> CheckStatus.Warning
-                                ServiceAvailability.Unavailable -> CheckStatus.Bad
-                                null -> CheckStatus.Unknown
-                            }
-                            Finding(service.name, status, result?.issue?.let { stringResource(it.explanation()) }
-                                ?: stringResource(if (result == null) R.string.doctor_deep_hint else R.string.svc_limit),
-                                result?.checkedAtMillis, palette, result?.latencyMillis?.let { stringResource(R.string.svc_latency, it) })
-                        }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.doctor_monitor), color = palette.foreground)
+                        Text(stringResource(R.string.doctor_monitor_scope), color = palette.secondary,
+                            style = MaterialTheme.typography.labelSmall)
                     }
+                    Switch(state.monitor, doctor::setMonitor)
                 }
+            }
+        }
+        item {
+            DoctorPanel(palette) {
+                Text(stringResource(R.string.doctor_tools), color = palette.foreground, style = MaterialTheme.typography.titleMedium)
+                DoctorLink(R.string.doctor_services) { dialog = "services" }
+                DoctorLink(R.string.doctor_history) { dialog = "history-view" }
+                DoctorLink(R.string.smart_journal) { dialog = "journal-view" }
+                DoctorLink(R.string.glass_logs, onClick = onLogs)
+                DoctorLink(R.string.doctor_browser_tools) { dialog = "browser" }
             }
         }
         item { Box(Modifier.height(6.dp)) }
     }
 
     when (dialog) {
+        "services" -> AlertDialog(
+            onDismissRequest = { dialog = null },
+            title = { Text(stringResource(R.string.doctor_services)) },
+            text = {
+                LazyColumn(Modifier.heightIn(max = 360.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    item { Text(stringResource(R.string.svc_limit), style = MaterialTheme.typography.bodySmall) }
+                    items(ServiceCatalog.defaults, key = { it.id }) { service ->
+                        val result = snapshot?.probe?.services?.get(service.id)
+                        val status = when (result?.availability) {
+                            ServiceAvailability.Available -> CheckStatus.Good
+                            ServiceAvailability.Unstable -> CheckStatus.Warning
+                            ServiceAvailability.Unavailable -> CheckStatus.Bad
+                            null -> CheckStatus.Unknown
+                        }
+                        Finding(service.name, status, result?.issue?.let { stringResource(it.explanation()) }
+                            ?: stringResource(if (result == null) R.string.doctor_deep_hint else R.string.svc_limit),
+                            result?.checkedAtMillis, palette, result?.latencyMillis?.let { stringResource(R.string.svc_latency, it) })
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { doctor.run(DoctorRequest.Deep) }, enabled = state.running == null) {
+                    Text(stringResource(R.string.doctor_deep))
+                }
+            },
+            dismissButton = { CloseDoctorDialog { dialog = null } },
+        )
+        "browser" -> AlertDialog(
+            onDismissRequest = { dialog = null },
+            title = { Text(stringResource(R.string.doctor_browser_tools)) },
+            text = {
+                Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+                    Text(stringResource(R.string.relay_tool_browser_route), color = palette.secondary,
+                        style = MaterialTheme.typography.bodySmall)
+                    listOf(RelaySettingsCategory.MyIp, RelaySettingsCategory.DnsCheck,
+                        RelaySettingsCategory.Speedtest, RelaySettingsCategory.ConnectionCheck)
+                        .forEach { tool -> DoctorLink(tool.label) { dialog = null; onBrowserTool(tool) } }
+                }
+            },
+            confirmButton = { CloseDoctorDialog { dialog = null } },
+        )
+        "history-view", "journal-view" -> {
+            val journal = dialog == "journal-view"
+            AlertDialog(
+                onDismissRequest = { dialog = null },
+                title = { Text(stringResource(if (journal) R.string.smart_journal else R.string.doctor_history)) },
+                text = {
+                    LazyColumn(Modifier.heightIn(max = 360.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        if (journal) {
+                            if (state.journal.isEmpty()) item {
+                                Text(stringResource(R.string.smart_history_empty), color = palette.secondary)
+                            }
+                            items(state.journal.take(12)) { Timed(stringResource(it.event.label()), it.time, palette) }
+                        } else item { HistoryCard(state, palette) }
+                    }
+                },
+                confirmButton = { CloseDoctorDialog { dialog = null } },
+                dismissButton = {
+                    TextButton(onClick = { dialog = if (journal) "journal" else "history" },
+                        enabled = if (journal) state.journal.isNotEmpty() else state.history.isNotEmpty()) {
+                        Text(stringResource(R.string.doctor_clear))
+                    }
+                },
+            )
+        }
         "fix" -> AlertDialog(
             onDismissRequest = { dialog = null },
             title = { Text(stringResource(R.string.doctor_fix)) },
@@ -309,45 +335,25 @@ private fun DoctorTab(
 
 @Composable
 private fun DoctorPanel(palette: GlassPalette, content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxWidth().glassSurface(palette, GlassCardShape).padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(7.dp), content = content)
+    Column(Modifier.fillMaxWidth().glassSurface(palette, GlassCardShape).padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp), content = content)
 }
 
 @Composable
-private fun ScoreCard(score: DoctorScore?, reduced: Boolean, palette: GlassPalette) {
-    val quality = when {
-        score == null -> palette.secondary
-        score.value >= 85 -> palette.connected
-        score.value >= 60 -> palette.accent
-        score.value >= 40 -> warningColor()
-        else -> MaterialTheme.colorScheme.error
-    }
-    val progress by animateFloatAsState((score?.value ?: 0) / 100f, tween(if (reduced) 0 else 620), label = "doctor score")
-    Row(Modifier.fillMaxWidth().softAccentSurface(palette).padding(6.dp), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        val scoreText = score?.let { stringResource(R.string.doctor_score_number, it.value) }
-            ?: stringResource(R.string.doctor_insufficient)
-        Box(Modifier.size(98.dp).semantics { contentDescription = scoreText }, contentAlignment = Alignment.Center) {
-            Canvas(Modifier.fillMaxSize().padding(5.dp)) {
-                val stroke = Stroke(width = 5.dp.toPx(), cap = StrokeCap.Round)
-                drawArc(palette.secondary.copy(alpha = 0.24f), 0f, 360f, false, style = stroke)
-                if (progress > 0f) {
-                    drawArc(Brush.sweepGradient(listOf(quality, palette.accent, quality)), -90f,
-                        progress * 360, false, style = stroke)
-                }
-            }
-            Text(score?.value?.toString() ?: "—", color = palette.foreground,
-                style = MaterialTheme.typography.headlineMedium)
-        }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(stringResource(R.string.doctor_score), color = palette.foreground, style = MaterialTheme.typography.titleMedium)
-            if (score == null) Text(stringResource(R.string.doctor_insufficient), color = palette.secondary)
-            else if (score.deductions.isEmpty()) Text(stringResource(R.string.doctor_no_deductions), color = quality)
-            else score.deductions.forEach { (factor, points) ->
-                Text(stringResource(R.string.doctor_deduction, stringResource(factor.title()), points),
-                    color = palette.secondary, style = MaterialTheme.typography.labelMedium)
-            }
-        }
+private fun DoctorLink(@StringRes label: Int, onClick: () -> Unit) {
+    SettingsMenuItem(title = stringResource(label), onClick = onClick)
+}
+
+@Composable
+private fun ScoreCard(score: DoctorScore?, palette: GlassPalette) {
+    val value = score?.let { stringResource(R.string.doctor_score_number, it.value) }
+        ?: stringResource(R.string.doctor_insufficient)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(R.string.doctor_score), Modifier.weight(1f), color = palette.foreground,
+            style = MaterialTheme.typography.titleMedium)
+        Text(value, Modifier.weight(1f), color = if (score == null) palette.secondary else palette.accent,
+            style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.End)
     }
 }
 

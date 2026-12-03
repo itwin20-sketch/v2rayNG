@@ -128,6 +128,11 @@ object MmkvManager {
         AppConfig.PREF_MUX_CONCURRENCY,
         AppConfig.PREF_MUX_XUDP_CONCURRENCY,
         AppConfig.PREF_MUX_XUDP_QUIC,
+        AppConfig.PREF_RELAY_NOISE_TYPE,
+        AppConfig.PREF_RELAY_NOISE_PACKET,
+        AppConfig.PREF_RELAY_NOISE_DELAY,
+        AppConfig.PREF_RELAY_NOISE_RAND,
+        AppConfig.PREF_RELAY_NOISE_RAND_RANGE,
         AppConfig.PREF_FRAGMENT_PACKETS,
         AppConfig.PREF_FRAGMENT_LENGTH,
         AppConfig.PREF_FRAGMENT_INTERVAL,
@@ -176,6 +181,7 @@ object MmkvManager {
         AppConfig.PREF_FAKE_DNS_ENABLED,
         AppConfig.PREF_APPEND_HTTP_PROXY,
         AppConfig.PREF_MUX_ENABLED,
+        AppConfig.PREF_RELAY_NOISE_ENABLED,
         AppConfig.PREF_FRAGMENT_ENABLED,
         AppConfig.PREF_RELAY_COUNTRY_GROUPS,
         AppConfig.PREF_RELAY_COMPACT_CATALOG,
@@ -1331,6 +1337,10 @@ object MmkvManager {
     fun decodeSettingsBool(key: String, defaultValue: Boolean): Boolean {
         return settingsStorage.decodeBool(key, defaultValue)
     }
+
+    fun decodeOptionalSettingsBool(key: String): Boolean? =
+        if (settingsStorage.containsKey(key)) settingsStorage.decodeBool(key, false) else null
+
 
     /**
      * Decodes the settings string set.

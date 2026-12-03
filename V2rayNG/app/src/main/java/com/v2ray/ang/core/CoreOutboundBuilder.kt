@@ -764,7 +764,9 @@ object CoreOutboundBuilder {
      */
     private fun updateOutboundFragment(streamSettings: OutboundBean.StreamSettingsBean): Boolean {
         try {
-            if (MmkvManager.decodeSettingsBool(AppConfig.PREF_FRAGMENT_ENABLED, false) == false) {
+            val fragmentEnabled = MmkvManager.decodeSettingsBool(AppConfig.PREF_FRAGMENT_ENABLED, false)
+            val noiseEnabled = MmkvManager.decodeSettingsBool(AppConfig.PREF_RELAY_NOISE_ENABLED, fragmentEnabled)
+            if (!fragmentEnabled && !noiseEnabled) {
                 return true
             }
             if (streamSettings.security != AppConfig.TLS
@@ -800,9 +802,12 @@ object CoreOutboundBuilder {
                 type = "noise",
                 settings = OutboundBean.StreamSettingsBean.FinalMaskBean.MaskBean.MaskSettingsBean(
                     noise = listOf(
-                        OutboundBean.StreamSettingsBean.FinalMaskBean.MaskBean.MaskSettingsBean.NoiseMaskBean(
-                            rand = "10-20",
-                            delay = "10-16",
+                        buildNoiseMaskItem(
+                            MmkvManager.decodeSettingsString(AppConfig.PREF_RELAY_NOISE_TYPE),
+                            MmkvManager.decodeSettingsString(AppConfig.PREF_RELAY_NOISE_PACKET),
+                            MmkvManager.decodeSettingsString(AppConfig.PREF_RELAY_NOISE_DELAY),
+                            MmkvManager.decodeSettingsString(AppConfig.PREF_RELAY_NOISE_RAND),
+                            MmkvManager.decodeSettingsString(AppConfig.PREF_RELAY_NOISE_RAND_RANGE),
                         )
                     )
                 )
@@ -827,8 +832,8 @@ object CoreOutboundBuilder {
                 finalMaskObj.add(scope, newArray)
             }
 
-            appendMask("tcp", fragmentMask)
-            appendMask("udp", noiseMask)
+            if (fragmentEnabled) appendMask("tcp", fragmentMask)
+            if (noiseEnabled) appendMask("udp", noiseMask)
             streamSettings.finalmask = finalMaskObj
         } catch (e: Exception) {
             LogUtil.e(AppConfig.TAG, "Failed to update outbound fragment", e)

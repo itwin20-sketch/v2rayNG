@@ -75,7 +75,7 @@ internal fun RelayFontSizePicker() {
                 RadioButton(selected = option == selected, onClick = null)
                 Column(Modifier.weight(1f)) {
                     Text(stringResource(R.string.relay_font_option, stringResource(option.label), option.percent),
-                        style = MaterialTheme.typography.bodyMedium)
+                        color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyMedium)
                     CompositionLocalProvider(LocalDensity provides preview) {
                         Text(stringResource(R.string.relay_font_sample),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,

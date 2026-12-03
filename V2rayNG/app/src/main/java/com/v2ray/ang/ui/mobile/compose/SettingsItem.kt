@@ -95,7 +95,7 @@ private fun SettingsItemRow(
     else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
 
     Row(
-        modifier = modifier
+        modifier = modifier.settingsSearchAnchor(title)
             .fillMaxWidth()
             .then(if (onClick != null) Modifier.clickable(enabled = enabled, onClick = onClick) else Modifier)
             .heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 5.dp),

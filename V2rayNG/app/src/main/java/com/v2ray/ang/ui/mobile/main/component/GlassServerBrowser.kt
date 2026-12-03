@@ -174,6 +174,11 @@ private data class CatalogEntry(
     val headingCount: Int = 0,
 )
 
+internal fun catalogRowHeight(compact: Boolean, concise: Boolean): Int =
+    if (compact) 48 else if (concise) 60 else 64
+
+internal fun catalogRowVerticalPadding(compact: Boolean): Int = if (compact) 0 else 4
+
 @Composable
 internal fun GlassServerBrowser(
     viewModel: MainViewModel,
@@ -441,6 +446,7 @@ internal fun GlassServerBrowser(
             query = query,
             onQueryChange = { query = it },
             onSearchClose = closeSearch,
+            onSearchOpen = { searchOpen = true },
             onAction = onAction,
             showPingActions = PanelAction.Ping !in listOf(panel.sides.first, panel.sides.second),
             pingActionLabel = if (uiState.bulkPingProgress == null) R.string.relay_ping else R.string.relay_stop_ping,
@@ -449,7 +455,6 @@ internal fun GlassServerBrowser(
                 when (action) {
                     RelayCatalogAction.Ping -> runPing()
                     RelayCatalogAction.PingMethod -> dialog = "ping-method"
-                    RelayCatalogAction.Search -> searchOpen = true
                     RelayCatalogAction.Groups -> dialog = "groups"
                     RelayCatalogAction.Filters -> dialog = "filters"
                     RelayCatalogAction.AutoSelect -> {
@@ -458,13 +463,6 @@ internal fun GlassServerBrowser(
                         best?.let { onAction(MainAction.SelectServer(it.guid)) }
                     }
                     RelayCatalogAction.Recent -> dialog = "recent"
-                    RelayCatalogAction.Locate -> viewModel.locateBrowserSelection()
-                    RelayCatalogAction.Duplicates -> dialog = "duplicates"
-                    RelayCatalogAction.CountryGroups -> {
-                        if (MmkvManager.encodeSettings(AppConfig.PREF_RELAY_COUNTRY_GROUPS, !groupCountries)) {
-                            groupCountries = !groupCountries
-                        }
-                    }
                     RelayCatalogAction.Clean -> dialog = "clean"
                 }
             },
@@ -712,7 +710,13 @@ internal fun GlassServerBrowser(
                 }
             }
         }
-        "clean" -> BrowserDialog(R.string.relay_clean_profiles, palette, { dialog = null }) {
+        "clean" -> BrowserDialog(R.string.relay_catalog_maintenance, palette, { dialog = null }) {
+            TextButton(onClick = { dialog = "duplicates" }) {
+                Text(stringResource(R.string.relay_find_duplicates))
+            }
+            TextButton(onClick = { dialog = null; viewModel.locateBrowserSelection() }) {
+                Text(stringResource(R.string.title_locate_selected_config))
+            }
             listOf(MainMoreMenuAction.DeleteDuplicate, MainMoreMenuAction.DeleteInvalid, MainMoreMenuAction.DeleteAll).forEach { action ->
                 TextButton(onClick = { dialog = null; onClear(action) }) { Text(stringResource(action.labelRes)) }
             }
@@ -726,6 +730,10 @@ internal fun GlassServerBrowser(
             }
         }
         "filters" -> BrowserFilterDialog(currentPolicy, policy != null, palette, viewModel::updateServerBrowserPolicy,
+            groupCountries = groupCountries,
+            onGroupCountries = { enabled ->
+                if (MmkvManager.encodeSettings(AppConfig.PREF_RELAY_COUNTRY_GROUPS, enabled)) groupCountries = enabled
+            },
             onRegions = { dialog = "regions" }, onClose = { dialog = null })
         "regions" -> BrowserRegionDialog(currentPolicy, policy != null, palette, locale, viewModel::updateServerBrowserPolicy) {
             dialog = "filters"
@@ -960,9 +968,9 @@ private fun GlassBrowserServerRow(
                 }
                 .combinedClickable(onLongClickLabel = stringResource(R.string.acc_more),
                     onLongClick = { expanded = true }, onClick = onSelect)
-                .heightIn(min = if (compactDensity) 48.dp else if (policy.compact) 60.dp else 64.dp)
+                .heightIn(min = catalogRowHeight(compactDensity, policy.compact).dp)
                 .padding(start = if (compactDensity) 5.dp else 7.dp, end = 2.dp,
-                    top = if (compactDensity) 0.dp else 4.dp, bottom = if (compactDensity) 0.dp else 4.dp),
+                    top = catalogRowVerticalPadding(compactDensity).dp, bottom = catalogRowVerticalPadding(compactDensity).dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
@@ -1156,10 +1164,13 @@ private fun BrowserFilterDialog(
     ready: Boolean,
     palette: GlassPalette,
     onChange: ((ServerBrowserPolicy) -> ServerBrowserPolicy) -> Unit,
+    groupCountries: Boolean,
+    onGroupCountries: (Boolean) -> Unit,
     onRegions: () -> Unit,
     onClose: () -> Unit,
 ) {
     BrowserDialog(R.string.browser_filters, palette, onClose) {
+        BrowserOption(R.string.relay_country_groups, groupCountries, true, palette, onGroupCountries)
         BrowserOption(R.string.browser_sort_ping, policy.sortByDelay, ready, palette) { checked ->
             onChange { it.copy(sortByDelay = checked, sortByReliability = if (checked) false else it.sortByReliability) }
         }

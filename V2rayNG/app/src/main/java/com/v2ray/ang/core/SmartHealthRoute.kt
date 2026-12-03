@@ -7,7 +7,10 @@ private val smartProxyProtocols = setOf("vless", "vmess", "trojan", "shadowsocks
     "http", "wireguard", "hysteria", "hysteria2", "masque")
 
 /** Native HTTP checks have no inbound tag. Accept only configurations that guarantee a proxy route. */
-internal fun canProbeSmartRoute(config: String, inboundTags: Set<String> = emptySet()): Boolean = runCatching {
+internal fun canProbeSmartRoute(config: String, inboundTags: Set<String> = emptySet()): Boolean =
+    canProbeRoute(config, inboundTags, diagnosticHttps = false)
+
+private fun canProbeRoute(config: String, inboundTags: Set<String>, diagnosticHttps: Boolean): Boolean = runCatching {
     val root = JsonParser.parseString(config).asJsonObject
     val outbounds = root.getAsJsonArray("outbounds") ?: return false
     val primary = outbounds.firstOrNull()?.asJsonObject ?: return false
@@ -20,6 +23,7 @@ internal fun canProbeSmartRoute(config: String, inboundTags: Set<String> = empty
         val rule = entry.asJsonObject
         rule.getAsJsonArray("inboundTag")?.takeIf { it.size() > 0 }?.none { it.asString in inboundTags } == true ||
             rule.get("network")?.asString == "udp" ||
+            (diagnosticHttps && rule.get("port")?.asString == "53") ||
             (rule.get("outboundTag")?.asString == AppConfig.TAG_PROXY && !rule.has("balancerTag"))
     }
 }.getOrDefault(false)
@@ -27,7 +31,7 @@ internal fun canProbeSmartRoute(config: String, inboundTags: Set<String> = empty
 
 /** The service verifier uses the active daemon configuration and opens only its loopback listener. */
 internal fun canUseDiagnosticProxy(config: String, port: Int, custom: Boolean): Boolean = runCatching {
-    if (port !in 1..65535 || !canProbeSmartRoute(config, setOf("socks"))) return false
+    if (port !in 1..65535 || !canProbeRoute(config, setOf("socks"), diagnosticHttps = true)) return false
     val root = JsonParser.parseString(config).asJsonObject
     val inbounds = root.getAsJsonArray("inbounds").map { it.asJsonObject }
     val listener = (if (custom) inbounds.singleOrNull { it.get("tag")?.asString == "socks" }

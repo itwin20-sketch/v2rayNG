@@ -145,7 +145,7 @@ internal fun RelayCatalogDock(
                 enabled = state.connectionTransition == null,
                 shape = GlassNavigationShape,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = if (stopping) palette.connected else palette.accent,
+                    containerColor = palette.accent,
                     contentColor = if (dark) palette.backdropTop else Color.White,
                 ),
                 contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),

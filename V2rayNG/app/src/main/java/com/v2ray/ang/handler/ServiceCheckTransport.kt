@@ -48,6 +48,7 @@ internal class ServiceCheckTransport(
     suspend fun check(service: InternetService): ServiceCheckResult {
         val start = System.nanoTime()
         val target = service.url.toHttpUrl()
+        if (!target.isHttps || target.port != 443) return unavailable(ServiceIssue.Transport, null)
         val lookup = try {
             resolve(target.host)
         } catch (error: IOException) {

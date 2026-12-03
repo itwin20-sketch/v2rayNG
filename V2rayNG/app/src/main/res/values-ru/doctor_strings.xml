@@ -76,4 +76,9 @@
     <string name="doctor_average">Средняя задержка %1$d мс · измерений %2$d</string>
     <string name="doctor_ip_change">Изменился внешний IP</string>
     <string name="doctor_clear">Очистить историю</string>
+    <string name="doctor_tunnel_disconnected">VPN отключён</string>
+    <string name="doctor_no_findings">По доступным проверкам проблемы не выявлены</string>
+    <string name="doctor_technical_details">Технические подробности</string>
+    <string name="doctor_tools">Инструменты диагностики</string>
+    <string name="doctor_browser_tools">Внешние проверки в браузере</string>
 </resources>

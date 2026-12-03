@@ -45,6 +45,7 @@ internal fun MainTopBar(
     query: String,
     onQueryChange: (String) -> Unit,
     onSearchClose: () -> Unit,
+    onSearchOpen: () -> Unit,
     onAction: (MainAction) -> Unit,
     showPingActions: Boolean,
     pingActionLabel: Int,
@@ -61,7 +62,7 @@ internal fun MainTopBar(
     val maxMenuHeight = (windowHeight - statusBarHeight - navBarHeight - 20.dp).coerceAtLeast(48.dp)
 
     AppTopBar(
-        title = stringResource(R.string.glass_servers),
+        title = "Relay",
         onBackClick = {},
         isLoading = isLoading,
         isSearchActive = searchOpen,
@@ -83,6 +84,9 @@ internal fun MainTopBar(
             actionIconContentColor = palette.foreground,
         ),
         actions = {
+            IconButton(onClick = onSearchOpen) {
+                Icon(painterResource(R.drawable.ic_search_24dp), contentDescription = stringResource(R.string.relay_search_server))
+            }
             Box(modifier = Modifier.wrapContentSize(Alignment.TopEnd)) {
                 IconButton(onClick = { showImportMenu = true }) {
                     Icon(painterResource(R.drawable.ic_add_24dp), contentDescription = stringResource(R.string.acc_add))
@@ -147,13 +151,9 @@ internal fun MainTopBar(
 internal enum class RelayCatalogAction(val label: Int, val icon: Int) {
     Ping(R.string.relay_ping, R.drawable.ic_relay_ping),
     PingMethod(R.string.relay_ping_method, R.drawable.ic_relay_ping),
-    Search(R.string.relay_search_server, R.drawable.ic_search_24dp),
     Groups(R.string.browser_groups, R.drawable.ic_subscriptions_24dp),
     Filters(R.string.browser_filters, R.drawable.ic_outline_filter_alt_24),
     AutoSelect(R.string.browser_auto, R.drawable.ic_catalog_auto),
     Recent(R.string.relay_recent_servers, R.drawable.ic_relay_clock),
-    Locate(R.string.title_locate_selected_config, R.drawable.ic_nav_servers_24dp),
-    Duplicates(R.string.relay_find_duplicates, R.drawable.ic_search_24dp),
-    CountryGroups(R.string.relay_country_groups, R.drawable.ic_relay_globe),
-    Clean(R.string.relay_clean_profiles, R.drawable.ic_delete_24dp),
+    Clean(R.string.relay_catalog_maintenance, R.drawable.ic_delete_24dp),
 }
