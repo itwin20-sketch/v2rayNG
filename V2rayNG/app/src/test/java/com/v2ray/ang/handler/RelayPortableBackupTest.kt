@@ -18,7 +18,7 @@ class RelayPortableBackupTest {
              "subscriptions":[{"guid":"subscription-id","subscription":{"enabled":true}}],
              "serverOrder":{"__default_subscription__":[],"subscription-id":["kept-guid"]},
              "assetSources":[],
-             "settings":{"pref_favorite_servers":["kept-guid"],"pref_per_app_proxy_set":["org.example.app"],
+             "settings":{"pref_home_layout":"1|1|chart,services|services","pref_favorite_servers":["kept-guid"],"pref_per_app_proxy_set":["org.example.app"],
                "pref_connection_profiles":"{\"version\":1,\"wifi\":{\"primary\":\"kept-guid\"}}"}}
         """.trimIndent()
         val file = RelayBackupEnvelope.encode(payload.encodeToByteArray(), null)

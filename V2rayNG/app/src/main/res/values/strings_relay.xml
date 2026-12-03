@@ -345,7 +345,7 @@
     <string name="relay_sub_three_days">Every 3 days</string>
     <string name="relay_sub_seven_days">Every 7 days</string>
     <string name="relay_sub_traffic_alert">Low subscription data</string>
-    <string name="relay_sub_low_traffic_message">10% or less of the data allowance remains.</string>
+    <string name="relay_sub_low_traffic_message" formatted="false">10% or less of the data allowance remains.</string>
     <string name="relay_sub_traffic_remaining">Remaining %1$s</string>
     <string name="relay_sub_expired">Expired %1$s</string>
     <string name="relay_interface_accent">Interface accent</string>

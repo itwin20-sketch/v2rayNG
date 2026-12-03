@@ -108,8 +108,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.core.os.ConfigurationCompat
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.v2ray.ang.R
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.ui.mobile.compose.GlassCardShape
@@ -231,10 +233,13 @@ internal fun GlassServerBrowser(
     val panel by ControlPanelSettings.state.collectAsStateWithLifecycle()
     val pause by viewModel.vpnPause.collectAsStateWithLifecycle()
     val physicalLink by remember(context) { observeLink(context) }.collectAsStateWithLifecycle(ProfileLink())
-    val now by produceState(System.currentTimeMillis()) {
-        while (true) {
-            delay(60_000)
-            value = System.currentTimeMillis()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val now by produceState(System.currentTimeMillis(), lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                value = System.currentTimeMillis()
+                delay(60_000)
+            }
         }
     }
     val measurementKey = PingMeasurement.key(physicalLink.network.name, pingMethod)

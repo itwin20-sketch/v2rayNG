@@ -345,7 +345,7 @@
     <string name="relay_sub_three_days">Каждые 3 дня</string>
     <string name="relay_sub_seven_days">Каждые 7 дней</string>
     <string name="relay_sub_traffic_alert">Предупреждение об остатке трафика</string>
-    <string name="relay_sub_low_traffic_message">Осталось 10% лимита трафика или меньше.</string>
+    <string name="relay_sub_low_traffic_message" formatted="false">Осталось 10% лимита трафика или меньше.</string>
     <string name="relay_sub_traffic_remaining">Осталось %1$s</string>
     <string name="relay_sub_expired">Истекла %1$s</string>
     <string name="relay_interface_accent">Цветовой акцент</string>
