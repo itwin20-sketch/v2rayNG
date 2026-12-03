@@ -46,7 +46,6 @@ import com.v2ray.ang.handler.SettingsManager
 import com.v2ray.ang.handler.SubscriptionUpdater
 import com.v2ray.ang.helper.MessageHelper
 import com.v2ray.ang.ui.mobile.main.ConnectionTransition
-import com.v2ray.ang.ui.mobile.main.HomeLayout
 import com.v2ray.ang.ui.mobile.main.HomeTraffic
 import com.v2ray.ang.ui.mobile.main.MainAction
 import com.v2ray.ang.ui.mobile.main.SmartProbe
@@ -218,8 +217,6 @@ class MainViewModel(
 
     // ---------- UI state ----------
     private val homePreferenceMutex = Mutex()
-    private val _homeLayout = MutableStateFlow<HomeLayout?>(null)
-    internal val homeLayout = _homeLayout.asStateFlow()
     private val _serverBrowserPolicy = MutableStateFlow<ServerBrowserPolicy?>(null)
     internal val serverBrowserPolicy = _serverBrowserPolicy.asStateFlow()
 
@@ -266,7 +263,6 @@ class MainViewModel(
     init {
         if (!dockOnly) viewModelScope.launch(ioDispatcher) {
             homePreferenceMutex.withLock {
-                _homeLayout.value = HomeLayout.decode(MmkvManager.decodeSettingsString(AppConfig.PREF_HOME_LAYOUT))
                 _serverBrowserPolicy.value = ServerBrowserPolicy.decode(
                     MmkvManager.decodeSettingsString(AppConfig.PREF_SERVER_BROWSER),
                     MmkvManager.decodeSettingsStringSet(AppConfig.PREF_FAVORITE_SERVERS).orEmpty(),
@@ -427,21 +423,6 @@ class MainViewModel(
         val row = loadHomeServer(guid) ?: return@withContext null
         val policy = ServerBrowserPolicy.decode(MmkvManager.decodeSettingsString(AppConfig.PREF_SERVER_BROWSER))
         row.copy(countryFromLabel = policy.countries[guid] ?: row.countryFromLabel)
-    }
-
-    internal suspend fun saveHomeLayout(layout: HomeLayout): Boolean {
-        val saved = withContext(ioDispatcher) {
-            homePreferenceMutex.withLock {
-                val persisted = MmkvManager.encodeSettings(AppConfig.PREF_HOME_LAYOUT, layout.encode())
-                if (persisted) _homeLayout.value = layout
-                persisted
-            }
-        }
-        if (!saved) {
-            LogUtil.w(AppConfig.TAG, "Failed to save home layout")
-            toastError(R.string.glass_home_save_error)
-        }
-        return saved
     }
 
     internal fun toggleFavoriteServer(guid: String) =

@@ -143,7 +143,7 @@ object MmkvManager {
         AppConfig.PREF_OBSERVATORY_LEAST_LOAD_METHOD,
         AppConfig.PREF_OBSERVATORY_LEAST_LOAD_SAMPLING,
         AppConfig.PREF_OBSERVATORY_LEAST_LOAD_TIMEOUT,
-        AppConfig.PREF_HOME_LAYOUT,
+        AppConfig.PREF_HOME_LAYOUT, // Preserve legacy layout data in portable backups.
         AppConfig.PREF_CONNECTION_PROFILES,
         AppConfig.PREF_SERVICE_LAYOUT,
         AppConfig.PREF_SERVER_BROWSER,
