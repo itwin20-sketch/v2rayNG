@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640" role="img" aria-label="RELAY — Simply Connected">
+<title>RELAY — Simply Connected</title>
+<defs><linearGradient id="bg" x2="1" y2="1"><stop stop-color="#101418"/><stop offset="1" stop-color="#0B1423"/></linearGradient><radialGradient id="halo"><stop stop-color="#00B7D9" stop-opacity=".19"/><stop offset="1" stop-color="#00B7D9" stop-opacity="0"/></radialGradient><linearGradient id="line"><stop stop-color="#00E5C6"/><stop offset="1" stop-color="#0A84FF"/></linearGradient></defs>
+<rect width="1280" height="640" rx="28" fill="url(#bg)"/><circle cx="1050" cy="320" r="510" fill="url(#halo)"/>
+<g fill="none" stroke="#4872C1" stroke-opacity=".22"><circle cx="1040" cy="320" r="208"/><circle cx="1040" cy="320" r="255"/><circle cx="1040" cy="320" r="300"/></g>
+<g transform="translate(88 112) scale(2.15)">
+  
+  <defs>
+    <linearGradient id="relay-1-stroke" gradientUnits="userSpaceOnUse" x1="12" y1="5" x2="94" y2="100">
+      <stop offset="0" stop-color="#00E5C6" />
+      <stop offset="0.38" stop-color="#4872C1" />
+      <stop offset="0.68" stop-color="#20427B" />
+      <stop offset="1" stop-color="#0A84FF" />
+    </linearGradient>
+    <linearGradient id="relay-2-fill" gradientUnits="userSpaceOnUse" x1="47" y1="35" x2="69" y2="65">
+      <stop offset="0.0" stop-color="#DDF4FF" />
+      <stop offset="0.5" stop-color="#82C9FF" />
+      <stop offset="1.0" stop-color="#0A84FF" />
+    </linearGradient>
+    <linearGradient id="relay-3-fill" gradientUnits="userSpaceOnUse" x1="56" y1="55" x2="75" y2="81">
+      <stop offset="0.0" stop-color="#1733C4" />
+      <stop offset="0.5" stop-color="#075DFF" />
+      <stop offset="1.0" stop-color="#31D1F5" />
+    </linearGradient>
+    <linearGradient id="relay-4-fill" gradientUnits="userSpaceOnUse" x1="30" y1="78" x2="60" y2="57">
+      <stop offset="0.0" stop-color="#00E5C6" />
+      <stop offset="0.5" stop-color="#00A9D8" />
+      <stop offset="1.0" stop-color="#6DF7FE" />
+    </linearGradient>
+  </defs>
+  <path d="M25,5H83C94,5 103,14 103,25V83C103,94 94,103 83,103H25C14,103 5,94 5,83V25C5,14 14,5 25,5Z" fill="#0B0F1A" />
+  <path d="M25,5H83C94,5 103,14 103,25V83C103,94 94,103 83,103H25C14,103 5,94 5,83V25C5,14 14,5 25,5Z" fill="none" stroke-width="1.2" stroke="url(#relay-1-stroke)" />
+  <path d="M30,34H62.5C72,34 79,41 79,50C79,59 72,65 62.5,65H49L40,55H62.4C65.3,55 67.6,52.7 67.6,50C67.6,47.2 65.3,44.8 62.4,44.8H39.5Z" fill="url(#relay-2-fill)" />
+  <path d="M45,55H51C55,55 58,57 61,60L79,81H63C61,81 60,80 58,78L44,65H43Z" fill="url(#relay-3-fill)" />
+  <path d="M21,81L28,66C31.7,59 35,55 43,55H50C54,55 57,57 61,61L65,65H47C43.5,65 41,67 39.5,70L34,81Z" fill="url(#relay-4-fill)" />
+</g>
+<g font-family="system-ui, -apple-system, Segoe UI, sans-serif"><text x="88" y="426" font-size="94" font-weight="700" letter-spacing="3" fill="#F5F7FA">RELAY</text><text x="455" y="426" font-size="76" font-weight="600" fill="#45CBE8">2.0</text><text x="91" y="482" font-size="32" fill="#B7C7D7">Simply Connected</text><text x="91" y="555" font-size="21" fill="#8195AD" letter-spacing="1.5">ANDROID  /  XRAY  /  GPL-3.0</text></g>
+<g transform="translate(845 134)" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M22 96 Q140 -8 258 96 M62 138 Q140 70 218 138 M102 180 Q140 148 178 180" stroke="#40D6DF" stroke-width="16"/><circle cx="140" cy="221" r="10" fill="#40D6DF"/><path d="M83 300h114 M83 300l22 -22 M83 300l22 22 M197 340H83 M197 340l-22 -22 M197 340l-22 22" stroke="#6E9FF4" stroke-width="9"/><g stroke="#82C9FF" stroke-width="15"><path d="M83 411v-20 M121 411v-40 M159 411v-60 M197 411v-80"/></g></g><path d="M0 626H1280" stroke="url(#line)" stroke-width="3"/>
+</svg>
