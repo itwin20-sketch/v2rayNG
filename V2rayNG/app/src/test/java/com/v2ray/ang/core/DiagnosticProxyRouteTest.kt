@@ -19,6 +19,18 @@ class DiagnosticProxyRouteTest {
     """.trimIndent()
 
     @Test
+    fun dnsCaptureDoesNotBlockHttpsOnHevButUnrestrictedSocksRulesDo() {
+        val dnsRoute = route.replace(
+            """{"inboundTag":["tun"],"outboundTag":"direct"}""",
+            """{"inboundTag":["socks"],"outboundTag":"dns-out","port":"53"}""",
+        )
+        assertTrue(canUseDiagnosticProxy(dnsRoute, port, custom = false))
+        assertTrue(canUseDiagnosticProxy(dnsRoute, port, custom = true))
+        assertFalse(canUseDiagnosticProxy(dnsRoute.replace("53", "53,443"), port, custom = false))
+        assertFalse(canProbeSmartRoute(dnsRoute, setOf("socks")))
+    }
+
+    @Test
     fun customProxyRequiresAProvableLoopbackRoute() {
         assertTrue(canUseDiagnosticProxy(route, port, custom = true))
         assertFalse(canUseDiagnosticProxy(route, port + 1, custom = true))
