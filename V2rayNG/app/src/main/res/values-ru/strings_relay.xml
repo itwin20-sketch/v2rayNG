@@ -446,4 +446,12 @@
     <string name="relay_about_github">GitHub</string>
     <string name="relay_about_telegram_channel">Telegram-канал</string>
     <string name="relay_about_telegram_community">Сообщество в Telegram</string>
+    <string name="relay_ping_verified">Доступен по выбранному методу</string>
+    <string name="relay_ping_failed">Подтверждённый сбой проверки</string>
+    <string name="relay_ping_failed_short">Сбой</string>
+    <string name="relay_ping_unverified">Достоверная проверка невозможна</string>
+    <string name="relay_ping_route_unverified">Не удалось подтвердить маршрут проверки или проверить этот протокол.</string>
+    <string name="relay_ping_measured_at">Время измерения · %1$s</string>
+    <string name="relay_ping_last_success">Последний успешный замер · %1$s</string>
+    <string name="relay_ping_proxy">Proxy</string>
 </resources>

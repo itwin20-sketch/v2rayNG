@@ -1,5 +1,11 @@
 package com.v2ray.ang.ui.main
 
+import com.v2ray.ang.dto.PingFailure
+import com.v2ray.ang.dto.PingMeasurement
+import com.v2ray.ang.dto.PingMethod
+import com.v2ray.ang.ui.mobile.main.CatalogPingStatus
+import com.v2ray.ang.ui.mobile.main.canHideServer
+import com.v2ray.ang.ui.mobile.main.catalogPingStatus
 import com.v2ray.ang.ui.mobile.main.CatalogNetwork
 import com.v2ray.ang.ui.mobile.main.ProfileMode
 import com.v2ray.ang.ui.mobile.main.ProfileNetwork
@@ -20,6 +26,30 @@ import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
 
 class ServerBrowserPolicyTest {
+    @Test
+    fun `a failed TCP check cannot hide the XHTTP profile`() {
+        val now = 100_000L
+        val firstFailure = PingMeasurement.record(null, -1, now - 1, PingFailure.Timeout)
+        val repeatFailure = PingMeasurement.record(firstFailure, -1, now, PingFailure.Timeout)
+        assertEquals(CatalogPingStatus.Unverified, catalogPingStatus(firstFailure, now))
+        val status = catalogPingStatus(repeatFailure, now)
+        assertEquals(CatalogPingStatus.Unavailable, status)
+        assertEquals(CatalogPingStatus.Unverified, catalogPingStatus(repeatFailure, now, unverified = true))
+        assertEquals(CatalogPingStatus.Stale, catalogPingStatus(repeatFailure, now + 86_400_000))
+        assertEquals(CatalogPingStatus.Unmeasured, catalogPingStatus(null, now, legacyDelay = -1))
+
+        val candidates = listOf(ServerCandidate("reality", "Reality", "VLESS", 12, null),
+            ServerCandidate("hy2", "Hysteria", "Hysteria2", 0, null),
+            ServerCandidate("xhttp", "XHTTP", "VLESS", -1, null,
+                confirmedUnavailable = status.canHideServer(PingMethod.Tcp)))
+        val hide = ServerBrowserPolicy.decode(ServerBrowserPolicy(hideUnavailable = true).encode())
+        assertEquals(3, hide.filtered(candidates, false, null, "").size)
+        val proxyFailed = candidates.dropLast(1) + candidates.last().copy(
+            confirmedUnavailable = status.canHideServer(PingMethod.Real))
+        assertEquals(2, hide.filtered(proxyFailed, false, null, "").size)
+        assertEquals(3, hide.copy(hideUnavailable = false).filtered(proxyFailed, false, null, "").size)
+    }
+
     @Test
     fun `manual favorite order survives storage and can return to automatic order`() {
         val rows = listOf(ServerCandidate("fast", "Fast", "TCP", 10, null),

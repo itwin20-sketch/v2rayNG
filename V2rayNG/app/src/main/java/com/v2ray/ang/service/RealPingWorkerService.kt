@@ -183,6 +183,9 @@ class RealPingWorkerService(
                 (method != PingMethod.Real || nativeUsesPhysical(before.link))) {
                 onEvent(RealPingEvent.Result(guid, outcome.delay, before.link.network.name,
                     System.currentTimeMillis(), method, outcome.failure, outcome.confirmed))
+            } else {
+                onEvent(RealPingEvent.Result(guid, 0, before.link.network.name, System.currentTimeMillis(),
+                    method ?: if (onlyTcp) PingMethod.Tcp else PingMethod.Real, PingFailure.Unverified, confirmed = false))
             }
             onEvent(RealPingEvent.Row(guid, active = false))
             completed++

@@ -163,11 +163,13 @@ class CoreTestService : Service() {
 
             is RealPingEvent.Result -> {
                 val method = event.method
-                val delay = MmkvManager.recordServerPing(event.guid, event.network, method, event.delayMillis, event.measuredAt, event.failure, event.confirmed)
+                val unverified = event.failure == com.v2ray.ang.dto.PingFailure.Unverified
+                val delay = if (unverified) 0 else MmkvManager.recordServerPing(event.guid, event.network, method,
+                    event.delayMillis, event.measuredAt, event.failure, event.confirmed)
                 MessageHelper.sendMsg2UI(
                     this,
                     AppConfig.MSG_MEASURE_CONFIG_SUCCESS,
-                    RealPingResult(event.guid, delay, PingMeasurement.key(event.network, method), event.measuredAt),
+                    RealPingResult(event.guid, delay, PingMeasurement.key(event.network, method), event.measuredAt, unverified),
                     requestId,
                 )
             }

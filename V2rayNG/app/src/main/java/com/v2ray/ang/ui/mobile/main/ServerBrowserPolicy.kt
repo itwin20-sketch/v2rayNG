@@ -1,5 +1,8 @@
 package com.v2ray.ang.ui.mobile.main
 
+import com.v2ray.ang.dto.PingFailure
+import com.v2ray.ang.dto.PingMeasurement
+import com.v2ray.ang.dto.PingMethod
 import java.util.Locale
 
 /** Country assignments and connection rules belong to the server picker, not the tunnel. */
@@ -110,8 +113,26 @@ internal data class ServerCandidate(
     val network: CatalogNetwork? = null,
     val stalePing: Boolean = false,
     val score: Int? = null,
+    val confirmedUnavailable: Boolean = delay < 0 && !stalePing,
 ) {
     val region: ServerRegion? get() = ServerRegion.forCountry(country)
+}
+
+internal enum class CatalogPingStatus { Success, Unavailable, Stale, Unmeasured, Unverified }
+
+internal fun CatalogPingStatus.canHideServer(method: PingMethod): Boolean =
+    this == CatalogPingStatus.Unavailable && method == PingMethod.Real
+
+internal fun catalogPingStatus(
+    sample: PingMeasurement?, now: Long, legacyDelay: Long = 0, unverified: Boolean = false,
+): CatalogPingStatus = when {
+    unverified || sample?.failure == PingFailure.Unverified -> CatalogPingStatus.Unverified
+    sample == null -> if (legacyDelay > 0) CatalogPingStatus.Stale else CatalogPingStatus.Unmeasured
+    sample.failedOnce && sample.lastValidDelay == null -> CatalogPingStatus.Unverified
+    sample.delayMillis == 0L -> CatalogPingStatus.Unverified
+    sample.isStale(now) -> CatalogPingStatus.Stale
+    sample.delayMillis < 0 -> CatalogPingStatus.Unavailable
+    else -> CatalogPingStatus.Success
 }
 
 internal data class ServerBrowserPolicy(
@@ -158,7 +179,7 @@ internal data class ServerBrowserPolicy(
         val matched = candidates.filter {
             (!favoritesOnly || it.guid in favoriteOrder) &&
                 (region == null || it.region == region) &&
-                (!hideUnavailable || it.delay >= 0 || it.stalePing || it.guid == activeGuid) &&
+                (!hideUnavailable || !it.confirmedUnavailable || it.guid == activeGuid) &&
                 (terms.isEmpty() || terms.all { term ->
                     it.name.contains(term, ignoreCase = true) ||
                         it.protocol.contains(term, ignoreCase = true) ||

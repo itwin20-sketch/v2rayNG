@@ -205,7 +205,9 @@ class SubscriptionUpdateService : Service() {
             }
 
             is RealPingEvent.Result -> {
-                MmkvManager.recordServerPing(event.guid, event.network, event.method, event.delayMillis, event.measuredAt, event.failure, event.confirmed)
+                if (event.failure != com.v2ray.ang.dto.PingFailure.Unverified) {
+                    MmkvManager.recordServerPing(event.guid, event.network, event.method, event.delayMillis, event.measuredAt, event.failure, event.confirmed)
+                }
             }
 
             is RealPingEvent.Finish -> {
