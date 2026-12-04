@@ -527,6 +527,22 @@ object MmkvManager {
             order
         }
 
+    internal fun sortServersByTestDelay(subscriptionId: String) {
+        withProfileIndexLock {
+            // Read and publish under the same lock as refresh/import so sorting cannot restore a stale index.
+            val order = decodeServerList(subscriptionId)
+            if (order.isEmpty()) return@withProfileIndexLock
+
+            val measuredDelays = order.associateWith { guid ->
+                decodeServerAffiliationInfo(guid)?.testDelayMillis?.takeIf { it > 0 } ?: Long.MAX_VALUE
+            }
+            val sorted = order.sortedBy(measuredDelays::getValue)
+            if (sorted != order && !persistServerList(sorted, subscriptionId)) {
+                LogUtil.w(TAG, "Failed to save profile order: $subscriptionId")
+            }
+        }
+    }
+
 
     /**
      * Decodes the server list for a given subscription.

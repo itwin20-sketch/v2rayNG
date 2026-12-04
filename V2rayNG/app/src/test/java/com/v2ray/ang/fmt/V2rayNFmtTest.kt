@@ -4,6 +4,7 @@ import android.util.Base64
 import com.v2ray.ang.enums.EConfigType
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -70,6 +71,15 @@ class V2rayNFmtTest {
         )
 
         assertEquals(listOf("vless", "trojan", "hy2"), profiles.map { it.remarks })
+    }
+
+    @Test
+    fun incompleteSnapshotRejectsMalformedItemsButKeepsSupportForKnownExportFormat() {
+        val first = node(5, "vless")
+        val unsupported = node(8, "tuic")
+        assertNull(V2rayNFmt.parseBatch(listOf(first, shareLine("{")), "sub", requireComplete = true))
+        assertEquals(listOf("vless"),
+            V2rayNFmt.parseBatch(listOf(first, unsupported), "sub", requireComplete = true)?.map { it.remarks })
     }
 
     @Test

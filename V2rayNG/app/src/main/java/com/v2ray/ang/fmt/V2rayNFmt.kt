@@ -14,11 +14,19 @@ object V2rayNFmt : FmtBase() {
      * ConfigType this app cannot represent is skipped on its own, entries without IndexId are all
      * kept, and a group whose listed members were all skipped is dropped.
      */
-    fun parse(list: List<String>, subId: String): List<ProfileItem> {
+    fun parse(list: List<String>, subId: String): List<ProfileItem> =
+        parseBatch(list, subId, requireComplete = false).orEmpty()
+
+    internal fun parseBatch(list: List<String>, subId: String, requireComplete: Boolean): List<ProfileItem>? {
         val idMap = mutableMapOf<String, V2rayNShareItem>()
         val entries = mutableListOf<Pair<V2rayNShareItem, ProfileItem>>()
-        list.mapNotNull(::parseShareItem).forEach { item ->
-            val profile = item.toProfileItem() ?: return@forEach
+        for (line in list) {
+            val item = parseShareItem(line)
+            if (item?.ConfigType == null) {
+                if (requireComplete) return null
+                continue
+            }
+            val profile = item.toProfileItem() ?: continue
             // IndexId is optional and only links group members, so it must not merge entries without one.
             val indexId = item.IndexId.orEmpty()
             if (indexId.isEmpty() || idMap.putIfAbsent(indexId, item) == null) {
@@ -53,7 +61,7 @@ object V2rayNFmt : FmtBase() {
     private fun parseShareItem(str: String): V2rayNShareItem? = try {
         JsonUtil.fromJson(Utils.decode(str.substringAfterLast('/')), V2rayNShareItem::class.java)
     } catch (e: Exception) {
-        LogUtil.e(AppConfig.TAG, "Failed to parse V2rayN share item", e)
+        LogUtil.e(AppConfig.TAG, "Failed to parse v2rayN share item (${e.javaClass.simpleName})")
         null
     }
 }

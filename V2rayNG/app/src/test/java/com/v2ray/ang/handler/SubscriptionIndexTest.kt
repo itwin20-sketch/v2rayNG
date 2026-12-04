@@ -2,12 +2,19 @@ package com.v2ray.ang.handler
 
 import android.util.Log
 import com.tencent.mmkv.MMKV
+import com.v2ray.ang.AppConfig
+import com.v2ray.ang.dto.PingFailure
+import com.v2ray.ang.dto.PingMeasurement
+import com.v2ray.ang.dto.PingMethod
 import com.v2ray.ang.dto.entities.SubscriptionItem
 import com.v2ray.ang.util.JsonUtil
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.mockito.Mockito.inOrder
 import org.mockito.Mockito.mockStatic
 import org.mockito.kotlin.any
 import org.mockito.kotlin.mock
@@ -19,10 +26,15 @@ import org.mockito.kotlin.whenever
 class SubscriptionIndexTest {
     private val mainValues = mutableMapOf<String, String>()
     private val subValues = mutableMapOf<String, String>()
+    private val profileValues = mutableMapOf<String, String>()
+    private val rawValues = mutableMapOf<String, String>()
+    private val affiliationValues = mutableMapOf<String, String>()
+    private val settingsValues = mutableMapOf<String, String>()
 
     @BeforeEach
     fun prepareStorage() {
-        for ((storage, values) in listOf(main to mainValues, subs to subValues)) {
+        for ((storage, values) in listOf(main to mainValues, subs to subValues, profiles to profileValues,
+            raw to rawValues, affiliation to affiliationValues, settings to settingsValues)) {
             reset(storage)
             whenever(storage.decodeString(any())).thenAnswer { values[it.getArgument<String>(0)] }
             whenever(storage.encode(any<String>(), any<String>())).thenAnswer {
@@ -30,6 +42,9 @@ class SubscriptionIndexTest {
                 true
             }
             whenever(storage.allKeys()).thenAnswer { values.keys.toTypedArray() }
+            whenever(storage.removeValuesForKeys(any())).thenAnswer {
+                it.getArgument<Array<String>>(0).forEach(values::remove)
+            }
         }
     }
 
@@ -94,10 +109,74 @@ class SubscriptionIndexTest {
         }
     }
 
+    @Test
+    fun incompleteRefreshAndFailedPingsKeepPublishedProfilesAndReferences() {
+        mockStatic(Log::class.java).use {
+            val sub = "test-sub"
+            subValues[sub] = JsonUtil.toJson(SubscriptionItem(url = "https://sub.example"))
+            val links = listOf("First", "Second", "Third").mapIndexed { index, name ->
+                "vless://11111111-1111-4111-8111-11111111111$index@$name.example:443?type=tcp#$name"
+            }
+            fun refresh(lines: List<String>) = AngConfigManager.parseConfigViaSub(lines.joinToString("\n"), sub, false)
+
+            assertEquals(3, refresh(links))
+            val original = MmkvManager.decodeServerList(sub)
+            val third = original.single { MmkvManager.decodeServerConfig(it)?.remarks == "Third" }
+            val second = original.single { MmkvManager.decodeServerConfig(it)?.remarks == "Second" }
+            val favorites = "favorite:$third"
+            val smartConnect = "wifi:$third"
+            settingsValues[AppConfig.PREF_SERVER_BROWSER] = favorites
+            settingsValues[AppConfig.PREF_CONNECTION_PROFILES] = smartConnect
+
+            val errors = listOf(PingFailure.Dns, PingFailure.Timeout, PingFailure.Tcp)
+            errors.forEachIndexed { index, error ->
+                MmkvManager.recordServerPing(third, "Wifi", PingMethod.Real, -1L, index + 1L, error, confirmed = true)
+                assertNotNull(MmkvManager.decodeServerConfig(third))
+                assertEquals(original, MmkvManager.decodeServerList(sub))
+            }
+            val measurementKey = PingMeasurement.key("Wifi", PingMethod.Real)
+            val pingBeforeRefresh = MmkvManager.decodeServerAffiliationInfo(third)?.pingMeasurements?.get(measurementKey)
+            assertEquals(3, pingBeforeRefresh?.history?.size)
+
+            assertEquals(0, refresh(links.take(2) + "vless://truncated"))
+            assertEquals(original, MmkvManager.decodeServerList(sub))
+            assertEquals(3, profileValues.size)
+            assertEquals(3, refresh(links.reversed()))
+            assertEquals(original.toSet(), MmkvManager.decodeServerList(sub).toSet())
+            assertEquals(pingBeforeRefresh, MmkvManager.decodeServerAffiliationInfo(third)?.pingMeasurements?.get(measurementKey))
+            assertEquals(favorites, settingsValues[AppConfig.PREF_SERVER_BROWSER])
+            assertEquals(smartConnect, settingsValues[AppConfig.PREF_CONNECTION_PROFILES])
+
+            assertEquals(2, refresh(listOf(links.first(), links.last())))
+            assertEquals(original.toSet() - second, MmkvManager.decodeServerList(sub).toSet())
+            assertNull(MmkvManager.decodeServerConfig(second))
+            assertNotNull(MmkvManager.decodeServerConfig(third))
+        }
+    }
+
+    @Test
+    fun autoSortReadsAndReordersTheCurrentIndexUnderTheProfileWriteLock() {
+        val indexKey = "SUB_SERVERS_sub"
+        mainValues[indexKey] = """["new","fast","failed"]"""
+        affiliationValues["fast"] = """{"testDelayMillis":72}"""
+        affiliationValues["failed"] = """{"testDelayMillis":-1}"""
+
+        MmkvManager.sortServersByTestDelay("sub")
+
+        val order = inOrder(main)
+        order.verify(main).lock()
+        order.verify(main).decodeString(indexKey)
+        order.verify(main).encode(indexKey, """["fast","new","failed"]""")
+        order.verify(main).unlock()
+    }
+
     companion object {
         private val main: MMKV = mock()
         private val subs: MMKV = mock()
         private val settings: MMKV = mock()
+        private val profiles: MMKV = mock()
+        private val raw: MMKV = mock()
+        private val affiliation: MMKV = mock()
 
         @BeforeAll
         @JvmStatic
@@ -106,8 +185,14 @@ class SubscriptionIndexTest {
                 it.`when`<MMKV> { MMKV.mmkvWithID("MAIN", MMKV.MULTI_PROCESS_MODE) }.thenReturn(main)
                 it.`when`<MMKV> { MMKV.mmkvWithID("SUB", MMKV.MULTI_PROCESS_MODE) }.thenReturn(subs)
                 it.`when`<MMKV> { MMKV.mmkvWithID("SETTING", MMKV.MULTI_PROCESS_MODE) }.thenReturn(settings)
+                it.`when`<MMKV> { MMKV.mmkvWithID("PROFILE_FULL_CONFIG", MMKV.MULTI_PROCESS_MODE) }.thenReturn(profiles)
+                it.`when`<MMKV> { MMKV.mmkvWithID("SERVER_RAW", MMKV.MULTI_PROCESS_MODE) }.thenReturn(raw)
+                it.`when`<MMKV> { MMKV.mmkvWithID("SERVER_AFF", MMKV.MULTI_PROCESS_MODE) }.thenReturn(affiliation)
                 MmkvManager.decodeSubscriptions()
                 MmkvManager.decodeSettingsString("test-initialize")
+                MmkvManager.decodeServerConfig("test-initialize")
+                MmkvManager.decodeServerRaw("test-initialize")
+                MmkvManager.decodeServerAffiliationInfo("test-initialize")
             }
         }
     }
