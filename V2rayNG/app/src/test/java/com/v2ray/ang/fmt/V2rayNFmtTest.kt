@@ -2,6 +2,7 @@ package com.v2ray.ang.fmt
 
 import android.util.Base64
 import com.v2ray.ang.enums.EConfigType
+import com.v2ray.ang.util.LogUtil
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
@@ -11,6 +12,7 @@ import org.junit.jupiter.api.Test
 import org.mockito.MockedStatic
 import org.mockito.Mockito
 import org.mockito.Mockito.mockStatic
+import org.mockito.kotlin.mockObject
 import java.util.Base64 as JavaBase64
 
 class V2rayNFmtTest {
@@ -77,7 +79,9 @@ class V2rayNFmtTest {
     fun incompleteSnapshotRejectsMalformedItemsButKeepsSupportForKnownExportFormat() {
         val first = node(5, "vless")
         val unsupported = node(8, "tuic")
-        assertNull(V2rayNFmt.parseBatch(listOf(first, shareLine("{")), "sub", requireComplete = true))
+        mockObject(LogUtil).use {
+            assertNull(V2rayNFmt.parseBatch(listOf(first, shareLine("{")), "sub", requireComplete = true))
+        }
         assertEquals(listOf("vless"),
             V2rayNFmt.parseBatch(listOf(first, unsupported), "sub", requireComplete = true)?.map { it.remarks })
     }

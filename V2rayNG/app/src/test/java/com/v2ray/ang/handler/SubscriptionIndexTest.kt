@@ -14,9 +14,13 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.mockito.MockMakers
+import org.mockito.Mockito
 import org.mockito.Mockito.inOrder
 import org.mockito.Mockito.mockStatic
+import org.mockito.Mockito.withSettings
 import org.mockito.kotlin.any
+import org.mockito.kotlin.doAnswer
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
 import org.mockito.kotlin.reset
@@ -42,8 +46,11 @@ class SubscriptionIndexTest {
                 true
             }
             whenever(storage.allKeys()).thenAnswer { values.keys.toTypedArray() }
-            whenever(storage.removeValuesForKeys(any())).thenAnswer {
-                it.getArgument<Array<String>>(0).forEach(values::remove)
+            if (storage == profiles || storage == raw || storage == affiliation) {
+                doAnswer {
+                    it.getArgument<Array<String>>(0).forEach(values::remove)
+                    null
+                }.whenever(storage).removeValuesForKeys(any())
             }
         }
     }
@@ -171,12 +178,15 @@ class SubscriptionIndexTest {
     }
 
     companion object {
-        private val main: MMKV = mock()
-        private val subs: MMKV = mock()
+        // The JVM test must override MMKV's native instance methods without loading Android JNI.
+        private fun storage(): MMKV = Mockito.mock(MMKV::class.java, withSettings().mockMaker(MockMakers.SUBCLASS))
+
+        private val main = storage()
+        private val subs = storage()
         private val settings: MMKV = mock()
-        private val profiles: MMKV = mock()
-        private val raw: MMKV = mock()
-        private val affiliation: MMKV = mock()
+        private val profiles = storage()
+        private val raw = storage()
+        private val affiliation = storage()
 
         @BeforeAll
         @JvmStatic
