@@ -584,6 +584,12 @@ object MmkvManager {
         return allServers
     }
 
+    internal fun readCatalogProfiles(groupId: String): List<Pair<String, ProfileItem>> =
+        withProfileIndexLock {
+            val guids = if (groupId.isEmpty()) decodeAllServerList() else decodeServerList(groupId)
+            guids.distinct().mapNotNull { guid -> decodeServerConfig(guid)?.let { guid to it } }
+        }
+
 
     /**
      * Decodes the server configuration.

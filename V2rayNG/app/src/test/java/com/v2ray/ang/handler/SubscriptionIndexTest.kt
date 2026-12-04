@@ -162,6 +162,37 @@ class SubscriptionIndexTest {
     }
 
     @Test
+    fun catalogUsesOneProfileIndexSnapshotAndKeepsDistinctTransportsAtTheSameEndpoint() {
+        val group = "same-endpoint"
+        val endpoint = "192.0.2.10:443"
+        val id = "11111111-1111-4111-8111-111111111111"
+        val payload = listOf(
+            "vless://$id@$endpoint?type=tcp&security=reality#Reality",
+            "hysteria2://example@$endpoint#Hysteria",
+            "vless://$id@$endpoint?type=xhttp&security=reality#XHTTP",
+        ).joinToString("\n")
+        subValues[group] = JsonUtil.toJson(SubscriptionItem(url = "https://sub.example"))
+        assertEquals(3, AngConfigManager.parseConfigViaSub(payload, group, false))
+        val initial = MmkvManager.readCatalogProfiles(group)
+        val xhttp = initial.single { it.second.network == "xhttp" }.first
+        repeat(2) { attempt ->
+            MmkvManager.recordServerPing(xhttp, "Wifi", PingMethod.Tcp, -1, 100L + attempt, PingFailure.Timeout)
+            MmkvManager.sortServersByTestDelay(group)
+        }
+        assertEquals(3, AngConfigManager.parseConfigViaSub(payload, group, false))
+        org.mockito.Mockito.clearInvocations(main, profiles)
+        val reads = inOrder(main, profiles)
+        val updated = MmkvManager.readCatalogProfiles(group)
+        assertEquals(3, updated.size)
+        assertEquals(initial.toMap(), updated.toMap())
+        assertEquals(MmkvManager.decodeServerList(group), updated.map { it.first })
+        reads.verify(main).lock()
+        reads.verify(main).decodeString("SUB_SERVERS_$group")
+        reads.verify(profiles).decodeString(xhttp)
+        reads.verify(main).unlock()
+    }
+
+    @Test
     fun autoSortReadsAndReordersTheCurrentIndexUnderTheProfileWriteLock() {
         val indexKey = "SUB_SERVERS_sub"
         mainValues[indexKey] = """["new","fast","failed"]"""
