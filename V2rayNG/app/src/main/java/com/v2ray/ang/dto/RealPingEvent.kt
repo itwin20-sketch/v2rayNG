@@ -16,6 +16,12 @@ sealed class RealPingEvent : java.io.Serializable {
         val failure: PingFailure?, val confirmed: Boolean, val verificationIssue: PingVerificationIssue? = null) : RealPingEvent()
 
     /** The entire batch has finished or been cancelled. */
-    data class Finish(val status: String) : RealPingEvent()
+    data class Finish(val status: String, val sortBatch: CatalogPingBatch? = null) : RealPingEvent()
 }
 
+
+data class CatalogPingBatch(
+    val network: String,
+    val method: PingMethod,
+    val unverified: Map<String, PingMethod>,
+) : java.io.Serializable

@@ -3,6 +3,7 @@ package com.v2ray.ang.handler
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Network
+import com.v2ray.ang.dto.CatalogPingBatch
 import com.v2ray.ang.AngApplication
 import android.text.TextUtils
 import com.v2ray.ang.AppConfig
@@ -456,26 +457,19 @@ object AngConfigManager {
     fun updateConfigViaSub(it: SubscriptionCache, network: Network? = null): SubscriptionUpdateResult {
         if (it.guid.isBlank()) return SubscriptionUpdateResult(skipCount = 1)
         val locks = File(AngApplication.application.filesDir, "subscription-refresh")
-        MmkvManager.traceCatalogRefresh(it.guid, CatalogRefreshPhase.Started)
-        val result = try {
+        return try {
             val lease = RelayBackupRestore.enterBackground(AngApplication.application)
-            lease?.use { _ ->
+                ?: return SubscriptionUpdateResult(skipCount = 1)
+            lease.use { _ ->
                 SubscriptionRefreshLock.tryRun(locks, it.guid) {
                     val current = MmkvManager.decodeSubscription(it.guid) ?: return@tryRun SubscriptionUpdateResult(skipCount = 1)
                     refreshSubscription(SubscriptionCache(it.guid, current), network)
-                }
-            } ?: SubscriptionUpdateResult(skipCount = 1)
+                } ?: SubscriptionUpdateResult(skipCount = 1)
+            }
         } catch (e: Exception) {
             LogUtil.w(AppConfig.TAG, "Subscription ${it.guid}: refresh lock failed (${e.javaClass.simpleName})")
             SubscriptionUpdateResult(failureCount = 1)
         }
-        val phase = when {
-            result.successCount > 0 -> CatalogRefreshPhase.Applied
-            result.failureCount > 0 -> CatalogRefreshPhase.Failed
-            else -> CatalogRefreshPhase.Skipped
-        }
-        MmkvManager.traceCatalogRefresh(it.guid, phase, result.configCount)
-        return result
     }
 
     private fun refreshSubscription(it: SubscriptionCache, network: Network?): SubscriptionUpdateResult {
@@ -613,8 +607,8 @@ object AngConfigManager {
      *
      * @param subId The subscription ID.
      */
-    fun sortByTestResultsForSub(subId: String) {
-        MmkvManager.sortServersByTestDelay(subId)
+    fun sortByTestResultsForSub(subId: String, batch: CatalogPingBatch? = null) {
+        MmkvManager.sortServersByTestDelay(subId, batch)
     }
 
     /**

@@ -452,10 +452,6 @@
     <string name="relay_ping_measured_at">Measured at %1$s</string>
     <string name="relay_ping_last_success">Last successful probe · %1$s</string>
     <string name="relay_ping_proxy">Proxy</string>
-    <string name="relay_catalog_diagnostics">Catalog diagnostics</string>
-    <string name="relay_catalog_diagnostics_help">Capture snapshots before and after the checks, then copy the report. The report stays in memory.</string>
-    <string name="relay_catalog_diagnostics_capture">Capture snapshot</string>
-    <string name="relay_catalog_diagnostics_copy">Copy report</string>
     <string name="relay_ping_issue_profile">The profile could not be read for this check.</string>
     <string name="relay_ping_issue_network">No physical network was available for the check.</string>
     <string name="relay_ping_issue_route">The Proxy check could not verify a route over the physical network.</string>

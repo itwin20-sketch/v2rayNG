@@ -4,6 +4,7 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.os.IBinder
+import com.v2ray.ang.dto.CatalogPingBatch
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.core.CoreNativeManager
@@ -141,23 +142,23 @@ class SubscriptionUpdateService : Service() {
         }
 
         if (MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_TEST_AFTER_UPDATE_SUBSCRIPTION, false)) {
-            testSubscriptionServers(sub)
+            val sortBatch = testSubscriptionServers(sub)
 
-            if (MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_SORT_AFTER_TEST, false)) {
+            if (sortBatch != null && MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_SORT_AFTER_TEST, false)) {
                 LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService: sorting servers for ${subItem.remarks}")
                 showNotification(
                     context = this,
                     titleResId = R.string.title_sort_by_test_results,
                     content = subItem.remarks
                 )
-                AngConfigManager.sortByTestResultsForSub(subId)
+                AngConfigManager.sortByTestResultsForSub(subId, sortBatch)
             }
         }
 
         LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService: Finished ${subItem.remarks}")
     }
 
-    private suspend fun testSubscriptionServers(sub: SubscriptionCache) {
+    private suspend fun testSubscriptionServers(sub: SubscriptionCache): CatalogPingBatch? {
         val subId = sub.guid
         LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService: starting test phase for ${sub.subscription.remarks}")
         showNotification(
@@ -168,26 +169,28 @@ class SubscriptionUpdateService : Service() {
 
         val guids = MmkvManager.decodeServerList(subId)
         if (guids.isNotEmpty()) {
-            val deferred = CompletableDeferred<Unit>()
+            val deferred = CompletableDeferred<CatalogPingBatch?>()
             lateinit var worker: RealPingWorkerService
             worker = RealPingWorkerService(
                 context = this,
                 guids = guids,
                 onEvent = { event ->
-                    handleWorkerEvent(event, sub.subscription.remarks) {
+                    handleWorkerEvent(event, sub.subscription.remarks) { batch ->
                         activeWorkers.remove(worker)
-                        deferred.complete(Unit)
+                        deferred.complete(batch)
                     }
                 }
             )
             activeWorkers.add(worker)
             worker.start()
-            deferred.await()
+            val batch = deferred.await()
             LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService: test phase finished for ${sub.subscription.remarks}")
+            return batch
         }
+        return null
     }
 
-    private fun handleWorkerEvent(event: RealPingEvent, remarks: String, onWorkerDone: () -> Unit) {
+    private fun handleWorkerEvent(event: RealPingEvent, remarks: String, onWorkerDone: (CatalogPingBatch?) -> Unit) {
         when (event) {
             is RealPingEvent.Row -> Unit
             is RealPingEvent.Progress -> {
@@ -211,7 +214,7 @@ class SubscriptionUpdateService : Service() {
             }
 
             is RealPingEvent.Finish -> {
-                onWorkerDone()
+                onWorkerDone(event.sortBatch)
             }
         }
     }

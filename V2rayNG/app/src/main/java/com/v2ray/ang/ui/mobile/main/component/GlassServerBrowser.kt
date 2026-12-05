@@ -34,19 +34,9 @@ import androidx.compose.ui.platform.LocalContext
 import com.v2ray.ang.dto.PingMeasurement
 import com.v2ray.ang.dto.PingMethod
 import com.v2ray.ang.dto.PingVerificationIssue
-import com.v2ray.ang.ui.mobile.main.CatalogDiagnosticCounts
-import com.v2ray.ang.ui.mobile.main.CatalogDiagnosticScope
-import com.v2ray.ang.ui.mobile.main.CatalogDiagnosticProtocol
-import com.v2ray.ang.ui.mobile.main.CatalogDiagnosticRow
-import com.v2ray.ang.enums.EConfigType
-import com.v2ray.ang.ui.mobile.main.CatalogDiagnostics
-import com.v2ray.ang.ui.mobile.main.CatalogDiagnosticStorage
-import com.v2ray.ang.ui.mobile.main.CatalogExclusion
-import com.v2ray.ang.ui.mobile.main.catalogQueryTerms
-import com.v2ray.ang.util.Utils
-import com.v2ray.ang.ui.mobile.main.CatalogPingStatus
-import com.v2ray.ang.ui.mobile.main.canHideServer
-import com.v2ray.ang.ui.mobile.main.catalogPingStatus
+import com.v2ray.ang.dto.CatalogPingStatus
+import com.v2ray.ang.dto.catalogPingStatus
+import com.v2ray.ang.dto.catalogPingMeasurementKey
 import com.v2ray.ang.dto.supportsTcpPing
 import com.v2ray.ang.vm.ProfileLink
 import com.v2ray.ang.vm.observeLink
@@ -181,7 +171,6 @@ private data class BrowserFilterKey(
 private data class BrowserResults(
     val key: BrowserFilterKey,
     val index: BrowserIndex,
-    val policy: ServerBrowserPolicy,
     val shown: List<ServerCandidate>,
 )
 
@@ -315,20 +304,21 @@ internal fun GlassServerBrowser(
                     displayNames.getOrPut(code) { Locale.Builder().setRegion(code).build().getDisplayCountry(locale) }
                 }.orEmpty()
                 val network = relayCatalogNetwork(row.remarks, currentPolicy.networks[row.guid])
-                val proxySample = row.pingMeasurements[measurementKey].takeIf { pingMethod == PingMethod.Real }
-                val sample = proxySample ?: row.pingMeasurements[tcpKey].takeIf { row.profile.supportsTcpPing() }
                 val attempt = completedPings[row.guid]
-                val unverified = attempt?.unverified == true && attempt.measurementKey == measurementKey &&
+                val supportsTcp = row.profile.supportsTcpPing()
+                val displayKey = catalogPingMeasurementKey(measurementKey, tcpKey, row.pingMeasurements, attempt, supportsTcp)
+                val sample = row.pingMeasurements[displayKey].takeUnless { displayKey == tcpKey && !supportsTcp }
+                val method = if (displayKey == tcpKey) PingMethod.Tcp else PingMethod.Real
+                val unverified = attempt?.unverified == true && attempt.measurementKey == displayKey &&
                     attempt.measuredAt >= (sample?.measuredAt ?: 0)
                 val status = catalogPingStatus(sample, asOf,
-                    row.testDelayMillis.takeIf { pingMethod == PingMethod.Real && row.pingMeasurements.isEmpty() } ?: 0,
-                    unverified || pingMethod == PingMethod.Tcp && !row.profile.supportsTcpPing())
+                    row.testDelayMillis.takeIf { method == PingMethod.Real && row.pingMeasurements.isEmpty() } ?: 0,
+                    unverified || method == PingMethod.Tcp && !supportsTcp)
                 val measuredDelay = sample?.takeIf { status == CatalogPingStatus.Success || status == CatalogPingStatus.Unavailable }
                     ?.delayMillis ?: 0L
                 val score = com.v2ray.ang.ui.mobile.doctor.catalogConnectionScore(row.pingMeasurements[realKey]?.history, asOf)
                 ServerCandidate(row.guid, aliases[row.guid] ?: row.remarks, row.typeDescription, measuredDelay,
-                    country, displayName, network, status == CatalogPingStatus.Stale, score,
-                    confirmedUnavailable = status.canHideServer(if (proxySample != null) PingMethod.Real else PingMethod.Tcp))
+                    country, displayName, network, score, status, method)
             }
             BrowserIndex(
                 catalogGroup, rows.associateBy(ServerRowUiModel::guid), candidates,
@@ -336,14 +326,14 @@ internal fun GlassServerBrowser(
         }
     }
     val filterKey = BrowserFilterKey(catalogGroup, query, region, favoritesOnly, profileFilter)
-    val filtered by produceState<BrowserResults?>(null, index, currentPolicy, filterKey, unavailableLast, runningGuid) {
+    val filtered by produceState<BrowserResults?>(null, index, currentPolicy, filterKey, unavailableLast) {
         if (index.group != catalogGroup) return@produceState
         val requestedIndex = index
         if (query.isNotBlank()) delay(180)
         value = withContext(Dispatchers.Default) {
             val relevant = requestedIndex.candidates.filter { it.network?.matches(profileFilter) == true }
-            BrowserResults(filterKey, requestedIndex, currentPolicy,
-                currentPolicy.filtered(relevant, favoritesOnly, region, query, unavailableLast, runningGuid))
+            BrowserResults(filterKey, requestedIndex,
+                currentPolicy.filtered(relevant, favoritesOnly, region, query, unavailableLast))
         }
     }
     val currentResults = filtered?.takeIf { it.key == filterKey }
@@ -363,84 +353,6 @@ internal fun GlassServerBrowser(
             countryGroups.forEach { (country, rows) ->
                 add(CatalogEntry("country:$country", rows.first(), rows.size))
                 if (country !in collapsedCountries) rows.forEach { add(CatalogEntry(it.guid, it)) }
-            }
-        }
-    }
-    val diagnostics = remember { CatalogDiagnostics() }
-    var diagnosticReport by remember { mutableStateOf("") }
-    var diagnosticTraceGroup by remember { mutableStateOf<String?>(null) }
-    var capturingDiagnostic by remember { mutableStateOf(false) }
-    fun captureDiagnostic() {
-        if (capturingDiagnostic) return
-        capturingDiagnostic = true
-        aliasScope.launch {
-            try {
-                val vmRows = available.rows.associateBy { it.guid }
-                val rememberedIds = diagnostics.trackedProfiles() + vmRows.keys
-                val (storage, refreshes, storedPolicy) = withContext(Dispatchers.IO) {
-                    if (diagnosticTraceGroup != catalogGroup) MmkvManager.startCatalogRefreshTrace(catalogGroup)
-                    Triple(MmkvManager.readCatalogStorageRows(catalogGroup, rememberedIds),
-                        MmkvManager.readCatalogRefreshTrace(catalogGroup),
-                        ServerBrowserPolicy.decode(MmkvManager.decodeSettingsString(AppConfig.PREF_SERVER_BROWSER)))
-                }
-                diagnosticTraceGroup = catalogGroup
-                val stored = storage.filterValues { it.indexed }
-                val candidates = visibleIndex.candidates.associateBy { it.guid }
-                val shownIds = shown.mapTo(hashSetOf()) { it.guid }
-                val lazyIds = entries.filter { it.headingCount == 0 }.mapTo(hashSetOf()) { it.key }
-                val terms = catalogQueryTerms(query)
-                val aligned = currentResults?.policy == currentPolicy && visibleIndex.group == catalogGroup
-                val favoritesIds = currentPolicy.favorites.toSet()
-                val reasons = (storage.keys + candidates.keys + lazyIds).associateWith { guid ->
-                    val profile = storage[guid]?.profile
-                    val row = vmRows[guid]
-                    val candidate = candidates[guid]
-                    val exclusion = when {
-                        guid !in stored -> if (profile != null) CatalogExclusion.UnindexedPayloadPresent
-                            else CatalogExclusion.UnindexedPayloadMissing
-                        profile == null -> CatalogExclusion.NoPayload
-                        guid in lazyIds -> CatalogExclusion.Visible
-                        !aligned -> CatalogExclusion.FilterSnapshotPending
-                        profile.subscriptionId in disabledGroups -> CatalogExclusion.GroupDisabled
-                        row == null && available.isFiltered -> CatalogExclusion.ViewModelSearch
-                        row == null -> CatalogExclusion.MissingViewModelRow
-                        candidate == null -> CatalogExclusion.MissingBrowserRow
-                        guid in shownIds && groupCountries && candidate.country.orEmpty() in collapsedCountries ->
-                            CatalogExclusion.CollapsedCountry
-                        guid in shownIds -> CatalogExclusion.MissingLazyRow
-                        candidate.network?.matches(profileFilter) != true -> CatalogExclusion.Network
-                        else -> currentPolicy.exclusion(candidate, favoritesOnly, favoritesIds, region, terms, runningGuid)
-                            ?: CatalogExclusion.FilterSnapshotPending
-                    }
-                    val config = profile ?: row?.profile
-                    val protocol = when {
-                        config == null -> CatalogDiagnosticProtocol.Unknown
-                        config.configType == EConfigType.HYSTERIA2 -> CatalogDiagnosticProtocol.Hysteria2
-                        config.configType == EConfigType.VLESS && config.security == "reality" ->
-                            if (config.network == "xhttp") CatalogDiagnosticProtocol.XhttpReality else CatalogDiagnosticProtocol.Reality
-                        else -> CatalogDiagnosticProtocol.Other
-                    }
-                    CatalogDiagnosticRow(exclusion, protocol)
-                }
-                val scope = when (catalogGroup) {
-                    "" -> CatalogDiagnosticScope.All
-                    AppConfig.DEFAULT_SUBSCRIPTION_ID -> CatalogDiagnosticScope.Local
-                    else -> CatalogDiagnosticScope.Subscription
-                }
-                diagnostics.capture(CatalogDiagnosticCounts(scope, stored.size, stored.values.count { it.profile != null },
-                    vmRows.size, candidates.size, shown.size, lazyIds.size, uiState.isRunning, uiState.isTesting,
-                    currentPolicy.hideUnavailable, favoritesOnly, query.isNotBlank(),
-                    region != null, profileFilter, groupCountries, currentPolicy.sortByDelay,
-                    currentPolicy.sortByReliability, unavailableLast, regionValue = region, vmSearch = available.isFiltered,
-                    collapsed = if (groupCountries) collapsedCountries.size else 0, runningReveal = revealedGroup == catalogGroup,
-                    storedHideUnavailable = storedPolicy.hideUnavailable, pingMode = pingMethod, manualFavorites = currentPolicy.manualFavorites),
-                    reasons, pingRows.value.results, storage.entries.withIndex().associate { (position, entry) ->
-                        entry.key to CatalogDiagnosticStorage(position.takeIf { entry.value.indexed }?.plus(1),
-                            entry.value.payloadFingerprint, entry.value.measurements)
-                    }, refreshes)
-                diagnosticReport = diagnostics.report
-            } finally {
-                capturingDiagnostic = false
             }
         }
     }
@@ -495,7 +407,7 @@ internal fun GlassServerBrowser(
     }
     val canReorder = revealedGroup != catalogGroup && policy != null && query.isBlank() && region == null && profileFilter == ProfileMode.Auto &&
         (if (favoritesOnly) currentPolicy.manualFavorites
-        else !currentPolicy.hideUnavailable && !currentPolicy.sortByDelay && !currentPolicy.sortByReliability && !unavailableLast && catalogGroup.isNotEmpty())
+        else !currentPolicy.sortByDelay && !currentPolicy.sortByReliability && !unavailableLast && catalogGroup.isNotEmpty())
     fun move(from: Any?, to: Any?) {
         if (!canReorder || from !is String || to !is String) return
         if (groupCountries) {
@@ -833,21 +745,8 @@ internal fun GlassServerBrowser(
             TextButton(onClick = { dialog = null; viewModel.locateBrowserSelection() }) {
                 Text(stringResource(R.string.title_locate_selected_config))
             }
-            TextButton(onClick = { dialog = "catalog-diagnostics" }) {
-                Text(stringResource(R.string.relay_catalog_diagnostics))
-            }
             listOf(MainMoreMenuAction.DeleteDuplicate, MainMoreMenuAction.DeleteInvalid, MainMoreMenuAction.DeleteAll).forEach { action ->
                 TextButton(onClick = { dialog = null; onClear(action) }) { Text(stringResource(action.labelRes)) }
-            }
-        }
-        "catalog-diagnostics" -> BrowserDialog(R.string.relay_catalog_diagnostics, palette, { dialog = null }) {
-            Text(stringResource(R.string.relay_catalog_diagnostics_help), color = palette.secondary)
-            TextButton(onClick = ::captureDiagnostic, enabled = !capturingDiagnostic) {
-                Text(stringResource(R.string.relay_catalog_diagnostics_capture))
-            }
-            TextButton(onClick = { Utils.setClipboard(context, diagnosticReport); dialog = null },
-                enabled = diagnosticReport.isNotEmpty() && !capturingDiagnostic) {
-                Text(stringResource(R.string.relay_catalog_diagnostics_copy))
             }
         }
         "ping-method" -> BrowserDialog(R.string.relay_ping_method, palette, { dialog = null }) {
@@ -1047,9 +946,7 @@ private fun GlassBrowserServerRow(
             Triple(row.guid in state.waiting, row.guid in state.active, state.results[row.guid])
         }
     }.value
-    val displayKey = if (measurementKey != tcpKey && row.profile.supportsTcpPing() &&
-        row.pingMeasurements[measurementKey] == null && ping.third?.measurementKey != measurementKey &&
-        (row.pingMeasurements[tcpKey] != null || ping.third?.measurementKey == tcpKey)) tcpKey else measurementKey
+    val displayKey = catalogPingMeasurementKey(measurementKey, tcpKey, row.pingMeasurements, ping.third, row.profile.supportsTcpPing())
     val tcp = displayKey == tcpKey
     val unsupported = tcp && !row.profile.supportsTcpPing()
     val previous = row.pingMeasurements[displayKey]
@@ -1326,9 +1223,7 @@ private fun BrowserFilterDialog(
         BrowserOption(R.string.relay_score_sort, policy.sortByReliability, ready, palette) { checked ->
             onChange { it.copy(sortByReliability = checked, sortByDelay = if (checked) false else it.sortByDelay) }
         }
-        BrowserOption(R.string.browser_hide_unavailable, policy.hideUnavailable, ready, palette) { checked ->
-            onChange { it.copy(hideUnavailable = checked) }
-        }
+
         BrowserOption(R.string.relay_manual_favorites, policy.manualFavorites, ready, palette) { checked ->
             onChange { it.copy(manualFavorites = checked) }
         }

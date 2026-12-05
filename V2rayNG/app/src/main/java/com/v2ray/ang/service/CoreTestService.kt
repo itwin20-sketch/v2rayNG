@@ -175,9 +175,9 @@ class CoreTestService : Service() {
             }
 
             is RealPingEvent.Finish -> {
-                if (event.status == "0" && batch && !message.onlyTcp && message.subscriptionId.isNotEmpty()) {
+                if (event.status == "0" && batch && message.subscriptionId.isNotEmpty()) {
                     if (MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_SORT_AFTER_TEST, false)) {
-                        AngConfigManager.sortByTestResultsForSub(message.subscriptionId)
+                        AngConfigManager.sortByTestResultsForSub(message.subscriptionId, event.sortBatch)
                     }
                 }
 

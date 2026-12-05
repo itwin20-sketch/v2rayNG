@@ -5,6 +5,7 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.core.CoreConfigManager
+import com.v2ray.ang.dto.CatalogPingBatch
 import com.v2ray.ang.dto.PingVerificationIssue
 import com.v2ray.ang.dto.PingFailure
 import com.v2ray.ang.dto.PingMeasurement
@@ -74,6 +75,8 @@ class RealPingWorkerService(
 
     private val progressLock = Any()
     private var completed = 0
+    private var unverifiedRevision = -1L
+    private val unverified = mutableMapOf<String, PingMethod>()
 
     init {
         job.invokeOnCompletion { dispatcher.close() }
@@ -119,7 +122,13 @@ class RealPingWorkerService(
                                 }
                             }
                         }
-                        if (isActive) onEvent(RealPingEvent.Finish("0"))
+                        if (isActive) {
+                            val current = network.value
+                            val batch = CatalogPingBatch(current.link.network.name,
+                                if (onlyTcp) PingMethod.Tcp else PingMethod.Real,
+                                if (unverifiedRevision == current.revision) unverified.toMap() else emptyMap())
+                            onEvent(RealPingEvent.Finish("0", batch))
+                        }
                     } finally {
                         monitor.cancel()
                     }
@@ -194,12 +203,20 @@ class RealPingWorkerService(
                 method == PingMethod.Real && !nativeUsesPhysical(before.link) -> PingVerificationIssue.ProxyRouteNotConfirmed
                 else -> null
             }
+            val attemptedMethod = method ?: if (onlyTcp) PingMethod.Tcp else PingMethod.Real
+            if (issue != null && before.revision >= unverifiedRevision) {
+                if (before.revision > unverifiedRevision) {
+                    unverifiedRevision = before.revision
+                    unverified.clear()
+                }
+                unverified[guid] = attemptedMethod
+            }
             if (issue == null && method != null && outcome != null) {
                 onEvent(RealPingEvent.Result(guid, outcome.delay, before.link.network.name,
                     System.currentTimeMillis(), method, outcome.failure, outcome.confirmed))
             } else {
                 onEvent(RealPingEvent.Result(guid, 0, before.link.network.name, System.currentTimeMillis(),
-                    method ?: if (onlyTcp) PingMethod.Tcp else PingMethod.Real, PingFailure.Unverified, confirmed = false, verificationIssue = issue))
+                    attemptedMethod, PingFailure.Unverified, confirmed = false, verificationIssue = issue))
             }
             onEvent(RealPingEvent.Row(guid, active = false))
             completed++

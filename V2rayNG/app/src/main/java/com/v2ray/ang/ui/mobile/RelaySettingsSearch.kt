@@ -22,7 +22,6 @@ internal val relaySettingsParameters = listOf(
     RelaySettingMatch(RelaySettingsCategory.Ping, R.string.title_pref_real_ping_concurrency),
     RelaySettingMatch(RelaySettingsCategory.Ping, R.string.relay_ping_unavailable_last),
     RelaySettingMatch(RelaySettingsCategory.Ping, R.string.browser_sort_ping),
-    RelaySettingMatch(RelaySettingsCategory.Ping, R.string.browser_hide_unavailable),
     RelaySettingMatch(RelaySettingsCategory.Density, R.string.relay_catalog_density),
     RelaySettingMatch(RelaySettingsCategory.Gestures, R.string.relay_tab_swipes),
     RelaySettingMatch(RelaySettingsCategory.Gestures, R.string.relay_gestures),

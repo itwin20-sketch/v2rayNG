@@ -1,7 +1,7 @@
 package com.v2ray.ang.ui.mobile.main
 
-import com.v2ray.ang.dto.PingFailure
-import com.v2ray.ang.dto.PingMeasurement
+import com.v2ray.ang.dto.CatalogPingStatus
+import com.v2ray.ang.dto.CatalogPingOrder
 import com.v2ray.ang.dto.PingMethod
 import java.util.Locale
 
@@ -111,38 +111,15 @@ internal data class ServerCandidate(
     val country: String?,
     val countryName: String = "",
     val network: CatalogNetwork? = null,
-    val stalePing: Boolean = false,
     val score: Int? = null,
-    val confirmedUnavailable: Boolean = delay < 0 && !stalePing,
+    val pingStatus: CatalogPingStatus = CatalogPingStatus.fromDelay(delay),
+    val pingMethod: PingMethod = PingMethod.Real,
 ) {
     val region: ServerRegion? get() = ServerRegion.forCountry(country)
 }
 
-internal enum class CatalogExclusion {
-    Favorites, Region, ProxyFailure, Search, Network, CollapsedCountry,
-    NoPayload, GroupDisabled, ViewModelSearch, MissingViewModelRow, MissingBrowserRow,
-    FilterSnapshotPending, MissingLazyRow, UnindexedPayloadPresent, UnindexedPayloadMissing, Visible,
-}
-
 internal fun catalogQueryTerms(query: String): List<String> =
     query.lowercase(Locale.ROOT).trim().split(' ').filter(String::isNotBlank)
-
-internal enum class CatalogPingStatus { Success, Unavailable, Stale, Unmeasured, Unverified }
-
-internal fun CatalogPingStatus.canHideServer(method: PingMethod): Boolean =
-    this == CatalogPingStatus.Unavailable && method == PingMethod.Real
-
-internal fun catalogPingStatus(
-    sample: PingMeasurement?, now: Long, legacyDelay: Long = 0, unverified: Boolean = false,
-): CatalogPingStatus = when {
-    unverified || sample?.failure == PingFailure.Unverified -> CatalogPingStatus.Unverified
-    sample == null -> if (legacyDelay > 0) CatalogPingStatus.Stale else CatalogPingStatus.Unmeasured
-    sample.failedOnce && sample.lastValidDelay == null -> CatalogPingStatus.Unverified
-    sample.delayMillis == 0L -> CatalogPingStatus.Unverified
-    sample.isStale(now) -> CatalogPingStatus.Stale
-    sample.delayMillis < 0 -> CatalogPingStatus.Unavailable
-    else -> CatalogPingStatus.Success
-}
 
 internal data class ServerBrowserPolicy(
     val favorites: List<String> = emptyList(),
@@ -152,7 +129,6 @@ internal data class ServerBrowserPolicy(
     val excludedRegions: Set<ServerRegion> = emptySet(),
     val priorities: List<ServerRegion> = ServerRegion.entries,
     val sortByDelay: Boolean = false,
-    val hideUnavailable: Boolean = false,
     val compact: Boolean = true,
     val networks: Map<String, CatalogNetwork> = emptyMap(),
     val manualFavorites: Boolean = false,
@@ -175,45 +151,27 @@ internal data class ServerBrowserPolicy(
         return copy(favorites = favorites.toMutableList().apply { add(to, removeAt(from)) })
     }
 
-    fun exclusion(
-        candidate: ServerCandidate,
-        favoritesOnly: Boolean,
-        favoriteIds: Set<String>,
-        region: ServerRegion?,
-        terms: List<String>,
-        activeGuid: String?,
-    ): CatalogExclusion? = when {
-        favoritesOnly && candidate.guid !in favoriteIds -> CatalogExclusion.Favorites
-        region != null && candidate.region != region -> CatalogExclusion.Region
-        hideUnavailable && candidate.confirmedUnavailable && candidate.guid != activeGuid -> CatalogExclusion.ProxyFailure
-        terms.any { term ->
-            !candidate.name.contains(term, ignoreCase = true) &&
-                !candidate.protocol.contains(term, ignoreCase = true) &&
-                candidate.country?.equals(term, ignoreCase = true) != true &&
-                !candidate.countryName.contains(term, ignoreCase = true)
-        } -> CatalogExclusion.Search
-        else -> null
-    }
-
     fun filtered(
         candidates: List<ServerCandidate>,
         favoritesOnly: Boolean,
         region: ServerRegion?,
         query: String,
         unavailableLast: Boolean = false,
-        activeGuid: String? = null,
     ): List<ServerCandidate> {
         val favoriteOrder = if (favoritesOnly) favorites.withIndex().associate { it.value to it.index } else emptyMap()
         val terms = catalogQueryTerms(query)
-        val matched = candidates.filter { exclusion(it, favoritesOnly, favoriteOrder.keys, region, terms, activeGuid) == null }
-        val byAvailability = compareBy<ServerCandidate> {
-            when {
-                it.delay > 0 -> 0
-                it.delay == 0L -> 1
-                else -> 2
-            }
+        val matched = candidates.filter { candidate ->
+            (!favoritesOnly || candidate.guid in favoriteOrder) &&
+                (region == null || candidate.region == region) &&
+                terms.all { term ->
+                    candidate.name.contains(term, ignoreCase = true) ||
+                        candidate.protocol.contains(term, ignoreCase = true) ||
+                        candidate.country?.equals(term, ignoreCase = true) == true ||
+                        candidate.countryName.contains(term, ignoreCase = true)
+                }
         }
-        val byDelay = byAvailability.thenBy { if (it.delay > 0) it.delay else 0 }
+        val byAvailability = compareBy<ServerCandidate> { it.pingStatus }
+        val byDelay = compareBy<ServerCandidate> { CatalogPingOrder(it.pingStatus, it.pingMethod, it.delay) }
         val byReliability = compareByDescending<ServerCandidate> { it.score ?: -1 }
         return when {
             favoritesOnly -> {
@@ -221,8 +179,8 @@ internal data class ServerBrowserPolicy(
                 val byPinAndDelay = when {
                     manualFavorites -> byPin
                     sortByReliability -> byPin.then(byReliability)
-                    unavailableLast -> byAvailability.then(byPin).let { if (sortByDelay) it.then(byDelay) else it }
-                    sortByDelay -> byPin.then(byDelay)
+                    sortByDelay -> byDelay.then(byPin)
+                    unavailableLast -> byAvailability.then(byPin)
                     else -> byPin
                 }
                 matched.sortedWith(byPinAndDelay.thenBy { favoriteOrder.getValue(it.guid) })
@@ -254,7 +212,7 @@ internal data class ServerBrowserPolicy(
             excludedRegions.joinToString(",") { it.id },
             priorities.joinToString(",") { it.id },
             if (sortByDelay) "1" else "0",
-            if (hideUnavailable) "1" else "0",
+            "0", // Reserved legacy slot. Old backups may contain 1 here.
             if (compact) "1" else "0",
             networks.entries.joinToString(",") { "${it.key}:${it.value.id}" },
             if (manualFavorites) "1" else "0",
@@ -284,7 +242,6 @@ internal data class ServerBrowserPolicy(
                 excludedRegions = regions(5).toSet(),
                 priorities = priority + ServerRegion.entries.filterNot(priority::contains),
                 sortByDelay = values[7] == "1",
-                hideUnavailable = values[8] == "1",
                 compact = values[9] != "0",
                 manualFavorites = values.getOrNull(11) == "1",
                 sortByReliability = values.getOrNull(12) == "1",

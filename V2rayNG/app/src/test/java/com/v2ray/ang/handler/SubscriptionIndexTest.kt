@@ -3,6 +3,7 @@ package com.v2ray.ang.handler
 import android.util.Log
 import com.tencent.mmkv.MMKV
 import com.v2ray.ang.AppConfig
+import com.v2ray.ang.dto.CatalogPingBatch
 import com.v2ray.ang.dto.PingFailure
 import com.v2ray.ang.dto.PingMeasurement
 import com.v2ray.ang.dto.PingMethod
@@ -195,16 +196,22 @@ class SubscriptionIndexTest {
     @Test
     fun autoSortReadsAndReordersTheCurrentIndexUnderTheProfileWriteLock() {
         val indexKey = "SUB_SERVERS_sub"
-        mainValues[indexKey] = """["new","fast","failed"]"""
-        affiliationValues["fast"] = """{"testDelayMillis":72}"""
-        affiliationValues["failed"] = """{"testDelayMillis":-1}"""
+        mainValues[indexKey] = """["failed","unverified","new","stale","tcp","fast"]"""
+        val now = System.currentTimeMillis() - 3_000
+        affiliationValues["stale"] = """{"testDelayMillis":72}"""
+        affiliationValues["fast"] = """{"pingMeasurements":{"Wifi:Real":{"delayMillis":72,"measuredAt":$now}}}"""
+        affiliationValues["unverified"] = """{"pingMeasurements":{"Wifi:Tcp":{"delayMillis":1,"measuredAt":$now}}}"""
+        affiliationValues["tcp"] = """{"pingMeasurements":{"Wifi:Tcp":{"delayMillis":10,"measuredAt":$now}}}"""
+        affiliationValues["failed"] = """{"pingMeasurements":{"Wifi:Real":{"delayMillis":-1,"measuredAt":$now},
+            "Mobile:Real":{"delayMillis":1,"measuredAt":$now}}}"""
 
-        MmkvManager.sortServersByTestDelay("sub")
+        MmkvManager.sortServersByTestDelay("sub", CatalogPingBatch("Wifi", PingMethod.Real,
+            mapOf("unverified" to PingMethod.Real)))
 
         val order = inOrder(main)
         order.verify(main).lock()
         order.verify(main).decodeString(indexKey)
-        order.verify(main).encode(indexKey, """["fast","new","failed"]""")
+        order.verify(main).encode(indexKey, """["fast","tcp","stale","new","unverified","failed"]""")
         order.verify(main).unlock()
     }
 
