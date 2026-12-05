@@ -14,6 +14,8 @@ internal class CatalogDiagnostics {
 
     val report: String get() = snapshots.joinToString("\n\n")
 
+    internal fun trackedProfiles(): Set<String> = ids.keys.toSet()
+
     fun capture(
         summary: CatalogDiagnosticCounts,
         reasons: Map<String, CatalogDiagnosticRow>,

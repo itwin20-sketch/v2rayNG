@@ -49,6 +49,7 @@ class ServerBrowserPolicyTest {
             mapOf(privateId to visible.copy(exclusion = CatalogExclusion.ProxyFailure)),
             mapOf(privateId to RealPingResult(privateId, 0, "private-host:Real", unverified = true,
                 verificationIssue = PingVerificationIssue.ProxyRouteNotConfirmed)))
+        assertEquals(setOf(privateId), diagnostic.trackedProfiles())
         assertTrue(diagnostic.report.contains("Row 1 | XhttpReality | Visible"))
         assertTrue(diagnostic.report.contains("Row 1 | XhttpReality | ProxyFailure | Proxy Unknown Unverified ProxyRouteNotConfirmed"))
         assertFalse(diagnostic.report.contains(privateId))

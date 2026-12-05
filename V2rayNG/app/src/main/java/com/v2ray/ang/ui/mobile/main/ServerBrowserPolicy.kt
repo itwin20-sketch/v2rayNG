@@ -121,7 +121,7 @@ internal data class ServerCandidate(
 internal enum class CatalogExclusion {
     Favorites, Region, ProxyFailure, Search, Network, CollapsedCountry,
     NoPayload, GroupDisabled, ViewModelSearch, MissingViewModelRow, MissingBrowserRow,
-    FilterSnapshotPending, MissingLazyRow, NotInIndex, Visible,
+    FilterSnapshotPending, MissingLazyRow, UnindexedPayloadPresent, UnindexedPayloadMissing, Visible,
 }
 
 internal fun catalogQueryTerms(query: String): List<String> =

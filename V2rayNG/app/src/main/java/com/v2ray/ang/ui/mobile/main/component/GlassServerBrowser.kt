@@ -373,20 +373,27 @@ internal fun GlassServerBrowser(
         capturingDiagnostic = true
         aliasScope.launch {
             try {
-                val stored = withContext(Dispatchers.IO) { MmkvManager.readCatalogIndex(catalogGroup) }
                 val vmRows = available.rows.associateBy { it.guid }
+                val rememberedIds = diagnostics.trackedProfiles() + vmRows.keys
+                val (stored, unindexed) = withContext(Dispatchers.IO) {
+                    val indexedProfiles = MmkvManager.readCatalogIndex(catalogGroup)
+                    indexedProfiles to (rememberedIds - indexedProfiles.keys).associateWith {
+                        MmkvManager.decodeServerConfig(it)
+                    }
+                }
                 val candidates = visibleIndex.candidates.associateBy { it.guid }
                 val shownIds = shown.mapTo(hashSetOf()) { it.guid }
                 val lazyIds = entries.filter { it.headingCount == 0 }.mapTo(hashSetOf()) { it.key }
                 val terms = catalogQueryTerms(query)
                 val aligned = currentResults?.policy == currentPolicy && visibleIndex.group == catalogGroup
                 val favoritesIds = currentPolicy.favorites.toSet()
-                val reasons = (stored.keys + vmRows.keys + candidates.keys + lazyIds).associateWith { guid ->
+                val reasons = (stored.keys + unindexed.keys + candidates.keys + lazyIds).associateWith { guid ->
                     val profile = stored[guid]
                     val row = vmRows[guid]
                     val candidate = candidates[guid]
                     val exclusion = when {
-                        guid !in stored -> CatalogExclusion.NotInIndex
+                        guid !in stored -> if (unindexed[guid] != null) CatalogExclusion.UnindexedPayloadPresent
+                            else CatalogExclusion.UnindexedPayloadMissing
                         profile == null -> CatalogExclusion.NoPayload
                         guid in lazyIds -> CatalogExclusion.Visible
                         !aligned -> CatalogExclusion.FilterSnapshotPending
@@ -401,7 +408,7 @@ internal fun GlassServerBrowser(
                         else -> currentPolicy.exclusion(candidate, favoritesOnly, favoritesIds, region, terms, runningGuid)
                             ?: CatalogExclusion.FilterSnapshotPending
                     }
-                    val config = profile ?: row?.profile
+                    val config = profile ?: unindexed[guid] ?: row?.profile
                     val protocol = when {
                         config == null -> CatalogDiagnosticProtocol.Unknown
                         config.configType == EConfigType.HYSTERIA2 -> CatalogDiagnosticProtocol.Hysteria2
