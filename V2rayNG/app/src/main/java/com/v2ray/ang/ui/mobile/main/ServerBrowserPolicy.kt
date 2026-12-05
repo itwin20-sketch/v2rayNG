@@ -118,6 +118,15 @@ internal data class ServerCandidate(
     val region: ServerRegion? get() = ServerRegion.forCountry(country)
 }
 
+internal enum class CatalogExclusion {
+    Favorites, Region, ProxyFailure, Search, Network, CollapsedCountry,
+    NoPayload, GroupDisabled, ViewModelSearch, MissingViewModelRow, MissingBrowserRow,
+    FilterSnapshotPending, MissingLazyRow, NotInIndex, Visible,
+}
+
+internal fun catalogQueryTerms(query: String): List<String> =
+    query.lowercase(Locale.ROOT).trim().split(' ').filter(String::isNotBlank)
+
 internal enum class CatalogPingStatus { Success, Unavailable, Stale, Unmeasured, Unverified }
 
 internal fun CatalogPingStatus.canHideServer(method: PingMethod): Boolean =
@@ -166,6 +175,26 @@ internal data class ServerBrowserPolicy(
         return copy(favorites = favorites.toMutableList().apply { add(to, removeAt(from)) })
     }
 
+    fun exclusion(
+        candidate: ServerCandidate,
+        favoritesOnly: Boolean,
+        favoriteIds: Set<String>,
+        region: ServerRegion?,
+        terms: List<String>,
+        activeGuid: String?,
+    ): CatalogExclusion? = when {
+        favoritesOnly && candidate.guid !in favoriteIds -> CatalogExclusion.Favorites
+        region != null && candidate.region != region -> CatalogExclusion.Region
+        hideUnavailable && candidate.confirmedUnavailable && candidate.guid != activeGuid -> CatalogExclusion.ProxyFailure
+        terms.any { term ->
+            !candidate.name.contains(term, ignoreCase = true) &&
+                !candidate.protocol.contains(term, ignoreCase = true) &&
+                candidate.country?.equals(term, ignoreCase = true) != true &&
+                !candidate.countryName.contains(term, ignoreCase = true)
+        } -> CatalogExclusion.Search
+        else -> null
+    }
+
     fun filtered(
         candidates: List<ServerCandidate>,
         favoritesOnly: Boolean,
@@ -175,18 +204,8 @@ internal data class ServerBrowserPolicy(
         activeGuid: String? = null,
     ): List<ServerCandidate> {
         val favoriteOrder = if (favoritesOnly) favorites.withIndex().associate { it.value to it.index } else emptyMap()
-        val terms = query.lowercase(Locale.ROOT).trim().split(' ').filter(String::isNotBlank)
-        val matched = candidates.filter {
-            (!favoritesOnly || it.guid in favoriteOrder) &&
-                (region == null || it.region == region) &&
-                (!hideUnavailable || !it.confirmedUnavailable || it.guid == activeGuid) &&
-                (terms.isEmpty() || terms.all { term ->
-                    it.name.contains(term, ignoreCase = true) ||
-                        it.protocol.contains(term, ignoreCase = true) ||
-                        it.country?.equals(term, ignoreCase = true) == true ||
-                        it.countryName.contains(term, ignoreCase = true)
-                })
-        }
+        val terms = catalogQueryTerms(query)
+        val matched = candidates.filter { exclusion(it, favoritesOnly, favoriteOrder.keys, region, terms, activeGuid) == null }
         val byAvailability = compareBy<ServerCandidate> {
             when {
                 it.delay > 0 -> 0

@@ -33,6 +33,16 @@ import java.util.Date
 import androidx.compose.ui.platform.LocalContext
 import com.v2ray.ang.dto.PingMeasurement
 import com.v2ray.ang.dto.PingMethod
+import com.v2ray.ang.dto.PingVerificationIssue
+import com.v2ray.ang.ui.mobile.main.CatalogDiagnosticCounts
+import com.v2ray.ang.ui.mobile.main.CatalogDiagnosticScope
+import com.v2ray.ang.ui.mobile.main.CatalogDiagnosticProtocol
+import com.v2ray.ang.ui.mobile.main.CatalogDiagnosticRow
+import com.v2ray.ang.enums.EConfigType
+import com.v2ray.ang.ui.mobile.main.CatalogDiagnostics
+import com.v2ray.ang.ui.mobile.main.CatalogExclusion
+import com.v2ray.ang.ui.mobile.main.catalogQueryTerms
+import com.v2ray.ang.util.Utils
 import com.v2ray.ang.ui.mobile.main.CatalogPingStatus
 import com.v2ray.ang.ui.mobile.main.canHideServer
 import com.v2ray.ang.ui.mobile.main.catalogPingStatus
@@ -167,7 +177,12 @@ private data class BrowserFilterKey(
     val networkMode: ProfileMode,
 )
 
-private data class BrowserResults(val key: BrowserFilterKey, val index: BrowserIndex, val shown: List<ServerCandidate>)
+private data class BrowserResults(
+    val key: BrowserFilterKey,
+    val index: BrowserIndex,
+    val policy: ServerBrowserPolicy,
+    val shown: List<ServerCandidate>,
+)
 
 private data class BrowserIndex(
     val group: String? = null,
@@ -326,7 +341,7 @@ internal fun GlassServerBrowser(
         if (query.isNotBlank()) delay(180)
         value = withContext(Dispatchers.Default) {
             val relevant = requestedIndex.candidates.filter { it.network?.matches(profileFilter) == true }
-            BrowserResults(filterKey, requestedIndex,
+            BrowserResults(filterKey, requestedIndex, currentPolicy,
                 currentPolicy.filtered(relevant, favoritesOnly, region, query, unavailableLast, runningGuid))
         }
     }
@@ -347,6 +362,68 @@ internal fun GlassServerBrowser(
             countryGroups.forEach { (country, rows) ->
                 add(CatalogEntry("country:$country", rows.first(), rows.size))
                 if (country !in collapsedCountries) rows.forEach { add(CatalogEntry(it.guid, it)) }
+            }
+        }
+    }
+    val diagnostics = remember { CatalogDiagnostics() }
+    var diagnosticReport by remember { mutableStateOf("") }
+    var capturingDiagnostic by remember { mutableStateOf(false) }
+    fun captureDiagnostic() {
+        if (capturingDiagnostic) return
+        capturingDiagnostic = true
+        aliasScope.launch {
+            try {
+                val stored = withContext(Dispatchers.IO) { MmkvManager.readCatalogIndex(catalogGroup) }
+                val vmRows = available.rows.associateBy { it.guid }
+                val candidates = visibleIndex.candidates.associateBy { it.guid }
+                val shownIds = shown.mapTo(hashSetOf()) { it.guid }
+                val lazyIds = entries.filter { it.headingCount == 0 }.mapTo(hashSetOf()) { it.key }
+                val terms = catalogQueryTerms(query)
+                val aligned = currentResults?.policy == currentPolicy && visibleIndex.group == catalogGroup
+                val favoritesIds = currentPolicy.favorites.toSet()
+                val reasons = (stored.keys + vmRows.keys + candidates.keys + lazyIds).associateWith { guid ->
+                    val profile = stored[guid]
+                    val row = vmRows[guid]
+                    val candidate = candidates[guid]
+                    val exclusion = when {
+                        guid !in stored -> CatalogExclusion.NotInIndex
+                        profile == null -> CatalogExclusion.NoPayload
+                        guid in lazyIds -> CatalogExclusion.Visible
+                        !aligned -> CatalogExclusion.FilterSnapshotPending
+                        profile.subscriptionId in disabledGroups -> CatalogExclusion.GroupDisabled
+                        row == null && available.isFiltered -> CatalogExclusion.ViewModelSearch
+                        row == null -> CatalogExclusion.MissingViewModelRow
+                        candidate == null -> CatalogExclusion.MissingBrowserRow
+                        guid in shownIds && groupCountries && candidate.country.orEmpty() in collapsedCountries ->
+                            CatalogExclusion.CollapsedCountry
+                        guid in shownIds -> CatalogExclusion.MissingLazyRow
+                        candidate.network?.matches(profileFilter) != true -> CatalogExclusion.Network
+                        else -> currentPolicy.exclusion(candidate, favoritesOnly, favoritesIds, region, terms, runningGuid)
+                            ?: CatalogExclusion.FilterSnapshotPending
+                    }
+                    val config = profile ?: row?.profile
+                    val protocol = when {
+                        config == null -> CatalogDiagnosticProtocol.Unknown
+                        config.configType == EConfigType.HYSTERIA2 -> CatalogDiagnosticProtocol.Hysteria2
+                        config.configType == EConfigType.VLESS && config.security == "reality" ->
+                            if (config.network == "xhttp") CatalogDiagnosticProtocol.XhttpReality else CatalogDiagnosticProtocol.Reality
+                        else -> CatalogDiagnosticProtocol.Other
+                    }
+                    CatalogDiagnosticRow(exclusion, protocol)
+                }
+                val scope = when (catalogGroup) {
+                    "" -> CatalogDiagnosticScope.All
+                    AppConfig.DEFAULT_SUBSCRIPTION_ID -> CatalogDiagnosticScope.Local
+                    else -> CatalogDiagnosticScope.Subscription
+                }
+                diagnostics.capture(CatalogDiagnosticCounts(scope, stored.size, stored.values.count { it != null },
+                    vmRows.size, candidates.size, shown.size, lazyIds.size, uiState.isRunning, uiState.isTesting,
+                    currentPolicy.hideUnavailable, favoritesOnly, query.isNotBlank(),
+                    region != null, profileFilter, groupCountries, currentPolicy.sortByDelay,
+                    currentPolicy.sortByReliability, unavailableLast), reasons, pingRows.value.results)
+                diagnosticReport = diagnostics.report
+            } finally {
+                capturingDiagnostic = false
             }
         }
     }
@@ -739,8 +816,21 @@ internal fun GlassServerBrowser(
             TextButton(onClick = { dialog = null; viewModel.locateBrowserSelection() }) {
                 Text(stringResource(R.string.title_locate_selected_config))
             }
+            TextButton(onClick = { dialog = "catalog-diagnostics" }) {
+                Text(stringResource(R.string.relay_catalog_diagnostics))
+            }
             listOf(MainMoreMenuAction.DeleteDuplicate, MainMoreMenuAction.DeleteInvalid, MainMoreMenuAction.DeleteAll).forEach { action ->
                 TextButton(onClick = { dialog = null; onClear(action) }) { Text(stringResource(action.labelRes)) }
+            }
+        }
+        "catalog-diagnostics" -> BrowserDialog(R.string.relay_catalog_diagnostics, palette, { dialog = null }) {
+            Text(stringResource(R.string.relay_catalog_diagnostics_help), color = palette.secondary)
+            TextButton(onClick = ::captureDiagnostic, enabled = !capturingDiagnostic) {
+                Text(stringResource(R.string.relay_catalog_diagnostics_capture))
+            }
+            TextButton(onClick = { Utils.setClipboard(context, diagnosticReport); dialog = null },
+                enabled = diagnosticReport.isNotEmpty() && !capturingDiagnostic) {
+                Text(stringResource(R.string.relay_catalog_diagnostics_copy))
             }
         }
         "ping-method" -> BrowserDialog(R.string.relay_ping_method, palette, { dialog = null }) {
@@ -960,7 +1050,8 @@ private fun GlassBrowserServerRow(
             stringResource(if (tcp) R.string.relay_ping_tcp_value else R.string.server_test_delay_value, it)
         } ?: "—"
         CatalogPingStatus.Unavailable -> stringResource(R.string.relay_ping_failed_short)
-        CatalogPingStatus.Unmeasured, CatalogPingStatus.Unverified -> "—"
+        CatalogPingStatus.Unmeasured -> "—"
+        CatalogPingStatus.Unverified -> "?"
     }
     val statusLabel = stringResource(when (status) {
         CatalogPingStatus.Success -> R.string.relay_ping_verified
@@ -1044,9 +1135,6 @@ private fun GlassBrowserServerRow(
                             if (status == CatalogPingStatus.Stale) {
                                 Icon(painterResource(R.drawable.ic_relay_clock), null, Modifier.size(11.dp), tint = delayColor)
                             }
-                            if (status == CatalogPingStatus.Unverified) {
-                                Text("? ", color = delayColor, style = MaterialTheme.typography.labelSmall)
-                            }
                             Text(measured, color = delayColor, style = MaterialTheme.typography.labelSmall,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
@@ -1103,7 +1191,16 @@ private fun GlassBrowserServerRow(
                 Text(stringResource(R.string.relay_ping_last_success, last), color = palette.secondary)
                 val reason = when {
                     unsupported -> stringResource(R.string.relay_ping_tcp_unsupported)
-                    update?.unverified == true -> stringResource(R.string.relay_ping_route_unverified)
+                    update?.unverified == true -> stringResource(when (update.verificationIssue) {
+                        PingVerificationIssue.ProfileMissing -> R.string.relay_ping_issue_profile
+                        PingVerificationIssue.NoPhysicalNetwork -> R.string.relay_ping_issue_network
+                        PingVerificationIssue.ProxyRouteNotConfirmed -> R.string.relay_ping_issue_route
+                        PingVerificationIssue.TcpUnsupported -> R.string.relay_ping_tcp_unsupported
+                        PingVerificationIssue.TargetUnavailable -> R.string.relay_ping_issue_target
+                        PingVerificationIssue.ProbeConfigUnavailable -> R.string.relay_ping_issue_config
+                        PingVerificationIssue.NetworkChanged -> R.string.relay_ping_issue_changed
+                        PingVerificationIssue.NoUsableResult, null -> R.string.relay_ping_route_unverified
+                    })
                     else -> when (sample?.failure) {
                         com.v2ray.ang.dto.PingFailure.Dns -> "DNS"
                         com.v2ray.ang.dto.PingFailure.Tcp -> "TCP"

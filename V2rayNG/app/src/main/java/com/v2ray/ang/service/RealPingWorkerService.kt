@@ -5,6 +5,7 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.core.CoreConfigManager
+import com.v2ray.ang.dto.PingVerificationIssue
 import com.v2ray.ang.dto.PingFailure
 import com.v2ray.ang.dto.PingMeasurement
 import com.v2ray.ang.dto.adaptiveTcpTimeout
@@ -106,7 +107,8 @@ class RealPingWorkerService(
                                         val guid = targets.getOrNull(pending.getAndIncrement()) ?: break
                                         val profile = withContext(dispatcher) { MmkvManager.decodeServerConfig(guid) }
                                         if (profile == null) {
-                                            publish(guid, null, null, network.value, network, targets.size)
+                                            publish(guid, null, ProbeOutcome(issue = PingVerificationIssue.ProfileMissing),
+                                                network.value, network, targets.size)
                                         } else {
                                             val measure: suspend () -> Unit = {
                                                 checkServer(guid, profile, url, network, targets.size)
@@ -150,14 +152,19 @@ class RealPingWorkerService(
             else -> null
         }
         if (method == null) {
-            publish(guid, null, null, before, network, total)
+            val issue = when {
+                link.handle < 0 -> PingVerificationIssue.NoPhysicalNetwork
+                onlyTcp -> PingVerificationIssue.TcpUnsupported
+                else -> PingVerificationIssue.ProxyRouteNotConfirmed
+            }
+            publish(guid, null, ProbeOutcome(issue = issue), before, network, total)
             return
         }
         onEvent(RealPingEvent.Row(guid, active = true))
         val outcome = withContext(dispatcher) {
             if (method == PingMethod.Real) {
                 // JNI already retries twice and owns its HTTP/TLS deadlines.
-                url?.let { startRealPing(guid, it, link) }
+                if (url == null) ProbeOutcome(issue = PingVerificationIssue.TargetUnavailable) else startRealPing(guid, url, link)
             } else {
                 val ceiling = SettingsManager.getPingTimeoutMillis(method)
                 val previous = MmkvManager.decodeServerAffiliationInfo(guid)?.pingMeasurements
@@ -179,13 +186,20 @@ class RealPingWorkerService(
     ) {
         synchronized(progressLock) {
             if (!scope.isActive) return
-            if (method != null && outcome != null && (outcome.delay >= 0 || outcome.failure != null) && before == network.value && physicalAvailable(before.link) &&
-                (method != PingMethod.Real || nativeUsesPhysical(before.link))) {
+            val issue = outcome?.issue ?: when {
+                before != network.value -> PingVerificationIssue.NetworkChanged
+                method == null || outcome == null || outcome.delay < 0 && outcome.failure == null ->
+                    PingVerificationIssue.NoUsableResult
+                !physicalAvailable(before.link) -> PingVerificationIssue.NoPhysicalNetwork
+                method == PingMethod.Real && !nativeUsesPhysical(before.link) -> PingVerificationIssue.ProxyRouteNotConfirmed
+                else -> null
+            }
+            if (issue == null && method != null && outcome != null) {
                 onEvent(RealPingEvent.Result(guid, outcome.delay, before.link.network.name,
                     System.currentTimeMillis(), method, outcome.failure, outcome.confirmed))
             } else {
                 onEvent(RealPingEvent.Result(guid, 0, before.link.network.name, System.currentTimeMillis(),
-                    method ?: if (onlyTcp) PingMethod.Tcp else PingMethod.Real, PingFailure.Unverified, confirmed = false))
+                    method ?: if (onlyTcp) PingMethod.Tcp else PingMethod.Real, PingFailure.Unverified, confirmed = false, verificationIssue = issue))
             }
             onEvent(RealPingEvent.Row(guid, active = false))
             completed++
@@ -207,7 +221,8 @@ class RealPingWorkerService(
 
     private fun startRealPing(guid: String, url: String, link: ProfileLink): ProbeOutcome? {
         val config = CoreConfigManager.getV2rayConfig4Speedtest(context, guid)
-        if (!config.status || !nativeUsesPhysical(link)) return null
+        if (!config.status) return ProbeOutcome(issue = PingVerificationIssue.ProbeConfigUnavailable)
+        if (!nativeUsesPhysical(link)) return ProbeOutcome(issue = PingVerificationIssue.ProxyRouteNotConfirmed)
         return try {
             val delay = Libv2ray.measureOutboundDelay(config.content, url)
             if (delay >= 0) ProbeOutcome(delay) else null
@@ -247,7 +262,12 @@ class RealPingWorkerService(
         }
     }
 
-    private data class ProbeOutcome(val delay: Long = -1, val failure: PingFailure? = null, val confirmed: Boolean = false)
+    private data class ProbeOutcome(
+        val delay: Long = -1,
+        val failure: PingFailure? = null,
+        val confirmed: Boolean = false,
+        val issue: PingVerificationIssue? = null,
+    )
 }
 
 internal data class ProbeLink(val link: ProfileLink = ProfileLink(), val revision: Long = 0) {

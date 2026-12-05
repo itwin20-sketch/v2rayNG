@@ -1,5 +1,14 @@
 package com.v2ray.ang.ui.main
 
+import com.v2ray.ang.dto.PingVerificationIssue
+import com.v2ray.ang.dto.RealPingResult
+import com.v2ray.ang.ui.mobile.main.CatalogDiagnosticCounts
+import com.v2ray.ang.ui.mobile.main.CatalogDiagnosticProtocol
+import com.v2ray.ang.ui.mobile.main.CatalogDiagnosticRow
+import com.v2ray.ang.ui.mobile.main.CatalogDiagnosticScope
+import com.v2ray.ang.ui.mobile.main.CatalogDiagnostics
+import com.v2ray.ang.ui.mobile.main.CatalogExclusion
+import org.junit.jupiter.api.Assertions.assertFalse
 import com.v2ray.ang.dto.PingFailure
 import com.v2ray.ang.dto.PingMeasurement
 import com.v2ray.ang.dto.PingMethod
@@ -26,6 +35,26 @@ import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
 
 class ServerBrowserPolicyTest {
+    @Test
+    fun `catalog report links anonymized rows across snapshots and only exports known route categories`() {
+        val privateId = "secret-server-guid"
+        val diagnostic = CatalogDiagnostics()
+        val counts = CatalogDiagnosticCounts(CatalogDiagnosticScope.Subscription, 1, 1, 1, 1, 1, 1,
+            vpn = true, testing = false, hideUnavailable = true, favorites = false,
+            search = false, region = false, network = ProfileMode.Auto, grouped = false,
+            sortDelay = false, sortReliability = false, unavailableLast = true)
+        val visible = CatalogDiagnosticRow(CatalogExclusion.Visible, CatalogDiagnosticProtocol.XhttpReality)
+        diagnostic.capture(counts, mapOf(privateId to visible), emptyMap())
+        diagnostic.capture(counts.copy(shown = 0, lazyRows = 0),
+            mapOf(privateId to visible.copy(exclusion = CatalogExclusion.ProxyFailure)),
+            mapOf(privateId to RealPingResult(privateId, 0, "private-host:Real", unverified = true,
+                verificationIssue = PingVerificationIssue.ProxyRouteNotConfirmed)))
+        assertTrue(diagnostic.report.contains("Row 1 | XhttpReality | Visible"))
+        assertTrue(diagnostic.report.contains("Row 1 | XhttpReality | ProxyFailure | Proxy Unknown Unverified ProxyRouteNotConfirmed"))
+        assertFalse(diagnostic.report.contains(privateId))
+        assertFalse(diagnostic.report.contains("private-host"))
+    }
+
     @Test
     fun `a failed TCP check cannot hide the XHTTP profile`() {
         val now = 100_000L

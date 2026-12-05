@@ -169,7 +169,7 @@ class CoreTestService : Service() {
                 MessageHelper.sendMsg2UI(
                     this,
                     AppConfig.MSG_MEASURE_CONFIG_SUCCESS,
-                    RealPingResult(event.guid, delay, PingMeasurement.key(event.network, method), event.measuredAt, unverified),
+                    RealPingResult(event.guid, delay, PingMeasurement.key(event.network, method), event.measuredAt, unverified, event.verificationIssue, event.failure),
                     requestId,
                 )
             }

@@ -9,4 +9,6 @@ data class RealPingResult(
     val measurementKey: String = "",
     val measuredAt: Long = 0,
     val unverified: Boolean = false,
+    val verificationIssue: PingVerificationIssue? = null,
+    val failure: PingFailure? = null,
 ) : Serializable
