@@ -456,19 +456,26 @@ object AngConfigManager {
     fun updateConfigViaSub(it: SubscriptionCache, network: Network? = null): SubscriptionUpdateResult {
         if (it.guid.isBlank()) return SubscriptionUpdateResult(skipCount = 1)
         val locks = File(AngApplication.application.filesDir, "subscription-refresh")
-        return try {
+        MmkvManager.traceCatalogRefresh(it.guid, CatalogRefreshPhase.Started)
+        val result = try {
             val lease = RelayBackupRestore.enterBackground(AngApplication.application)
-                ?: return SubscriptionUpdateResult(skipCount = 1)
-            lease.use { _ ->
+            lease?.use { _ ->
                 SubscriptionRefreshLock.tryRun(locks, it.guid) {
                     val current = MmkvManager.decodeSubscription(it.guid) ?: return@tryRun SubscriptionUpdateResult(skipCount = 1)
                     refreshSubscription(SubscriptionCache(it.guid, current), network)
-                } ?: SubscriptionUpdateResult(skipCount = 1)
-            }
+                }
+            } ?: SubscriptionUpdateResult(skipCount = 1)
         } catch (e: Exception) {
             LogUtil.w(AppConfig.TAG, "Subscription ${it.guid}: refresh lock failed (${e.javaClass.simpleName})")
             SubscriptionUpdateResult(failureCount = 1)
         }
+        val phase = when {
+            result.successCount > 0 -> CatalogRefreshPhase.Applied
+            result.failureCount > 0 -> CatalogRefreshPhase.Failed
+            else -> CatalogRefreshPhase.Skipped
+        }
+        MmkvManager.traceCatalogRefresh(it.guid, phase, result.configCount)
+        return result
     }
 
     private fun refreshSubscription(it: SubscriptionCache, network: Network?): SubscriptionUpdateResult {

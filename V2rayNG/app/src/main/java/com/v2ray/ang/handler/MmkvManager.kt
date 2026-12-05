@@ -44,6 +44,21 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 
+internal data class CatalogStorageRow(
+    val indexed: Boolean,
+    val profile: ProfileItem?,
+    val payloadFingerprint: Int?,
+    val measurements: Map<String, PingMeasurement>,
+)
+
+internal enum class CatalogRefreshPhase { Started, Applied, Failed, Skipped }
+
+internal data class CatalogRefreshEvent(
+    val phase: CatalogRefreshPhase,
+    val indexed: Int,
+    val parsed: Int,
+)
+
 internal class ProfileStorageException(message: String) : IllegalStateException(message)
 
 object MmkvManager {
@@ -57,6 +72,10 @@ object MmkvManager {
     private const val ID_SUB = "SUB"
     private const val ID_ASSET = "ASSET"
     private const val ID_SETTING = "SETTING"
+    private const val KEY_CATALOG_TRACE_GROUP = "temporary_catalog_trace_group"
+    private const val KEY_CATALOG_TRACE_START = "temporary_catalog_trace_start"
+    private const val KEY_CATALOG_TRACE_EVENTS = "temporary_catalog_trace_events"
+    private const val CATALOG_TRACE_DURATION_MS = 15 * 60 * 1000L
     private const val KEY_SELECTED_SERVER = "SELECTED_SERVER"
     private const val KEY_ANG_CONFIGS = "ANG_CONFIGS"
     private const val KEY_SUB_SERVER_PREFIX = "SUB_SERVERS_"
@@ -593,6 +612,49 @@ object MmkvManager {
             guids.distinct().associateWith(::decodeServerConfig)
         }
 
+
+    internal fun readCatalogStorageRows(groupId: String, tracked: Set<String>): Map<String, CatalogStorageRow> =
+        withProfileIndexLock {
+            val indexed = (if (groupId.isEmpty()) decodeAllServerList() else decodeServerList(groupId)).toSet()
+            (indexed + tracked).associateWith { guid ->
+                val profile = decodeServerConfig(guid)
+                CatalogStorageRow(guid in indexed, profile,
+                    profile?.let { 31 * it.hashCode() + serverRawStorage.decodeString(guid).hashCode() },
+                    decodeServerAffiliationInfo(guid)?.pingMeasurements.orEmpty())
+            }
+        }
+
+    internal fun startCatalogRefreshTrace(groupId: String) = withProfileIndexLock {
+        mainStorage.encode(KEY_CATALOG_TRACE_START, 0L)
+        mainStorage.remove(KEY_CATALOG_TRACE_EVENTS)
+        mainStorage.encode(KEY_CATALOG_TRACE_GROUP, groupId)
+        mainStorage.encode(KEY_CATALOG_TRACE_START, System.currentTimeMillis())
+    }
+
+    internal fun readCatalogRefreshTrace(groupId: String): List<CatalogRefreshEvent> = withProfileIndexLock {
+        if (mainStorage.decodeString(KEY_CATALOG_TRACE_GROUP) == groupId) readCatalogRefreshEvents()
+        else emptyList()
+    }
+
+    internal fun traceCatalogRefresh(groupId: String, phase: CatalogRefreshPhase, parsed: Int = 0) {
+        runCatching {
+            val watched = mainStorage.decodeString(KEY_CATALOG_TRACE_GROUP) ?: return
+            val age = System.currentTimeMillis() - mainStorage.decodeLong(KEY_CATALOG_TRACE_START)
+            if (age !in 0 until CATALOG_TRACE_DURATION_MS || watched != groupId && watched.isNotEmpty()) return
+            withProfileIndexLock {
+                if (mainStorage.decodeString(KEY_CATALOG_TRACE_GROUP) != watched ||
+                    System.currentTimeMillis() - mainStorage.decodeLong(KEY_CATALOG_TRACE_START) !in 0 until CATALOG_TRACE_DURATION_MS
+                ) return@withProfileIndexLock
+                val event = CatalogRefreshEvent(phase, decodeServerList(groupId).size, parsed)
+                mainStorage.encode(KEY_CATALOG_TRACE_EVENTS, JsonUtil.toJson((readCatalogRefreshEvents() + event).takeLast(32)))
+            }
+        }
+    }
+
+    private fun readCatalogRefreshEvents(): List<CatalogRefreshEvent> =
+        mainStorage.decodeString(KEY_CATALOG_TRACE_EVENTS)?.let {
+            JsonUtil.fromJsonSafe(it, Array<CatalogRefreshEvent>::class.java)?.toList()
+        }.orEmpty()
 
     /**
      * Decodes the server configuration.

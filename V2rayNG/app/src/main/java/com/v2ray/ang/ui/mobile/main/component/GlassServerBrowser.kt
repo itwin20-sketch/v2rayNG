@@ -40,6 +40,7 @@ import com.v2ray.ang.ui.mobile.main.CatalogDiagnosticProtocol
 import com.v2ray.ang.ui.mobile.main.CatalogDiagnosticRow
 import com.v2ray.ang.enums.EConfigType
 import com.v2ray.ang.ui.mobile.main.CatalogDiagnostics
+import com.v2ray.ang.ui.mobile.main.CatalogDiagnosticStorage
 import com.v2ray.ang.ui.mobile.main.CatalogExclusion
 import com.v2ray.ang.ui.mobile.main.catalogQueryTerms
 import com.v2ray.ang.util.Utils
@@ -367,6 +368,7 @@ internal fun GlassServerBrowser(
     }
     val diagnostics = remember { CatalogDiagnostics() }
     var diagnosticReport by remember { mutableStateOf("") }
+    var diagnosticTraceGroup by remember { mutableStateOf<String?>(null) }
     var capturingDiagnostic by remember { mutableStateOf(false) }
     fun captureDiagnostic() {
         if (capturingDiagnostic) return
@@ -375,24 +377,26 @@ internal fun GlassServerBrowser(
             try {
                 val vmRows = available.rows.associateBy { it.guid }
                 val rememberedIds = diagnostics.trackedProfiles() + vmRows.keys
-                val (stored, unindexed) = withContext(Dispatchers.IO) {
-                    val indexedProfiles = MmkvManager.readCatalogIndex(catalogGroup)
-                    indexedProfiles to (rememberedIds - indexedProfiles.keys).associateWith {
-                        MmkvManager.decodeServerConfig(it)
-                    }
+                val (storage, refreshes, storedPolicy) = withContext(Dispatchers.IO) {
+                    if (diagnosticTraceGroup != catalogGroup) MmkvManager.startCatalogRefreshTrace(catalogGroup)
+                    Triple(MmkvManager.readCatalogStorageRows(catalogGroup, rememberedIds),
+                        MmkvManager.readCatalogRefreshTrace(catalogGroup),
+                        ServerBrowserPolicy.decode(MmkvManager.decodeSettingsString(AppConfig.PREF_SERVER_BROWSER)))
                 }
+                diagnosticTraceGroup = catalogGroup
+                val stored = storage.filterValues { it.indexed }
                 val candidates = visibleIndex.candidates.associateBy { it.guid }
                 val shownIds = shown.mapTo(hashSetOf()) { it.guid }
                 val lazyIds = entries.filter { it.headingCount == 0 }.mapTo(hashSetOf()) { it.key }
                 val terms = catalogQueryTerms(query)
                 val aligned = currentResults?.policy == currentPolicy && visibleIndex.group == catalogGroup
                 val favoritesIds = currentPolicy.favorites.toSet()
-                val reasons = (stored.keys + unindexed.keys + candidates.keys + lazyIds).associateWith { guid ->
-                    val profile = stored[guid]
+                val reasons = (storage.keys + candidates.keys + lazyIds).associateWith { guid ->
+                    val profile = storage[guid]?.profile
                     val row = vmRows[guid]
                     val candidate = candidates[guid]
                     val exclusion = when {
-                        guid !in stored -> if (unindexed[guid] != null) CatalogExclusion.UnindexedPayloadPresent
+                        guid !in stored -> if (profile != null) CatalogExclusion.UnindexedPayloadPresent
                             else CatalogExclusion.UnindexedPayloadMissing
                         profile == null -> CatalogExclusion.NoPayload
                         guid in lazyIds -> CatalogExclusion.Visible
@@ -408,7 +412,7 @@ internal fun GlassServerBrowser(
                         else -> currentPolicy.exclusion(candidate, favoritesOnly, favoritesIds, region, terms, runningGuid)
                             ?: CatalogExclusion.FilterSnapshotPending
                     }
-                    val config = profile ?: unindexed[guid] ?: row?.profile
+                    val config = profile ?: row?.profile
                     val protocol = when {
                         config == null -> CatalogDiagnosticProtocol.Unknown
                         config.configType == EConfigType.HYSTERIA2 -> CatalogDiagnosticProtocol.Hysteria2
@@ -423,11 +427,17 @@ internal fun GlassServerBrowser(
                     AppConfig.DEFAULT_SUBSCRIPTION_ID -> CatalogDiagnosticScope.Local
                     else -> CatalogDiagnosticScope.Subscription
                 }
-                diagnostics.capture(CatalogDiagnosticCounts(scope, stored.size, stored.values.count { it != null },
+                diagnostics.capture(CatalogDiagnosticCounts(scope, stored.size, stored.values.count { it.profile != null },
                     vmRows.size, candidates.size, shown.size, lazyIds.size, uiState.isRunning, uiState.isTesting,
                     currentPolicy.hideUnavailable, favoritesOnly, query.isNotBlank(),
                     region != null, profileFilter, groupCountries, currentPolicy.sortByDelay,
-                    currentPolicy.sortByReliability, unavailableLast), reasons, pingRows.value.results)
+                    currentPolicy.sortByReliability, unavailableLast, regionValue = region, vmSearch = available.isFiltered,
+                    collapsed = if (groupCountries) collapsedCountries.size else 0, runningReveal = revealedGroup == catalogGroup,
+                    storedHideUnavailable = storedPolicy.hideUnavailable, pingMode = pingMethod, manualFavorites = currentPolicy.manualFavorites),
+                    reasons, pingRows.value.results, storage.entries.withIndex().associate { (position, entry) ->
+                        entry.key to CatalogDiagnosticStorage(position.takeIf { entry.value.indexed }?.plus(1),
+                            entry.value.payloadFingerprint, entry.value.measurements)
+                    }, refreshes)
                 diagnosticReport = diagnostics.report
             } finally {
                 capturingDiagnostic = false

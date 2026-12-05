@@ -1,5 +1,8 @@
 package com.v2ray.ang.ui.main
 
+import com.v2ray.ang.handler.CatalogRefreshEvent
+import com.v2ray.ang.handler.CatalogRefreshPhase
+import com.v2ray.ang.ui.mobile.main.CatalogDiagnosticStorage
 import com.v2ray.ang.dto.PingVerificationIssue
 import com.v2ray.ang.dto.RealPingResult
 import com.v2ray.ang.ui.mobile.main.CatalogDiagnosticCounts
@@ -35,6 +38,26 @@ import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
 
 class ServerBrowserPolicyTest {
+    @Test
+    fun `report separates profile index changes from new TCP and Proxy samples`() {
+        val trace = CatalogDiagnostics()
+        val key = "private-guid"
+        val summary = CatalogDiagnosticCounts(CatalogDiagnosticScope.Subscription, 1, 1, 1, 1, 1, 1,
+            vpn = true, testing = false, hideUnavailable = false, favorites = false,
+            search = false, region = false, network = ProfileMode.Auto, grouped = false,
+            sortDelay = false, sortReliability = false, unavailableLast = true)
+        val rows = mapOf(key to CatalogDiagnosticRow(CatalogExclusion.Visible, CatalogDiagnosticProtocol.XhttpReality))
+        trace.capture(summary, rows, emptyMap(), mapOf(key to CatalogDiagnosticStorage(1, 123456789, emptyMap())))
+        trace.capture(summary, rows, emptyMap(), mapOf(key to CatalogDiagnosticStorage(null, 123456789,
+            mapOf("Wifi:Tcp" to PingMeasurement(90, 2), "Mobile:Real" to PingMeasurement(-1, 3)))),
+            listOf(CatalogRefreshEvent(CatalogRefreshPhase.Applied, 1, 1)))
+        assertTrue(trace.report.contains("delta(index=true, config=false, ping=true)"))
+        assertTrue(trace.report.contains("MMKV TCP WiFi 90ms"))
+        assertTrue(trace.report.contains("MMKV Proxy LTE ConfirmedFailure"))
+        assertTrue(trace.report.contains("Subscription Applied indexed=1 parsed=1"))
+        assertFalse(trace.report.contains("123456789"))
+    }
+
     @Test
     fun `catalog report links anonymized rows across snapshots and only exports known route categories`() {
         val privateId = "secret-server-guid"
