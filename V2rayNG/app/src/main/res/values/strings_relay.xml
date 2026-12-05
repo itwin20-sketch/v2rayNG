@@ -444,4 +444,18 @@
     <string name="relay_about_github">GitHub</string>
     <string name="relay_about_telegram_channel">Telegram channel</string>
     <string name="relay_about_telegram_community">Telegram community</string>
+    <string name="relay_ping_verified">Reachable by selected method</string>
+    <string name="relay_ping_failed">Confirmed probe failure</string>
+    <string name="relay_ping_failed_short">Failed</string>
+    <string name="relay_ping_unverified">Probe could not be verified</string>
+    <string name="relay_ping_route_unverified">Could not verify the probe route or run this protocol check.</string>
+    <string name="relay_ping_measured_at">Measured at %1$s</string>
+    <string name="relay_ping_last_success">Last successful probe · %1$s</string>
+    <string name="relay_ping_proxy">Proxy</string>
+    <string name="relay_ping_issue_profile">The profile could not be read for this check.</string>
+    <string name="relay_ping_issue_network">No physical network was available for the check.</string>
+    <string name="relay_ping_issue_route">The Proxy check could not verify a route over the physical network.</string>
+    <string name="relay_ping_issue_target">The check target is unavailable or invalid.</string>
+    <string name="relay_ping_issue_config">A compatible probe configuration could not be built.</string>
+    <string name="relay_ping_issue_changed">The network changed during the check.</string>
 </resources>

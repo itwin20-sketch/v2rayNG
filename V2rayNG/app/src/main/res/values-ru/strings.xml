@@ -656,7 +656,6 @@
     <string name="browser_country">Страна сервера</string>
     <string name="browser_done">Готово</string>
     <string name="browser_sort_ping">Сначала меньший пинг</string>
-    <string name="browser_hide_unavailable">Скрывать недоступные серверы</string>
     <string name="browser_manage_regions">Управление регионами</string>
     <string name="browser_region_hint">Регионы выше в списке имеют приоритет. Автовыбор пропускает исключённые серверы и серверы без региона.</string>
     <string name="browser_allowed">Разрешён</string>

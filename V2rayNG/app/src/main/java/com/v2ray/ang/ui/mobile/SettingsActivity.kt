@@ -617,8 +617,6 @@ internal fun SettingsScreen(
                         checked = unavailableLast, onCheckedChange = { unavailableLast = it })
                     SettingsSwitchItem(title = stringResource(R.string.browser_sort_ping),
                         checked = browser.sortByDelay, onCheckedChange = { storedPolicy = browser.copy(sortByDelay = it).encode() })
-                    SettingsSwitchItem(title = stringResource(R.string.browser_hide_unavailable),
-                        checked = browser.hideUnavailable, onCheckedChange = { storedPolicy = browser.copy(hideUnavailable = it).encode() })
                 }
             }
             if (category == RelaySettingsCategory.Personalization) GlassPreferenceGroup(

@@ -3,6 +3,7 @@ package com.v2ray.ang.handler
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Network
+import com.v2ray.ang.dto.CatalogPingBatch
 import com.v2ray.ang.AngApplication
 import android.text.TextUtils
 import com.v2ray.ang.AppConfig
@@ -14,7 +15,7 @@ import com.v2ray.ang.dto.entities.SubscriptionCache
 import com.v2ray.ang.dto.entities.SubscriptionItem
 import com.v2ray.ang.dto.entities.SubscriptionUsageInfo
 import com.v2ray.ang.enums.EConfigType
-import com.v2ray.ang.extension.isNotNullEmpty
+import com.v2ray.ang.extension.isGroupType
 import com.v2ray.ang.fmt.CustomFmt
 import com.v2ray.ang.fmt.CustomOutboundFmt
 import com.v2ray.ang.fmt.Hysteria2Fmt
@@ -254,27 +255,11 @@ object AngConfigManager {
             }
             val subItem = MmkvManager.decodeSubscription(subid)
 
-            // Parse all configs first (no I/O during parsing)
-            val configs = mutableListOf<ProfileItem>()
-            val v2raynLines = mutableListOf<String>()
-
-            servers.lineSequence()
-                .map(::normalizeSubscriptionText)
-                .distinct().toList()
-                .reversed()
-                .forEach {
-                    if (it.startsWith(AppConfig.V2RAYNFMTS, ignoreCase = true)) {
-                        v2raynLines.add(it)
-                    } else {
-                        val config = parseConfig(it, subid, subItem)
-                        if (config != null) {
-                            configs.add(config)
-                        }
-                    }
-                }
-
-            val v2raynConfigs = V2rayNFmt.parse(v2raynLines, subid)
-            val allConfigs = v2raynConfigs + configs
+            val allConfigs = parseBatchProfiles(servers, subid, subItem?.filter, requireComplete = !append)
+            if (allConfigs == null) {
+                LogUtil.w(AppConfig.TAG, "Subscription $subid: rejected incomplete profile list")
+                return 0
+            }
 
             if (allConfigs.isNotEmpty()) {
                 commitProfiles(
@@ -292,6 +277,50 @@ object AngConfigManager {
         }
         return 0
     }
+
+    /** A destructive replacement requires a complete batch. Manual append can import valid entries independently. */
+    internal fun parseBatchProfiles(
+        servers: String,
+        subid: String,
+        filter: String?,
+        requireComplete: Boolean,
+    ): List<ProfileItem>? {
+        val configs = mutableListOf<ProfileItem>()
+        val v2raynLines = mutableListOf<String>()
+        val nameFilter = filter?.takeIf(String::isNotEmpty)?.let(::Regex)
+        val lines = servers.lineSequence().map(::normalizeSubscriptionText).distinct().toList().asReversed()
+
+        for (line in lines) {
+            if (line.isEmpty() || line.startsWith('#') || line.startsWith(';') || line.startsWith("//")) continue
+            if (line.startsWith(AppConfig.V2RAYNFMTS, ignoreCase = true)) {
+                v2raynLines.add(line)
+                continue
+            }
+
+            val profile = parseConfig(line, subid)
+            if (profile == null) {
+                if (requireComplete) return null
+                continue
+            }
+            if (requireComplete && !profile.hasSubscriptionEndpoint()) return null
+            if (nameFilter == null || profile.remarks.isEmpty() || nameFilter.containsMatchIn(profile.remarks)) {
+                configs.add(profile)
+            }
+        }
+
+        val groupedProfiles = if (requireComplete) {
+            V2rayNFmt.parseBatch(v2raynLines, subid, requireComplete = true) ?: return null
+        } else {
+            V2rayNFmt.parse(v2raynLines, subid)
+        }
+        if (requireComplete && groupedProfiles.any {
+                it.configType != EConfigType.CUSTOM && !it.configType.isGroupType() && !it.hasSubscriptionEndpoint()
+            }) return null
+        return groupedProfiles + configs
+    }
+
+    private fun ProfileItem.hasSubscriptionEndpoint(): Boolean =
+        !server.isNullOrBlank() && serverPort?.toIntOrNull()?.let { it in 1..65535 } == true
 
     /**
      * Commits parsed profiles before removing the profiles they replace.
@@ -354,6 +383,8 @@ object AngConfigManager {
         } else if (trimmed.startsWith("[Interface]") && trimmed.contains("[Peer]")) {
             try {
                 val config = WireguardFmt.parseWireguardConfFile(trimmed)
+                if (!append && (!config.hasSubscriptionEndpoint() ||
+                            config.secretKey.isNullOrBlank() || config.publicKey.isNullOrBlank())) return 0
                 config.subscriptionId = subid
                 config.description = generateDescription(config)
                 commitProfiles(
@@ -379,33 +410,16 @@ object AngConfigManager {
      *
      * @param str The configuration string.
      * @param subid The subscription ID.
-     * @param subItem The subscription item.
-     * @return The parsed ProfileItem or null if parsing fails or filtered out.
+     * @return The parsed ProfileItem or null if parsing fails.
      */
     private fun parseConfig(
-        str: String?,
+        str: String,
         subid: String,
-        subItem: SubscriptionItem?
     ): ProfileItem? {
         try {
-            if (str == null || TextUtils.isEmpty(str)) {
-                return null
-            }
-
             val config = configFmtParsers.firstNotNullOfOrNull { (scheme, parser) ->
                 if (str.startsWith(scheme)) parser(str) else null
-            }
-
-            if (config == null) {
-                return null
-            }
-
-            // Apply filter
-            if (subItem?.filter.isNotNullEmpty() && config.remarks.isNotNullEmpty()) {
-                val matched = Regex(pattern = subItem?.filter.orEmpty())
-                    .containsMatchIn(input = config.remarks)
-                if (!matched) return null
-            }
+            } ?: return null
 
             config.subscriptionId = subid
             config.description = generateDescription(config)
@@ -593,20 +607,8 @@ object AngConfigManager {
      *
      * @param subId The subscription ID.
      */
-    fun sortByTestResultsForSub(subId: String) {
-        val serverList = MmkvManager.decodeServerList(subId)
-        if (serverList.isEmpty()) return
-
-        val sorted = serverList
-            .map { guid ->
-                val delay =
-                    MmkvManager.decodeServerAffiliationInfo(guid)?.testDelayMillis ?: 0L
-                guid to if (delay <= 0L) Long.MAX_VALUE else delay
-            }
-            .sortedBy { it.second }
-            .map { it.first }
-            .toMutableList()
-        MmkvManager.encodeServerList(sorted, subId)
+    fun sortByTestResultsForSub(subId: String, batch: CatalogPingBatch? = null) {
+        MmkvManager.sortServersByTestDelay(subId, batch)
     }
 
     /**
@@ -617,7 +619,7 @@ object AngConfigManager {
      * @param append Whether to append the configurations.
      * @return The number of configurations parsed.
      */
-    private fun parseConfigViaSub(server: String?, subid: String, append: Boolean): Int {
+    internal fun parseConfigViaSub(server: String?, subid: String, append: Boolean): Int {
         for (payload in subscriptionPayloads(server, Utils::decode)) {
             if (isUnsupportedSubscriptionClient(payload)) return 0
             val count = if (payload.startsWith('{') || payload.startsWith('[')) {

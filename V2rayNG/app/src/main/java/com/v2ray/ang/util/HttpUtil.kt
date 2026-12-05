@@ -222,9 +222,10 @@ object HttpUtil {
                         continue
                     }
 
-                    response.isSuccessful -> {
+                    response.code == 200 && response.header("Content-Range") == null -> {
+                        val content = response.body.string()
                         onResponseHeaders?.invoke(response.headers)
-                        return response.body?.string() ?: ""
+                        return content
                     }
 
                     else -> {

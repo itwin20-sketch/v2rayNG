@@ -33,6 +33,10 @@ import java.util.Date
 import androidx.compose.ui.platform.LocalContext
 import com.v2ray.ang.dto.PingMeasurement
 import com.v2ray.ang.dto.PingMethod
+import com.v2ray.ang.dto.PingVerificationIssue
+import com.v2ray.ang.dto.CatalogPingStatus
+import com.v2ray.ang.dto.catalogPingStatus
+import com.v2ray.ang.dto.catalogPingMeasurementKey
 import com.v2ray.ang.dto.supportsTcpPing
 import com.v2ray.ang.vm.ProfileLink
 import com.v2ray.ang.vm.observeLink
@@ -53,6 +57,8 @@ import com.v2ray.ang.ui.mobile.main.relayCatalogNetwork
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.Arrangement
@@ -162,7 +168,11 @@ private data class BrowserFilterKey(
     val networkMode: ProfileMode,
 )
 
-private data class BrowserResults(val key: BrowserFilterKey, val shown: List<ServerCandidate>)
+private data class BrowserResults(
+    val key: BrowserFilterKey,
+    val index: BrowserIndex,
+    val shown: List<ServerCandidate>,
+)
 
 private data class BrowserIndex(
     val group: String? = null,
@@ -209,6 +219,7 @@ internal fun GlassServerBrowser(
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         groupCountries = MmkvManager.decodeSettingsBool(AppConfig.PREF_RELAY_COUNTRY_GROUPS)
         compactDensity = MmkvManager.decodeSettingsBool(AppConfig.PREF_RELAY_COMPACT_CATALOG, false)
+        viewModel.refreshUiSettings()
     }
     var favoritesOnly by rememberSaveable { mutableStateOf(false) }
     var profileFilter by rememberSaveable { mutableStateOf(ProfileMode.Auto) }
@@ -226,7 +237,6 @@ internal fun GlassServerBrowser(
     var catalogReady by remember { mutableStateOf(false) }
     val configuration = LocalConfiguration.current
     val locale = ConfigurationCompat.getLocales(configuration)[0] ?: Locale.ENGLISH
-    LaunchedEffect(viewModel) { viewModel.refreshUiSettings() }
     val pingMethod by viewModel.pingMethod.collectAsStateWithLifecycle()
     val unavailableLast by viewModel.unavailableLast.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -245,6 +255,8 @@ internal fun GlassServerBrowser(
     val measurementKey = PingMeasurement.key(physicalLink.network.name, pingMethod)
     val tcpKey = PingMeasurement.key(physicalLink.network.name, PingMethod.Tcp)
     val realKey = PingMeasurement.key(physicalLink.network.name, PingMethod.Real)
+    val pingRows = viewModel.pingRows.collectAsStateWithLifecycle()
+    val completedPings = if (uiState.isTesting) emptyMap() else pingRows.value.results
     val currentPolicy = policy ?: ServerBrowserPolicy()
     val favorites = remember(currentPolicy.favorites) { currentPolicy.favorites.toHashSet() }
     val disabledGroups = remember(uiState.groups) { uiState.groups.filterNot { it.enabled }.map { it.id }.toSet() }
@@ -275,7 +287,7 @@ internal fun GlassServerBrowser(
         viewModel.loadBrowserCatalog(catalogGroup)
         catalogReady = true
     }
-    val index by produceState(BrowserIndex(), available.rows, currentPolicy.countries, currentPolicy.networks, locale, catalogGroup, uiState.isTesting, measurementKey, realKey, now, disabledGroups, aliasesRevision) {
+    val index by produceState(BrowserIndex(), available.rows, currentPolicy.countries, currentPolicy.networks, locale, catalogGroup, uiState.isTesting, measurementKey, realKey, now, disabledGroups, aliasesRevision, completedPings) {
         if (uiState.isTesting && value.group == catalogGroup && value.rows.isNotEmpty()) return@produceState
         val rawRows = available.rows.filterNot { it.profile.subscriptionId in disabledGroups }
         val aliases = withContext(Dispatchers.IO) {
@@ -292,13 +304,21 @@ internal fun GlassServerBrowser(
                     displayNames.getOrPut(code) { Locale.Builder().setRegion(code).build().getDisplayCountry(locale) }
                 }.orEmpty()
                 val network = relayCatalogNetwork(row.remarks, currentPolicy.networks[row.guid])
-                val sample = row.pingMeasurements[measurementKey] ?: row.pingMeasurements[tcpKey]
-                val stale = sample?.isStale(asOf) ?: (pingMethod == PingMethod.Real && row.pingMeasurements.isEmpty() && row.testDelayMillis != 0L)
-                val measuredDelay = sample?.takeUnless { stale || pingMethod == PingMethod.Tcp && !row.profile.supportsTcpPing() }
+                val attempt = completedPings[row.guid]
+                val supportsTcp = row.profile.supportsTcpPing()
+                val displayKey = catalogPingMeasurementKey(measurementKey, tcpKey, row.pingMeasurements, attempt, supportsTcp)
+                val sample = row.pingMeasurements[displayKey].takeUnless { displayKey == tcpKey && !supportsTcp }
+                val method = if (displayKey == tcpKey) PingMethod.Tcp else PingMethod.Real
+                val unverified = attempt?.unverified == true && attempt.measurementKey == displayKey &&
+                    attempt.measuredAt >= (sample?.measuredAt ?: 0)
+                val status = catalogPingStatus(sample, asOf,
+                    row.testDelayMillis.takeIf { method == PingMethod.Real && row.pingMeasurements.isEmpty() } ?: 0,
+                    unverified || method == PingMethod.Tcp && !supportsTcp)
+                val measuredDelay = sample?.takeIf { status == CatalogPingStatus.Success || status == CatalogPingStatus.Unavailable }
                     ?.delayMillis ?: 0L
                 val score = com.v2ray.ang.ui.mobile.doctor.catalogConnectionScore(row.pingMeasurements[realKey]?.history, asOf)
                 ServerCandidate(row.guid, aliases[row.guid] ?: row.remarks, row.typeDescription, measuredDelay,
-                    country, displayName, network, stale, score)
+                    country, displayName, network, score, status, method)
             }
             BrowserIndex(
                 catalogGroup, rows.associateBy(ServerRowUiModel::guid), candidates,
@@ -306,20 +326,22 @@ internal fun GlassServerBrowser(
         }
     }
     val filterKey = BrowserFilterKey(catalogGroup, query, region, favoritesOnly, profileFilter)
-    val filtered by produceState<BrowserResults?>(null, index, currentPolicy, filterKey, unavailableLast, runningGuid) {
+    val filtered by produceState<BrowserResults?>(null, index, currentPolicy, filterKey, unavailableLast) {
         if (index.group != catalogGroup) return@produceState
         val requestedIndex = index
         if (query.isNotBlank()) delay(180)
         value = withContext(Dispatchers.Default) {
             val relevant = requestedIndex.candidates.filter { it.network?.matches(profileFilter) == true }
-            BrowserResults(filterKey, currentPolicy.filtered(relevant, favoritesOnly, region, query, unavailableLast, runningGuid))
+            BrowserResults(filterKey, requestedIndex,
+                currentPolicy.filtered(relevant, favoritesOnly, region, query, unavailableLast))
         }
     }
     val currentResults = filtered?.takeIf { it.key == filterKey }
+    val visibleIndex = currentResults?.index ?: index
     val filteredRows = currentResults?.shown.orEmpty()
-    val shown = remember(currentResults, catalogGroup, index, revealedGroup, runningGuid) {
+    val shown = remember(currentResults, catalogGroup, visibleIndex, revealedGroup, runningGuid) {
         val revealed = if (currentResults != null && revealedGroup == catalogGroup && runningGuid != null &&
-            filteredRows.none { it.guid == runningGuid }) index.candidates.firstOrNull { it.guid == runningGuid } else null
+            filteredRows.none { it.guid == runningGuid }) visibleIndex.candidates.firstOrNull { it.guid == runningGuid } else null
         if (revealed == null) filteredRows else listOf(revealed) + filteredRows
     }
     val countryGroups = remember(shown, groupCountries) {
@@ -385,7 +407,7 @@ internal fun GlassServerBrowser(
     }
     val canReorder = revealedGroup != catalogGroup && policy != null && query.isBlank() && region == null && profileFilter == ProfileMode.Auto &&
         (if (favoritesOnly) currentPolicy.manualFavorites
-        else !currentPolicy.hideUnavailable && !currentPolicy.sortByDelay && !currentPolicy.sortByReliability && !unavailableLast && catalogGroup.isNotEmpty())
+        else !currentPolicy.sortByDelay && !currentPolicy.sortByReliability && !unavailableLast && catalogGroup.isNotEmpty())
     fun move(from: Any?, to: Any?) {
         if (!canReorder || from !is String || to !is String) return
         if (groupCountries) {
@@ -426,7 +448,6 @@ internal fun GlassServerBrowser(
             }
         }
     }
-    val pingRows = viewModel.pingRows.collectAsStateWithLifecycle()
     val view = LocalView.current
     val gestures = relayGesturesEnabled()
     val refreshingGroup by viewModel.subscriptionRefreshing.collectAsStateWithLifecycle()
@@ -473,7 +494,7 @@ internal fun GlassServerBrowser(
             },
         )
         val rowContent: @Composable (ServerCandidate, Boolean, Modifier?) -> Unit = rowContent@{ candidate, dragging, handle ->
-            val row = index.rows[candidate.guid] ?: return@rowContent
+            val row = visibleIndex.rows[candidate.guid] ?: return@rowContent
             GlassBrowserServerRow(
                 candidate = candidate,
                 row = row,
@@ -486,6 +507,8 @@ internal fun GlassServerBrowser(
                 dragging = dragging,
                 dragHandle = handle,
                 palette = palette,
+                dark = dark,
+                now = now,
                 canTest = !busy,
                 gestures = gestures,
                 measurementKey = measurementKey,
@@ -887,6 +910,8 @@ private fun GlassBrowserServerRow(
     dragging: Boolean,
     dragHandle: Modifier?,
     palette: GlassPalette,
+    dark: Boolean,
+    now: Long,
     canTest: Boolean,
     gestures: Boolean,
     measurementKey: String,
@@ -904,6 +929,7 @@ private fun GlassBrowserServerRow(
     onMore: () -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
+    var pingDetails by remember { mutableStateOf(false) }
     val pinned = row.guid in policy.pinned
     val country = candidate.country
     val flag = country?.let(::serverCountryFlag)
@@ -920,30 +946,39 @@ private fun GlassBrowserServerRow(
             Triple(row.guid in state.waiting, row.guid in state.active, state.results[row.guid])
         }
     }.value
-    val displayKey = if (measurementKey != tcpKey && row.pingMeasurements[measurementKey] == null &&
-        ping.third?.measurementKey != measurementKey &&
-        (row.pingMeasurements[tcpKey] != null || ping.third?.measurementKey == tcpKey)) tcpKey else measurementKey
-    val tcp = displayKey.substringAfter(':') == PingMethod.Tcp.name
+    val displayKey = catalogPingMeasurementKey(measurementKey, tcpKey, row.pingMeasurements, ping.third, row.profile.supportsTcpPing())
+    val tcp = displayKey == tcpKey
     val unsupported = tcp && !row.profile.supportsTcpPing()
     val previous = row.pingMeasurements[displayKey]
     val update = ping.third?.takeIf { it.measurementKey == displayKey && it.measuredAt >= (previous?.measuredAt ?: 0) }
-    val stale = update?.let { it.delayMillis == 0L || candidate.stalePing && it.measuredAt == previous?.measuredAt }
-        ?: candidate.stalePing
-    val value = if (unsupported) 0L else update?.delayMillis?.takeUnless { it == 0L }
-        ?: previous?.let { if (it.failedOnce) it.lastValidDelay ?: it.delayMillis else it.delayMillis }
-        ?: row.testDelayMillis.takeIf { !tcp && row.pingMeasurements.isEmpty() } ?: candidate.delay
-    val measured = when {
-        value > 0 && tcp -> stringResource(R.string.relay_ping_tcp_value, value)
-        value > 0 -> stringResource(R.string.server_test_delay_value, value)
-        value < 0 -> stringResource(R.string.browser_unavailable)
-        else -> "—"
+    val sample = update?.takeIf { it.delayMillis > 0 && !it.unverified }?.let {
+        PingMeasurement(it.delayMillis, it.measuredAt)
+    } ?: previous
+    val legacyDelay = row.testDelayMillis.takeIf { !tcp && row.pingMeasurements.isEmpty() } ?: 0
+    val status = catalogPingStatus(sample, maxOf(now, update?.measuredAt ?: 0, sample?.measuredAt ?: 0),
+        legacyDelay, unsupported || update?.unverified == true)
+    val lastSuccess = sample?.let { it.lastValidDelay ?: it.delayMillis.takeIf { delay -> delay > 0 } }
+        ?: legacyDelay.takeIf { it > 0 }
+    val measured = when (status) {
+        CatalogPingStatus.Success, CatalogPingStatus.Stale -> lastSuccess?.let {
+            stringResource(if (tcp) R.string.relay_ping_tcp_value else R.string.server_test_delay_value, it)
+        } ?: "—"
+        CatalogPingStatus.Unavailable -> stringResource(R.string.relay_ping_failed_short)
+        CatalogPingStatus.Unmeasured -> "—"
+        CatalogPingStatus.Unverified -> "?"
     }
-    val delayColor = when {
-        stale || ping.first -> palette.secondary
-        value < 0 -> lerp(MaterialTheme.colorScheme.error, palette.secondary, 0.35f)
-        value in 1..149 -> palette.connected
-        value >= 150 -> palette.foreground
-        else -> palette.secondary
+    val statusLabel = stringResource(when (status) {
+        CatalogPingStatus.Success -> R.string.relay_ping_verified
+        CatalogPingStatus.Unavailable -> R.string.relay_ping_failed
+        CatalogPingStatus.Stale -> R.string.relay_ping_stale
+        CatalogPingStatus.Unmeasured -> R.string.browser_unmeasured
+        CatalogPingStatus.Unverified -> R.string.relay_ping_unverified
+    })
+    val delayColor = when (status) {
+        CatalogPingStatus.Success -> if (dark) Color(0xFFA0D7A7) else Color(0xFF32613D)
+        CatalogPingStatus.Unavailable -> MaterialTheme.colorScheme.error
+        CatalogPingStatus.Stale -> if (dark) Color(0xFFD8C186) else Color(0xFF715923)
+        else -> if (dark) palette.secondary else Color(0xFF535862)
     }
     val alpha = remember { Animatable(1f) }
     LaunchedEffect(update?.measuredAt, ping.second) {
@@ -1003,19 +1038,18 @@ private fun GlassBrowserServerRow(
                 }
             }
             Column(horizontalAlignment = Alignment.End) {
-                Box(Modifier.width(76.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.3f)),
+                Box(Modifier.width(76.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.3f))
+                    .heightIn(min = 40.dp).clickable { pingDetails = true }
+                    .semantics { stateDescription = statusLabel },
                     contentAlignment = Alignment.CenterEnd) {
                     if (ping.second && visible) {
                         ServerPingSpinner(palette.accent)
                     } else {
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.alpha(alpha.value)) {
-                            if (stale && value != 0L) {
-                                Icon(painterResource(R.drawable.ic_relay_clock), stringResource(R.string.relay_ping_stale),
-                                    Modifier.size(11.dp), tint = palette.secondary)
+                            if (status == CatalogPingStatus.Stale) {
+                                Icon(painterResource(R.drawable.ic_relay_clock), null, Modifier.size(11.dp), tint = delayColor)
                             }
-                            val unmeasured = stringResource(if (unsupported) R.string.relay_ping_tcp_unsupported else R.string.browser_unmeasured)
                             Text(measured, color = delayColor, style = MaterialTheme.typography.labelSmall,
-                                modifier = if (value == 0L) Modifier.semantics { contentDescription = unmeasured } else Modifier,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
@@ -1050,50 +1084,57 @@ private fun GlassBrowserServerRow(
             }
         }
         }
+        if (pingDetails) BrowserDialog(R.string.relay_ping_method, palette, { pingDetails = false }) {
+            Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text(statusLabel, color = delayColor, style = MaterialTheme.typography.titleSmall)
+                val actualNetwork = when {
+                    update?.unverified == true || unsupported || sample == null -> R.string.relay_ping_unknown
+                    displayKey.startsWith("Wifi:") -> R.string.profile_wifi
+                    displayKey.startsWith("Mobile:") -> R.string.soft_lte
+                    else -> R.string.relay_ping_unknown
+                }
+                val method = stringResource(if (tcp) R.string.relay_ping_tcp else R.string.relay_ping_proxy)
+                val network = stringResource(actualNetwork)
+                val date = sample?.measuredAt?.let { DateFormat.getDateTimeInstance().format(Date(it)) }
+                    ?: stringResource(R.string.relay_ping_unknown)
+                Text("$method · $network", color = palette.foreground)
+                Text(stringResource(R.string.relay_ping_measured_at, date), color = palette.secondary)
+                val last = lastSuccess?.let { stringResource(R.string.server_test_delay_value, it) }
+                    ?: stringResource(R.string.relay_ping_unknown)
+                Text(stringResource(R.string.relay_ping_last_success, last), color = palette.secondary)
+                val reason = when {
+                    unsupported -> stringResource(R.string.relay_ping_tcp_unsupported)
+                    update?.unverified == true -> stringResource(when (update.verificationIssue) {
+                        PingVerificationIssue.ProfileMissing -> R.string.relay_ping_issue_profile
+                        PingVerificationIssue.NoPhysicalNetwork -> R.string.relay_ping_issue_network
+                        PingVerificationIssue.ProxyRouteNotConfirmed -> R.string.relay_ping_issue_route
+                        PingVerificationIssue.TcpUnsupported -> R.string.relay_ping_tcp_unsupported
+                        PingVerificationIssue.TargetUnavailable -> R.string.relay_ping_issue_target
+                        PingVerificationIssue.ProbeConfigUnavailable -> R.string.relay_ping_issue_config
+                        PingVerificationIssue.NetworkChanged -> R.string.relay_ping_issue_changed
+                        PingVerificationIssue.NoUsableResult, null -> R.string.relay_ping_route_unverified
+                    })
+                    else -> when (sample?.failure) {
+                        com.v2ray.ang.dto.PingFailure.Dns -> "DNS"
+                        com.v2ray.ang.dto.PingFailure.Tcp -> "TCP"
+                        com.v2ray.ang.dto.PingFailure.Tls -> "TLS"
+                        com.v2ray.ang.dto.PingFailure.Http -> "HTTP"
+                        com.v2ray.ang.dto.PingFailure.Timeout -> stringResource(R.string.relay_ping_failure_timeout)
+                        com.v2ray.ang.dto.PingFailure.Unverified -> stringResource(R.string.relay_ping_route_unverified)
+                        null -> null
+                    }
+                }
+                if (reason != null) Text(reason, color = palette.secondary)
+                if (tcp) Text(stringResource(R.string.relay_ping_tcp_endpoint), color = palette.secondary)
+            }
+        }
         DropdownMenu(expanded, onDismissRequest = { expanded = false }, shape = GlassCardShape,
             containerColor = palette.surfaceTop, shadowElevation = 3.dp) {
-            if (value != 0L) {
-                val measuredAt = update?.takeIf { it.delayMillis != 0L }?.measuredAt
-                    ?: previous?.let { if (it.failedOnce) it.lastValidAt else it.measuredAt }
-                val date = measuredAt?.let { DateFormat.getDateTimeInstance().format(Date(it)) }
-                    ?: stringResource(R.string.relay_ping_unknown)
-                val method = stringResource(when (displayKey.substringAfter(':')) {
-                    "Tcp" -> R.string.relay_ping_tcp
-                    else -> R.string.relay_ping_real
-                })
-                val network = stringResource(when (displayKey.substringBefore(':')) {
-                    "Wifi" -> R.string.profile_wifi
-                    "Mobile" -> R.string.soft_lte
-                    else -> R.string.relay_ping_unknown
-                })
-                Text(if (previous == null && update == null) date else "$date · $method · $network",
-                    Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                    style = MaterialTheme.typography.labelSmall)
-            } else {
-                Text(stringResource(if (unsupported) R.string.relay_ping_tcp_unsupported else R.string.browser_unmeasured),
-                    Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                    style = MaterialTheme.typography.labelSmall)
-            }
-            if (tcp && !unsupported && value != 0L) {
-                Text(stringResource(R.string.relay_ping_tcp_endpoint), Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
-                    style = MaterialTheme.typography.labelSmall)
-            }
             Text(candidate.score?.let { stringResource(R.string.relay_score_value, it) }
                 ?: stringResource(R.string.relay_score_insufficient),
                 Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
                 color = palette.secondary, style = MaterialTheme.typography.labelSmall)
-            previous?.failure?.let { failure ->
-                val reason = when (failure) {
-                    com.v2ray.ang.dto.PingFailure.Dns -> "DNS"
-                    com.v2ray.ang.dto.PingFailure.Tcp -> "TCP"
-                    com.v2ray.ang.dto.PingFailure.Tls -> "TLS"
-                    com.v2ray.ang.dto.PingFailure.Http -> "HTTP"
-                    com.v2ray.ang.dto.PingFailure.Timeout -> stringResource(R.string.relay_ping_failure_timeout)
-                    com.v2ray.ang.dto.PingFailure.Unverified -> stringResource(R.string.relay_ping_unknown)
-                }
-                Text(reason, Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
-                    color = palette.secondary, style = MaterialTheme.typography.labelSmall)
-            }
             val options = listOf(
                 (if (pinned) R.string.browser_unpin else R.string.browser_pin) to onPin,
                 R.string.browser_ping_one to onTest,
@@ -1182,9 +1223,7 @@ private fun BrowserFilterDialog(
         BrowserOption(R.string.relay_score_sort, policy.sortByReliability, ready, palette) { checked ->
             onChange { it.copy(sortByReliability = checked, sortByDelay = if (checked) false else it.sortByDelay) }
         }
-        BrowserOption(R.string.browser_hide_unavailable, policy.hideUnavailable, ready, palette) { checked ->
-            onChange { it.copy(hideUnavailable = checked) }
-        }
+
         BrowserOption(R.string.relay_manual_favorites, policy.manualFavorites, ready, palette) { checked ->
             onChange { it.copy(manualFavorites = checked) }
         }

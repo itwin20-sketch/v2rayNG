@@ -74,8 +74,6 @@ class SmartPingTest {
         val rows = listOf(row("offline", -1), row("unknown", 0), row("online", 63))
         assertEquals(listOf("online", "unknown", "offline"),
             policy.filtered(rows, true, null, "", unavailableLast = true).map { it.guid })
-        assertEquals(listOf("online", "unknown"),
-            policy.copy(hideUnavailable = true).filtered(rows, true, null, "", unavailableLast = true).map { it.guid })
     }
 
     @Test

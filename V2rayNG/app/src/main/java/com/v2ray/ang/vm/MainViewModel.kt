@@ -414,7 +414,7 @@ class MainViewModel(
         }
 
     internal suspend fun loadHomeServer(guid: String): ServerRowUiModel? = withContext(ioDispatcher) {
-        buildServersCache(listOf(guid)).firstOrNull()?.let { server ->
+        decodeServerConfig(guid)?.let { profile -> buildServersCache(listOf(guid to profile)).single() }?.let { server ->
             buildServerRowUiModel(server, subscriptionRemarks = "")
         }
     }
@@ -578,10 +578,9 @@ class MainViewModel(
     }
 
     // ---------- Group & server loading ----------
-    private suspend fun buildServersCache(guids: List<String>): List<ServersCache> =
-        guids.mapNotNull { guid ->
+    private suspend fun buildServersCache(profiles: List<Pair<String, ProfileItem>>): List<ServersCache> =
+        profiles.map { (guid, profile) ->
             currentCoroutineContext().ensureActive()
-            val profile = decodeServerConfig(guid) ?: return@mapNotNull null
             val affiliation = decodeAffiliationInfo(guid)
             ServersCache(
                 guid = guid,
@@ -600,7 +599,7 @@ class MainViewModel(
             if (!forceRefresh) {
                 cacheMutex.withLock { groupDataCache[groupId] }?.let { return@group it }
             }
-            val servers = buildServersCache(getServerGuidList(groupId).distinct())
+            val servers = buildServersCache(MmkvManager.readCatalogProfiles(groupId))
             currentCoroutineContext().ensureActive()
             cacheMutex.withLock { groupDataCache[groupId] = servers }
             servers

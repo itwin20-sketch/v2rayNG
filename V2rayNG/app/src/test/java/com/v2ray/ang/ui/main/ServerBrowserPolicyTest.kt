@@ -1,5 +1,7 @@
 package com.v2ray.ang.ui.main
 
+import com.v2ray.ang.dto.PingMethod
+import com.v2ray.ang.dto.CatalogPingStatus
 import com.v2ray.ang.ui.mobile.main.CatalogNetwork
 import com.v2ray.ang.ui.mobile.main.ProfileMode
 import com.v2ray.ang.ui.mobile.main.ProfileNetwork
@@ -21,6 +23,60 @@ import org.junit.jupiter.params.provider.ValueSource
 
 class ServerBrowserPolicyTest {
     @Test
+    fun `Samsung profiles remain visible across every ping status with the legacy flag set`() {
+        val v4 = "4|reality,hy2,xhttp|reality||US||europe|1|1|0|xhttp:both|0|0"
+        val policy = ServerBrowserPolicy.decode(v4)
+        assertEquals("0", policy.encode().split('|')[8])
+        assertEquals(listOf("reality", "hy2", "xhttp"), policy.favorites)
+        assertEquals(CatalogNetwork.Both, policy.networks["xhttp"])
+        assertEquals(false, policy.compact)
+
+        val profiles = listOf(
+            ServerCandidate("reality", "Stockholm", "VLESS / Reality", 0, "SE"),
+            ServerCandidate("hy2", "Berlin", "Hysteria2 / TLS", 0, "DE"),
+            ServerCandidate("xhttp", "Paris", "VLESS / XHTTP / Reality", 0, "FR"),
+        )
+        for (first in CatalogPingStatus.entries) {
+            for (second in CatalogPingStatus.entries) {
+                for (third in CatalogPingStatus.entries) {
+                    val measured = profiles.zip(listOf(first, second, third)) { profile, status ->
+                        profile.copy(pingStatus = status, delay = when (status) {
+                            CatalogPingStatus.Success -> 42
+                            CatalogPingStatus.Unavailable -> -1
+                            else -> 0
+                        })
+                    }
+                    val result = policy.filtered(measured, false, null, "")
+                    assertEquals(profiles.map { it.guid }.toSet(), result.map { it.guid }.toSet())
+                    assertEquals(listOf("xhttp"), policy.filtered(measured, false, null, "XHTTP").map { it.guid })
+                }
+            }
+        }
+        assertEquals(policy, ServerBrowserPolicy.decode(policy.encode()))
+    }
+
+    @Test
+    fun `automatic sort orders statuses and compares latency only within each method`() {
+        fun row(id: String, status: CatalogPingStatus, delay: Long = 0, method: PingMethod = PingMethod.Real) =
+            ServerCandidate(id, id, "VLESS", delay, null, pingStatus = status, pingMethod = method)
+        val rows = listOf(
+            row("failed", CatalogPingStatus.Unavailable, -1),
+            row("unverified", CatalogPingStatus.Unverified),
+            row("proxy-55", CatalogPingStatus.Success, 55),
+            row("new", CatalogPingStatus.Unmeasured),
+            row("stale", CatalogPingStatus.Stale, 20),
+            row("tcp-10", CatalogPingStatus.Success, 10, PingMethod.Tcp),
+            row("proxy-25", CatalogPingStatus.Success, 25),
+            row("tcp-7", CatalogPingStatus.Success, 7, PingMethod.Tcp),
+        )
+        val policy = ServerBrowserPolicy(sortByDelay = true, favorites = rows.map { it.guid }, pinned = setOf("failed"))
+        val order = listOf("proxy-25", "proxy-55", "tcp-7", "tcp-10", "stale", "new", "unverified", "failed")
+        assertEquals(order, policy.filtered(rows, false, null, "").map { it.guid })
+        assertEquals(order, policy.filtered(rows, true, null, "").map { it.guid })
+        assertEquals(rows.map { it.guid }, policy.copy(manualFavorites = true).filtered(rows, true, null, "").map { it.guid })
+    }
+
+    @Test
     fun `manual favorite order survives storage and can return to automatic order`() {
         val rows = listOf(ServerCandidate("fast", "Fast", "TCP", 10, null),
             ServerCandidate("slow", "Slow", "TCP", 500, null))
@@ -29,19 +85,6 @@ class ServerBrowserPolicyTest {
         val restored = ServerBrowserPolicy.decode(manual.encode())
         assertEquals(listOf("slow", "fast"), restored.filtered(rows, true, null, "").map { it.guid })
         assertEquals(listOf("fast", "slow"), restored.copy(manualFavorites = false).filtered(rows, true, null, "").map { it.guid })
-    }
-
-    @Test
-    fun `hide unavailable keeps active stale and unchecked servers`() {
-        val candidates = listOf(
-            ServerCandidate("active", "active", "TCP", -1, null),
-            ServerCandidate("offline", "offline", "TCP", -1, null),
-            ServerCandidate("stale", "stale", "TCP", -1, null, stalePing = true),
-            ServerCandidate("unchecked", "unchecked", "TCP", 0, null),
-        )
-        val policy = ServerBrowserPolicy(hideUnavailable = true)
-        org.junit.jupiter.api.Assertions.assertEquals(setOf("active", "stale", "unchecked"),
-            policy.filtered(candidates, false, null, "", activeGuid = "active").map { it.guid }.toSet())
     }
 
     @Test
@@ -133,7 +176,6 @@ class ServerBrowserPolicyTest {
             countries = mapOf("c" to "SE"),
             excludedCountries = setOf("US"),
             excludedRegions = setOf(ServerRegion.Europe),
-            hideUnavailable = true,
         )
         assertEquals(ordered, ServerBrowserPolicy.decode(ordered.encode(), setOf("legacy")))
         val rows = listOf("a", "b", "c", "d").map { ServerCandidate(it, it, "VLESS", 10, "SE") }
@@ -152,11 +194,11 @@ class ServerBrowserPolicyTest {
                 country, if (sweden) "Швеция" else "Япония",
             )
         }
-        val policy = ServerBrowserPolicy(sortByDelay = true, hideUnavailable = true)
+        val policy = ServerBrowserPolicy(sortByDelay = true)
         val result = policy.filtered(candidates, false, ServerRegion.Europe, "швеция ReALity")
-        assertEquals(size / 2 - 1, result.size)
+        assertEquals(size / 2, result.size)
         assertEquals("guid-$size", result.first().guid)
-        assertEquals("guid-4", result.last().guid)
-        assertTrue(result.dropLast(1).zipWithNext().all { (first, second) -> first.delay <= second.delay })
+        assertEquals(listOf("guid-4", "guid-2"), result.takeLast(2).map { it.guid })
+        assertTrue(result.dropLast(2).zipWithNext().all { (first, second) -> first.delay <= second.delay })
     }
 }

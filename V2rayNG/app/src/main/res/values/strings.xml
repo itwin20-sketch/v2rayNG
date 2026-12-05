@@ -656,7 +656,6 @@
     <string name="browser_country">Server country</string>
     <string name="browser_done">Done</string>
     <string name="browser_sort_ping">Sort by lowest ping</string>
-    <string name="browser_hide_unavailable">Hide unavailable servers</string>
     <string name="browser_manage_regions">Manage regions</string>
     <string name="browser_region_hint">Higher regions take priority. Auto-select skips excluded and unclassified servers.</string>
     <string name="browser_allowed">Allowed</string>

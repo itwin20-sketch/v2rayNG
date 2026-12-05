@@ -26,6 +26,10 @@ import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.dto.entities.RulesetItem
 import com.v2ray.ang.dto.PingMeasurement
 import com.v2ray.ang.dto.PingMethod
+import com.v2ray.ang.dto.CatalogPingBatch
+import com.v2ray.ang.dto.CatalogPingOrder
+import com.v2ray.ang.dto.catalogPingStatus
+import com.v2ray.ang.dto.supportsTcpPing
 import com.v2ray.ang.dto.entities.ServerAffiliationInfo
 import com.v2ray.ang.dto.entities.SubscriptionCache
 import com.v2ray.ang.dto.entities.SubscriptionItem
@@ -527,6 +531,43 @@ object MmkvManager {
             order
         }
 
+    internal fun sortServersByTestDelay(subscriptionId: String, batch: CatalogPingBatch? = null) {
+        withProfileIndexLock {
+            // Read and publish under the same lock as refresh/import so sorting cannot restore a stale index.
+            val order = decodeServerList(subscriptionId)
+            if (order.isEmpty()) return@withProfileIndexLock
+
+            val affiliations = order.associateWith(::decodeServerAffiliationInfo)
+            val requested = batch?.method ?: SettingsManager.getPingMethod()
+            val now = System.currentTimeMillis()
+            // An explicit sort without a running batch uses one common network for the whole group.
+            val network = batch?.network ?: affiliations.values.asSequence()
+                .flatMap { it?.pingMeasurements.orEmpty().asSequence() }
+                .filter { it.value.measuredAt <= now }
+                .maxByOrNull { it.value.measuredAt }?.key?.substringBefore(':')
+            val keys = affiliations.mapValues { (guid, affiliation) ->
+                val samples = affiliation?.pingMeasurements.orEmpty()
+                val tcp = network?.let { samples[PingMeasurement.key(it, PingMethod.Tcp)] }
+                val proxy = network?.let { samples[PingMeasurement.key(it, PingMethod.Real)] }
+                val unsupportedTcp = (requested == PingMethod.Tcp || tcp != null && proxy == null) &&
+                    decodeServerConfig(guid)?.supportsTcpPing() == false
+                val unverified = batch?.unverified?.get(guid)
+                val canUseTcpFallback = proxy == null && !unsupportedTcp && unverified != PingMethod.Real &&
+                    (tcp != null || unverified == PingMethod.Tcp)
+                val method = if (requested == PingMethod.Tcp || canUseTcpFallback) PingMethod.Tcp else PingMethod.Real
+                val sample = if (method == PingMethod.Tcp) tcp else proxy
+                val status = catalogPingStatus(sample, now,
+                    affiliation?.testDelayMillis?.takeIf { method == PingMethod.Real && samples.isEmpty() } ?: 0,
+                    (method == PingMethod.Tcp && unsupportedTcp) || unverified == method)
+                CatalogPingOrder(status, method, sample?.delayMillis ?: 0)
+            }
+            val sorted = order.sortedBy(keys::getValue)
+            if (sorted != order && !persistServerList(sorted, subscriptionId)) {
+                LogUtil.w(TAG, "Failed to save profile order: $subscriptionId")
+            }
+        }
+    }
+
 
     /**
      * Decodes the server list for a given subscription.
@@ -567,6 +608,15 @@ object MmkvManager {
 
         return allServers
     }
+
+    internal fun readCatalogProfiles(groupId: String): List<Pair<String, ProfileItem>> =
+        readCatalogIndex(groupId).mapNotNull { (guid, profile) -> profile?.let { guid to it } }
+
+    internal fun readCatalogIndex(groupId: String): Map<String, ProfileItem?> =
+        withProfileIndexLock {
+            val guids = if (groupId.isEmpty()) decodeAllServerList() else decodeServerList(groupId)
+            guids.distinct().associateWith(::decodeServerConfig)
+        }
 
 
     /**
