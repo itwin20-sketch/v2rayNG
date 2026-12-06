@@ -94,6 +94,24 @@ class ServerBrowserPolicyTest {
             com.v2ray.ang.handler.recentServerOrder(listOf("4") + previous))
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = ["lTe", "3G", "4g", "5G", "MOBILE", "cellular", "БЕЛЫЕ списки",
+        "белый список", "белых СПИСКОВ", "Whitelist", "white list", "WHITE-LIST"])
+    fun catalogRecognizesMobileMarkersAndCombinedLabels(marker: String) {
+        assertEquals(CatalogNetwork.Mobile, relayCatalogNetwork("🇸🇪 Stockholm · ${marker}🚀 reserve"))
+        assertEquals(CatalogNetwork.Both, relayCatalogNetwork("Wi‑Fi · ${marker}"))
+        assertEquals(CatalogNetwork.Wifi, relayCatalogNetwork("Wi-Fi / ${marker}", CatalogNetwork.Wifi))
+    }
+
+    @Test
+    fun catalogRequiresWholeMarkersAndPreservesProfileClassification() {
+        assertEquals(CatalogNetwork.Wifi, relayCatalogNetwork("Alternative mobile01 15G whitelisted"))
+        assertEquals(CatalogNetwork.Both, relayCatalogNetwork("WiFi / White list"))
+        assertEquals(CatalogNetwork.Mobile, relayCatalogNetwork("Wi-Fi", CatalogNetwork.Mobile))
+        assertEquals(CatalogNetwork.Wifi, com.v2ray.ang.ui.mobile.main.connectionProfileNetwork("5G / whitelist", null))
+        assertEquals(CatalogNetwork.Mobile, com.v2ray.ang.ui.mobile.main.connectionProfileNetwork("Wi-Fi / LTE", null))
+    }
+
     @Test
     fun relayCatalogUsesLteMarkerAndManualOverrides() {
         assertEquals(CatalogNetwork.Mobile, relayCatalogNetwork("Germany · (lTe)"))
