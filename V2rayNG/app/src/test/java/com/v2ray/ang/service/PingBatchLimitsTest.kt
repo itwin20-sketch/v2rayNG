@@ -2,6 +2,7 @@ package com.v2ray.ang.service
 
 import com.v2ray.ang.enums.EConfigType
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
@@ -11,7 +12,6 @@ import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-import java.lang.management.ManagementFactory
 import java.util.concurrent.atomic.AtomicInteger
 
 class PingBatchLimitsTest {
@@ -45,8 +45,8 @@ class PingBatchLimitsTest {
         val key = TcpProbeKey(1, "same.example", 443, 500, 1000)
         val ready = CompletableDeferred<Unit>()
         var actual = 0
-        val first = async { cache.measure(key) { actual++; ready.await(); 21 } }
-        val other = async { cache.measure(key) { actual++; 99 } }
+        val first = async(start = CoroutineStart.UNDISPATCHED) { cache.measure(key) { actual++; ready.await(); 21 } }
+        val other = async(start = CoroutineStart.UNDISPATCHED) { cache.measure(key) { actual++; 99 } }
         ready.complete(Unit)
         assertEquals(21, first.await())
         assertEquals(21, other.await())
@@ -88,12 +88,10 @@ class PingBatchLimitsTest {
 
     @Test
     fun syntheticQueueAtRequestedSubscriptionSizes() = runBlocking {
-        val os = ManagementFactory.getPlatformMXBean(com.sun.management.OperatingSystemMXBean::class.java)
         for (count in listOf(100, 300, 669, 1000)) {
             for ((width, reuse) in listOf(4 to false, 4 to true, 8 to true, 12 to true)) {
                 val cache = TcpBatchProbes<Int> { System.nanoTime() / 1_000_000 }
                 val start = System.nanoTime()
-                val cpu = os.processCpuTime
                 var sockets = 0
                 var completed = 0
                 drainPingQueue((0 until count).toList(), width) { id ->
@@ -102,7 +100,7 @@ class PingBatchLimitsTest {
                     else connect()
                     completed++
                 }
-                println("synthetic n=$count width=$width reuse=$reuse wallMs=${(System.nanoTime() - start) / 1_000_000} cpuMs=${(os.processCpuTime - cpu) / 1_000_000} probes=$sockets")
+                println("synthetic n=$count width=$width reuse=$reuse wallMs=${(System.nanoTime() - start) / 1_000_000} probes=$sockets")
                 assertEquals(count, completed)
                 assertEquals(if (reuse) (count + 1) / 2 else count, sockets)
             }
