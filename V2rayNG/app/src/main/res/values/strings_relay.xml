@@ -458,4 +458,7 @@
     <string name="relay_ping_issue_target">The check target is unavailable or invalid.</string>
     <string name="relay_ping_issue_config">A compatible probe configuration could not be built.</string>
     <string name="relay_ping_issue_changed">The network changed during the check.</string>
+    <string name="relay_ping_economy">Economy · up to 4 TCP checks</string>
+    <string name="relay_ping_balanced">Balanced · up to 8 TCP checks</string>
+    <string name="relay_ping_fast">Fast · up to 12 TCP checks</string>
 </resources>

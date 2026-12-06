@@ -460,4 +460,7 @@
     <string name="relay_ping_issue_target">Адрес для проверки отсутствует или недопустим.</string>
     <string name="relay_ping_issue_config">Не удалось подготовить совместимую конфигурацию проверки.</string>
     <string name="relay_ping_issue_changed">Во время проверки сменилась сеть.</string>
+    <string name="relay_ping_economy">Экономичный · до 4 TCP-проверок</string>
+    <string name="relay_ping_balanced">Сбалансированный · до 8 TCP-проверок</string>
+    <string name="relay_ping_fast">Быстрый · до 12 TCP-проверок</string>
 </resources>
