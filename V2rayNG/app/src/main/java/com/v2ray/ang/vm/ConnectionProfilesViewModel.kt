@@ -24,7 +24,7 @@ import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.SettingsManager
 import com.v2ray.ang.helper.MessageHelper
 import com.v2ray.ang.ui.mobile.main.TrustedWifiAction
-import com.v2ray.ang.ui.mobile.main.relayCatalogNetwork
+import com.v2ray.ang.ui.mobile.main.connectionProfileNetwork
 import com.v2ray.ang.ui.mobile.main.ConnectionProfiles
 import com.v2ray.ang.ui.mobile.main.ConnectionProfilesStorage
 import com.v2ray.ang.ui.mobile.main.ConnectionTransition
@@ -469,7 +469,7 @@ internal suspend fun loadProfileServers(rules: ProfileRules? = null): Map<String
         if (rules != null && guid !in existing) return@mapNotNull null
         val sub = profile.subscriptionId.orEmpty()
         ProfileServer(guid, profile.remarks, policy.countries[guid] ?: countryFromProfileFlag(profile.remarks),
-            sub, relayCatalogNetwork(profile.remarks, policy.networks[guid]), guid in policy.favorites,
+            sub, connectionProfileNetwork(profile.remarks, policy.networks[guid]), guid in policy.favorites,
             MmkvManager.decodeServerAffiliationInfo(guid)?.pingMeasurements.orEmpty(), subscriptions[sub])
     }.associateBy(ProfileServer::guid)
 }

@@ -55,7 +55,7 @@ internal enum class CatalogNetwork(val id: String) {
 
 private val wifiLabel = Regex("""(?<![\p{L}\p{N}])wi[\p{Pd} _]*fi(?![\p{L}\p{N}])""", RegexOption.IGNORE_CASE)
 private val mobileLabel = Regex(
-    """(?<![\p{L}\p{N}])(?:lte|[345]g|mobile|cellular|мобильн(?:ый|ая|ые|ой)|сотов(?:ый|ая|ые|ой))(?![\p{L}\p{N}])""",
+    """(?<![\p{L}\p{N}])(?:lte|[345]g|mobile|cellular|white[\p{Pd}\p{Zs}]*list|бел(?:ый[\p{Zs}]+список|ые[\p{Zs}]+списки|ых[\p{Zs}]+списков))(?![\p{L}\p{N}])""",
     RegexOption.IGNORE_CASE,
 )
 
@@ -74,6 +74,10 @@ internal fun catalogNetworkLabel(label: String): CatalogNetwork? {
 private val lteCatalogLabel = Regex("""(?<![\p{L}\p{N}])lte(?![\p{L}\p{N}])""", RegexOption.IGNORE_CASE)
 
 internal fun relayCatalogNetwork(name: String, manual: CatalogNetwork? = null): CatalogNetwork =
+    manual ?: catalogNetworkLabel(name) ?: CatalogNetwork.Wifi
+
+/** Preserve the established profile category used by Smart Connect. */
+internal fun connectionProfileNetwork(name: String, manual: CatalogNetwork?): CatalogNetwork =
     manual ?: if (lteCatalogLabel.containsMatchIn(name)) CatalogNetwork.Mobile else CatalogNetwork.Wifi
 
 internal fun catalogMode(filter: ProfileMode, network: ProfileNetwork): ProfileMode =

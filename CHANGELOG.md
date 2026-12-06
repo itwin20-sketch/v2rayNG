@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## RELAY 2.0.2 — Smart Category Fix
+
+### Русский
+
+Каталог распознаёт мобильные метки LTE, 3G/4G/5G, Mobile, Cellular и обозначения белых списков. Смешанные метки показывают профиль в обеих категориях. Ручная категория имеет приоритет.
+
+### English
+
+The catalog recognizes LTE, 3G/4G/5G, Mobile, Cellular and whitelist labels. Mixed labels display a profile in both categories. Manual categories take precedence.
+
 ## RELAY 2.0.1 — Smart Catalog Fix
 
 ### Русский
