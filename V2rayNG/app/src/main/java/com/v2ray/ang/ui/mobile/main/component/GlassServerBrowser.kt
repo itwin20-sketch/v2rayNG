@@ -345,7 +345,7 @@ internal fun GlassServerBrowser(
         }
     }
     val filterKey = BrowserFilterKey(catalogGroup, query, region, favoritesOnly, profileFilter)
-    val filtered by produceState<BrowserResults?>(null, index, currentPolicy, filterKey, unavailableLast) {
+    val filtered by produceState<BrowserResults?>(null, index.group, index.rows, index.candidates, currentPolicy, filterKey, unavailableLast) {
         if (index.group != catalogGroup) return@produceState
         val requestedIndex = index
         if (query.isNotBlank()) delay(180)
