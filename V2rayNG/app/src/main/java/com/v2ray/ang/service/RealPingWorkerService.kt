@@ -1,6 +1,8 @@
 package com.v2ray.ang.service
 
+import android.app.ActivityManager
 import android.content.Context
+import android.os.SystemClock
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import com.v2ray.ang.AppConfig
@@ -28,14 +30,14 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import java.net.InetSocketAddress
@@ -44,6 +46,7 @@ import kotlin.time.TimeSource
 
 internal object RealPingExecutionLimiter {
     private val customConfigMutex = Mutex()
+    private val proxySlots = Semaphore(PROXY_PROBE_LIMIT)
     val batch = Mutex()
 
     suspend fun <T> run(configType: EConfigType, block: suspend () -> T): T {
@@ -51,9 +54,9 @@ internal object RealPingExecutionLimiter {
         // Parallel teardown can abort the native probe process, so serialize their
         // JNI measurements globally across batches.
         return if (configType == EConfigType.CUSTOM) {
-            customConfigMutex.withLock { block() }
+            customConfigMutex.withLock { proxySlots.withPermit { block() } }
         } else {
-            block()
+            proxySlots.withPermit { block() }
         }
     }
 }
@@ -66,15 +69,19 @@ class RealPingWorkerService(
     private val context: Context,
     private val guids: List<String>,
     private val onlyTcp: Boolean = false,
+    private val interactive: Boolean = true,
     private val onEvent: (RealPingEvent) -> Unit = {}
 ) {
     private val job = SupervisorJob()
-    private val concurrency = SettingsManager.getRealPingConcurrency().coerceAtMost(4)
+    private val concurrency = pingBatchWidth(SettingsManager.getRealPingConcurrency(),
+        !interactive || context.getSystemService(ActivityManager::class.java)?.isLowRamDevice != false)
     private val dispatcher = Executors.newFixedThreadPool(concurrency).asCoroutineDispatcher()
     private val scope = CoroutineScope(job + dispatcher + CoroutineName("RealPingBatchWorker"))
 
     private val progressLock = Any()
     private var completed = 0
+    private val progressCadence = PingProgressCadence()
+    private val tcpProbes = TcpBatchProbes<ProbeOutcome>(SystemClock::elapsedRealtime)
     private var unverifiedRevision = -1L
     private val unverified = mutableMapOf<String, PingMethod>()
 
@@ -102,24 +109,13 @@ class RealPingWorkerService(
                         withTimeoutOrNull(2_000) { network.first { it.link.handle >= 0 } }
                         val targets = guids.distinct()
                         val url = SettingsManager.getSmartPingUrl()
-                        val pending = java.util.concurrent.atomic.AtomicInteger()
-                        coroutineScope {
-                            repeat(minOf(concurrency, targets.size)) {
-                                launch {
-                                    while (isActive) {
-                                        val guid = targets.getOrNull(pending.getAndIncrement()) ?: break
-                                        val profile = withContext(dispatcher) { MmkvManager.decodeServerConfig(guid) }
-                                        if (profile == null) {
-                                            publish(guid, null, ProbeOutcome(issue = PingVerificationIssue.ProfileMissing),
-                                                network.value, network, targets.size)
-                                        } else {
-                                            val measure: suspend () -> Unit = {
-                                                checkServer(guid, profile, url, network, targets.size)
-                                            }
-                                            if (onlyTcp) measure() else RealPingExecutionLimiter.run(profile.configType, measure)
-                                        }
-                                    }
-                                }
+                        drainPingQueue(targets, concurrency) { guid ->
+                            val profile = MmkvManager.decodeServerConfig(guid)
+                            if (profile == null) {
+                                publish(guid, null, ProbeOutcome(issue = PingVerificationIssue.ProfileMissing),
+                                    network.value, network, targets.size)
+                            } else {
+                                checkServer(guid, profile, url, network, targets.size)
                             }
                         }
                         if (isActive) {
@@ -170,20 +166,33 @@ class RealPingWorkerService(
             return
         }
         onEvent(RealPingEvent.Row(guid, active = true))
-        val outcome = withContext(dispatcher) {
-            if (method == PingMethod.Real) {
-                // JNI already retries twice and owns its HTTP/TLS deadlines.
-                if (url == null) ProbeOutcome(issue = PingVerificationIssue.TargetUnavailable) else startRealPing(guid, url, link)
+        val outcome = if (method == PingMethod.Real) {
+            RealPingExecutionLimiter.run(profile.configType) {
+                when {
+                    before != network.value -> ProbeOutcome(issue = PingVerificationIssue.NetworkChanged)
+                    url == null -> ProbeOutcome(issue = PingVerificationIssue.TargetUnavailable)
+                    else -> startRealPing(guid, url, link)
+                }
+            }
+        } else {
+            val host = profile.server?.takeIf(String::isNotBlank)
+            val port = profile.serverPort?.toIntOrNull()?.takeIf { it in 1..65535 }
+            if (host == null || port == null) {
+                ProbeOutcome()
             } else {
                 val ceiling = SettingsManager.getPingTimeoutMillis(method)
                 val previous = MmkvManager.decodeServerAffiliationInfo(guid)?.pingMeasurements
                     ?.get(PingMeasurement.key(link.network.name, method))
                 val last = previous?.delayMillis?.takeIf { it > 0 } ?: previous?.lastValidDelay
-                val first = startTcping(profile, adaptiveTcpTimeout(ceiling, last, retry = false), link)
-                if (first.failure != null && isActive && before == network.value && physicalAvailable(link)) {
-                    val retry = startTcping(profile, adaptiveTcpTimeout(ceiling, last, retry = true), link)
-                    if (retry.failure == first.failure) retry.copy(confirmed = true) else retry
-                } else first
+                val timeout = adaptiveTcpTimeout(ceiling, last, retry = false)
+                val key = TcpProbeKey(before.revision, host, port, timeout, ceiling)
+                tcpProbes.measure(key) {
+                    val first = startTcping(host, port, timeout, link)
+                    if (first.failure != null && scope.isActive && before == network.value && physicalAvailable(link)) {
+                        val retry = startTcping(host, port, ceiling, link)
+                        if (retry.failure == first.failure) retry.copy(confirmed = true) else retry
+                    } else first
+                }
             }
         }
         publish(guid, method, outcome, before, network, total)
@@ -220,7 +229,9 @@ class RealPingWorkerService(
             }
             onEvent(RealPingEvent.Row(guid, active = false))
             completed++
-            onEvent(RealPingEvent.Progress("$completed/$total"))
+            if (progressCadence.shouldPublish(completed, total, SystemClock.elapsedRealtime())) {
+                onEvent(RealPingEvent.Progress("$completed/$total"))
+            }
         }
     }
 
@@ -249,9 +260,7 @@ class RealPingWorkerService(
         }
     }
 
-    private suspend fun startTcping(config: ProfileItem, timeout: Int, link: ProfileLink): ProbeOutcome {
-        val host = config.server?.takeIf(String::isNotBlank) ?: return ProbeOutcome()
-        val port = config.serverPort?.toIntOrNull()?.takeIf { it in 1..65535 } ?: return ProbeOutcome()
+    private suspend fun startTcping(host: String, port: Int, timeout: Int, link: ProfileLink): ProbeOutcome {
         val physical = link.physicalNetwork ?: return ProbeOutcome()
         return try {
             physical.socketFactory.createSocket().use { socket ->

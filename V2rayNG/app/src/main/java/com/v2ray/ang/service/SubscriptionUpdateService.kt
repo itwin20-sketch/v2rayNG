@@ -174,6 +174,7 @@ class SubscriptionUpdateService : Service() {
             worker = RealPingWorkerService(
                 context = this,
                 guids = guids,
+                interactive = false,
                 onEvent = { event ->
                     handleWorkerEvent(event, sub.subscription.remarks) { batch ->
                         activeWorkers.remove(worker)

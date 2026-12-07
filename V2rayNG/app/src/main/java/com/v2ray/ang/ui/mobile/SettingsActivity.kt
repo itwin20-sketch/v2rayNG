@@ -607,11 +607,13 @@ internal fun SettingsScreen(
                         value = activeTestUrl,
                         onValueChanged = { activeTestUrl = it },
                     )
-                    SettingsEditItem(
+                    SettingsListItem(
                         title = stringResource(R.string.title_pref_real_ping_concurrency),
-                        value = realPingConcurrency,
-                        keyboardNumber = true,
-                        onValueChanged = { realPingConcurrency = it }
+                        entries = listOf(stringResource(R.string.relay_ping_economy),
+                            stringResource(R.string.relay_ping_balanced), stringResource(R.string.relay_ping_fast)),
+                        values = listOf("4", "8", "12"),
+                        selectedValue = realPingConcurrency.takeIf { it == "8" || it == "12" } ?: "4",
+                        onSelected = { realPingConcurrency = it },
                     )
                     SettingsSwitchItem(title = stringResource(R.string.relay_ping_unavailable_last),
                         checked = unavailableLast, onCheckedChange = { unavailableLast = it })

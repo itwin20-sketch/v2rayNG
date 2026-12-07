@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## RELAY 2.0.3 — Smart Ping Performance
+
+### Русский
+
+Массовая проверка получила режимы до 4, 8 и 12 одновременных TCP-проб. Для Proxy, фоновой работы и устройств с малым объёмом RAM действует предел 4. Совместимые TCP-пробы одного входного адреса могут использовать общий замер в рамках серии. Proxy-замеры остаются отдельными. Общий прогресс обновляется реже. В релизе использован протестированный Preview.
+
+### English
+
+Bulk TCP checks offer limits of 4, 8, and 12 concurrent probes. Proxy, background checks, and low-RAM devices retain the limit of four. Compatible TCP probes can share measurements within a batch. Proxy measurements remain separate, and aggregate progress updates are throttled. This release uses the tested Preview APK.
+
 ## RELAY 2.0.2 — Smart Category Fix
 
 ### Русский
