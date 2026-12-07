@@ -67,7 +67,6 @@ object NotificationManager {
      * @param currentConfig The current profile configuration.
      */
     @Synchronized
-    @Synchronized
     fun startSpeedNotification() {
         val power = getService()?.getSystemService(Context.POWER_SERVICE) as? PowerManager
         if (power?.isInteractive != true) return

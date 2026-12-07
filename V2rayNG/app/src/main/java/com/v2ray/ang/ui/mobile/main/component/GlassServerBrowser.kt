@@ -527,7 +527,7 @@ internal fun GlassServerBrowser(
                 dragHandle = handle,
                 palette = palette,
                 dark = dark,
-                now = now,
+                now = index.evaluatedAt,
                 canTest = !busy,
                 gestures = gestures,
                 measurementKey = measurementKey,

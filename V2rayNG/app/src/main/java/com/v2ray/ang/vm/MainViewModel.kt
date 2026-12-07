@@ -580,7 +580,7 @@ class MainViewModel(
     // ---------- Group & server loading ----------
     private suspend fun buildServersCache(
         profiles: List<Pair<String, ProfileItem>>,
-        preloadRows: MutableMap<String, ServersCache>?,
+        preloadRows: MutableMap<String, ServersCache>? = null,
     ): List<ServersCache> = profiles.map { (guid, profile) ->
         currentCoroutineContext().ensureActive()
         val affiliation = decodeAffiliationInfo(guid)
