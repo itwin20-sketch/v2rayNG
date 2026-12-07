@@ -578,28 +578,35 @@ class MainViewModel(
     }
 
     // ---------- Group & server loading ----------
-    private suspend fun buildServersCache(profiles: List<Pair<String, ProfileItem>>): List<ServersCache> =
-        profiles.map { (guid, profile) ->
-            currentCoroutineContext().ensureActive()
-            val affiliation = decodeAffiliationInfo(guid)
-            ServersCache(
-                guid = guid,
-                profile = profile.copy(),
-                testDelayMillis = affiliation?.testDelayMillis ?: 0L,
-                pingMeasurements = affiliation?.pingMeasurements.orEmpty()
-            )
+    private suspend fun buildServersCache(
+        profiles: List<Pair<String, ProfileItem>>,
+        preloadRows: MutableMap<String, ServersCache>?,
+    ): List<ServersCache> = profiles.map { (guid, profile) ->
+        currentCoroutineContext().ensureActive()
+        val affiliation = decodeAffiliationInfo(guid)
+        val delayMillis = affiliation?.testDelayMillis ?: 0L
+        val measurements = affiliation?.pingMeasurements.orEmpty()
+        val cached = preloadRows?.get(guid)
+        if (cached != null && cached.profile == profile &&
+            cached.testDelayMillis == delayMillis && cached.pingMeasurements == measurements
+        ) {
+            cached
+        } else {
+            ServersCache(guid, profile, delayMillis, measurements).also { preloadRows?.put(guid, it) }
         }
+    }
 
     private suspend fun loadGroup(
         groupId: String,
-        forceRefresh: Boolean = false
+        forceRefresh: Boolean = false,
+        preloadRows: MutableMap<String, ServersCache>? = null,
     ): List<ServersCache> {
         val loadMutex = groupLoadMutexes.computeIfAbsent(groupId) { Mutex() }
         return loadMutex.withLock group@{
             if (!forceRefresh) {
                 cacheMutex.withLock { groupDataCache[groupId] }?.let { return@group it }
             }
-            val servers = buildServersCache(MmkvManager.readCatalogProfiles(groupId))
+            val servers = buildServersCache(MmkvManager.readCatalogProfiles(groupId), preloadRows)
             currentCoroutineContext().ensureActive()
             cacheMutex.withLock { groupDataCache[groupId] = servers }
             servers
@@ -719,10 +726,12 @@ class MainViewModel(
                     return@launch
                 }
 
-                val selectedServers = loadGroup(selectedGroup, forceRefresh)
+                val preloadRows = mutableMapOf<String, ServersCache>()
+                val selectedServers = loadGroup(selectedGroup, forceRefresh, preloadRows)
+                selectedServers.forEach { preloadRows[it.guid] = it }
                 updateGroupUi(selectedGroup, selectedServers)
                 if (selectedGroup.isNotEmpty() && groupUiFlows.containsKey("") && groups.none { it.id.isEmpty() }) {
-                    updateGroupUi("", loadGroup("", forceRefresh))
+                    updateGroupUi("", loadGroup("", forceRefresh, preloadRows))
                 }
 
                 if (!initialPageReady.isCompleted) {
@@ -736,7 +745,7 @@ class MainViewModel(
                     preloadOrder.forEach { groupId ->
                         ensureActive()
                         delay(32)
-                        val servers = loadGroup(groupId, forceRefresh)
+                        val servers = loadGroup(groupId, forceRefresh, preloadRows)
                         updateGroupUi(groupId, servers)
                     }
                 }
