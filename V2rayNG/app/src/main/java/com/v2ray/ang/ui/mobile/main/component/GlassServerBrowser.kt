@@ -36,6 +36,7 @@ import com.v2ray.ang.dto.PingMethod
 import com.v2ray.ang.dto.PingVerificationIssue
 import com.v2ray.ang.dto.CatalogPingStatus
 import com.v2ray.ang.dto.catalogPingStatus
+import com.v2ray.ang.dto.nextCatalogPingChange
 import com.v2ray.ang.dto.catalogPingMeasurementKey
 import com.v2ray.ang.dto.supportsTcpPing
 import com.v2ray.ang.vm.ProfileLink
@@ -178,6 +179,8 @@ private data class BrowserIndex(
     val group: String? = null,
     val rows: Map<String, ServerRowUiModel> = emptyMap(),
     val candidates: List<ServerCandidate> = emptyList(),
+    val evaluatedAt: Long = 0,
+    val nextChangeAt: Long = Long.MAX_VALUE,
 )
 
 private data class CatalogEntry(
@@ -244,14 +247,7 @@ internal fun GlassServerBrowser(
     val pause by viewModel.vpnPause.collectAsStateWithLifecycle()
     val physicalLink by remember(context) { observeLink(context) }.collectAsStateWithLifecycle(ProfileLink())
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val now by produceState(System.currentTimeMillis(), lifecycle) {
-        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            while (true) {
-                value = System.currentTimeMillis()
-                delay(60_000)
-            }
-        }
-    }
+    var timeRevision by remember { mutableStateOf(0) }
     val measurementKey = PingMeasurement.key(physicalLink.network.name, pingMethod)
     val tcpKey = PingMeasurement.key(physicalLink.network.name, PingMethod.Tcp)
     val realKey = PingMeasurement.key(physicalLink.network.name, PingMethod.Real)
@@ -287,17 +283,23 @@ internal fun GlassServerBrowser(
         viewModel.loadBrowserCatalog(catalogGroup)
         catalogReady = true
     }
-    val index by produceState(BrowserIndex(), available.rows, currentPolicy.countries, currentPolicy.networks, locale, catalogGroup, uiState.isTesting, measurementKey, realKey, now, disabledGroups, aliasesRevision, completedPings) {
-        if (uiState.isTesting && value.group == catalogGroup && value.rows.isNotEmpty()) return@produceState
-        val rawRows = available.rows.filterNot { it.profile.subscriptionId in disabledGroups }
-        val aliases = withContext(Dispatchers.IO) {
-            rawRows.mapNotNull { row -> MmkvManager.serverAlias(row.guid)?.let { row.guid to it } }.toMap()
+    val rows = remember(available.rows, disabledGroups) {
+        available.rows.filterNot { it.profile.subscriptionId in disabledGroups }
+    }
+    val aliasGuids = remember(rows) { rows.map(ServerRowUiModel::guid).toSet() }
+    val aliases by produceState(emptyMap<String, String>(), aliasGuids, aliasesRevision, catalogGroup) {
+        value = withContext(Dispatchers.IO) {
+            aliasGuids.mapNotNull { guid -> MmkvManager.serverAlias(guid)?.let { guid to it } }.toMap()
         }
-        val rows = rawRows
+    }
+    val index by produceState(BrowserIndex(), rows, currentPolicy.countries, currentPolicy.networks, locale,
+        catalogGroup, uiState.isTesting, measurementKey, realKey, timeRevision, aliases, completedPings) {
+        if (uiState.isTesting && value.group == catalogGroup && value.rows.isNotEmpty()) return@produceState
         val countries = currentPolicy.countries
         value = withContext(Dispatchers.Default) {
             val displayNames = mutableMapOf<String, String>()
-            val asOf = maxOf(now, System.currentTimeMillis())
+            val asOf = System.currentTimeMillis()
+            var nextChangeAt = Long.MAX_VALUE
             val candidates = rows.map { row ->
                 val country = countries[row.guid] ?: row.countryFromLabel
                 val displayName = country?.let { code ->
@@ -316,13 +318,30 @@ internal fun GlassServerBrowser(
                     unverified || method == PingMethod.Tcp && !supportsTcp)
                 val measuredDelay = sample?.takeIf { status == CatalogPingStatus.Success || status == CatalogPingStatus.Unavailable }
                     ?.delayMillis ?: 0L
-                val score = com.v2ray.ang.ui.mobile.doctor.catalogConnectionScore(row.pingMeasurements[realKey]?.history, asOf)
+                val history = row.pingMeasurements[realKey]?.history
+                nextChangeAt = minOf(nextChangeAt, nextCatalogPingChange(sample, status, history, asOf))
+                val score = com.v2ray.ang.ui.mobile.doctor.catalogConnectionScore(history, asOf)
                 ServerCandidate(row.guid, aliases[row.guid] ?: row.remarks, row.typeDescription, measuredDelay,
                     country, displayName, network, score, status, method)
             }
             BrowserIndex(
-                catalogGroup, rows.associateBy(ServerRowUiModel::guid), candidates,
+                catalogGroup, rows.associateBy(ServerRowUiModel::guid), candidates, asOf, nextChangeAt,
             )
+        }
+    }
+    LaunchedEffect(lifecycle, index.evaluatedAt, index.nextChangeAt, uiState.isTesting) {
+        if (uiState.isTesting || index.evaluatedAt == 0L) return@LaunchedEffect
+        val evaluatedAt = index.evaluatedAt
+        val nextChangeAt = index.nextChangeAt
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                val currentTime = System.currentTimeMillis()
+                if (currentTime < evaluatedAt || currentTime >= nextChangeAt) {
+                    timeRevision++
+                    break
+                }
+                delay(minOf(60_000L, nextChangeAt - currentTime))
+            }
         }
     }
     val filterKey = BrowserFilterKey(catalogGroup, query, region, favoritesOnly, profileFilter)

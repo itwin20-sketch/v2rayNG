@@ -44,3 +44,23 @@ internal fun catalogPingMeasurementKey(
 ): String = if (requested != tcp && supportsTcp && measurements[requested] == null &&
     attempt?.measurementKey != requested && (measurements[tcp] != null || attempt?.measurementKey == tcp)
 ) tcp else requested
+
+// The score's history window includes both endpoints. A sample leaves it on the next millisecond.
+internal fun nextCatalogPingChange(
+    sample: PingMeasurement?, status: CatalogPingStatus, history: List<PingHistorySample>?, now: Long,
+): Long {
+    var next = when {
+        sample == null -> Long.MAX_VALUE
+        status == CatalogPingStatus.Success || status == CatalogPingStatus.Unavailable ->
+            sample.measuredAt + PING_FRESHNESS_WINDOW
+        status == CatalogPingStatus.Stale && !sample.failedOnce && sample.measuredAt > now -> sample.measuredAt
+        else -> Long.MAX_VALUE
+    }
+    history?.forEach { entry ->
+        if (entry.delayMillis > 0 || entry.delayMillis == -1L) {
+            val boundary = if (entry.at > now) entry.at else entry.at + PING_HISTORY_WINDOW + 1
+            if (boundary > now) next = minOf(next, boundary)
+        }
+    }
+    return next
+}
