@@ -99,6 +99,7 @@ internal fun vpnStatusLabel(state: MainUiState, smart: SmartPhase?): Int = when 
     smart == SmartPhase.Unstable -> R.string.smart_unstable
     state.connectionTransition == ConnectionTransition.Connecting -> R.string.dock_connecting
     state.connectionTransition == ConnectionTransition.Reconnecting -> R.string.smart_recovering
+    smart == SmartPhase.Error && state.isRunning -> R.string.relay_vpn_tunnel_running
     state.connectionError || smart == SmartPhase.Error -> R.string.smart_error
     state.isRunning && state.connectionTest?.let { it.delayMillis >= 0 && it.errorMessage.isBlank() } == true ->
         R.string.connection_connected_tv
@@ -141,6 +142,10 @@ internal fun SoftVpnSummary(
         Box(Modifier.size(9.dp).background(statusColor, CircleShape))
         Column(Modifier.weight(1f)) {
             Text(status, color = palette.foreground, style = MaterialTheme.typography.titleSmall)
+            if (smart == SmartPhase.Error) {
+                Text(stringResource(R.string.relay_smart_switch_failed),
+                    color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelMedium)
+            }
             val name = server?.remarks?.takeIf { it.isNotBlank() } ?: stringResource(R.string.glass_choose_server)
             val serverLabel = countryName?.takeUnless { name.contains(it, ignoreCase = true) }
                 ?.let { "$name · $it" } ?: name
