@@ -79,12 +79,17 @@ internal interface SmartConnectPlatform {
     suspend fun wait(millis: Long)
     fun pinCountry(profile: ProfileMode, rules: ProfileRules, country: String): Boolean
     suspend fun record(entry: SmartJournalEntry)
-    fun publish(phase: SmartPhase?)
+    fun publish(phase: SmartPhase?, verified: Boolean? = null)
+    fun replayStatus(phase: SmartPhase?) = publish(phase)
+    fun showHealthy(phase: SmartPhase?) = Unit
     fun notify(event: SmartEvent)
     fun trace(message: String)
 }
 
-internal class AndroidSmartConnectPlatform(private val context: Context) : SmartConnectPlatform {
+internal class AndroidSmartConnectPlatform(
+    private val context: Context,
+    private val session: () -> com.v2ray.ang.dto.VpnSession?,
+) : SmartConnectPlatform {
     override fun settings() = ConnectionProfilesStorage.decode(MmkvManager.decodeSettingsString(AppConfig.PREF_CONNECTION_PROFILES))
     override suspend fun servers(rules: ProfileRules) = loadProfileServers(rules)
     override fun stopToken() = LauncherManager.manualStopToken()
@@ -103,8 +108,28 @@ internal class AndroidSmartConnectPlatform(private val context: Context) : Smart
         return saved != null && ConnectionProfilesStorage.decode(saved).rules(profile) == pinned
     }
     override suspend fun record(entry: SmartJournalEntry) = SmartJournal.append(entry)
-    override fun publish(phase: SmartPhase?) =
-        MessageHelper.sendMsg2UI(context, AppConfig.MSG_SMART_CONNECT_STATE, phase?.name.orEmpty())
+    @Volatile private var lastStatus: com.v2ray.ang.vm.SmartStatusUpdate? = null
+
+    override fun publish(phase: SmartPhase?, verified: Boolean?) {
+        val status = com.v2ray.ang.vm.SmartStatusUpdate(phase?.name, session(), verified)
+        lastStatus = status
+        MessageHelper.sendMsg2UI(context, AppConfig.MSG_SMART_CONNECT_STATE, status)
+    }
+
+    override fun showHealthy(phase: SmartPhase?) {
+        val active = session() ?: return
+        val status = com.v2ray.ang.vm.SmartStatusUpdate(phase?.name, active, true)
+        if (lastStatus == status) return
+        lastStatus = status
+        MessageHelper.sendMsg2UI(context, AppConfig.MSG_SMART_CONNECT_STATE, status)
+    }
+
+    override fun replayStatus(phase: SmartPhase?) {
+        val active = session()
+        val status = lastStatus?.takeIf { it.session == active && it.phase == phase?.name }
+            ?: com.v2ray.ang.vm.SmartStatusUpdate(phase?.name, active, null)
+        MessageHelper.sendMsg2UI(context, AppConfig.MSG_SMART_CONNECT_STATE, status)
+    }
     override fun notify(event: SmartEvent) = SmartConnectEngine.notify(context, event)
     override fun trace(message: String) = LogUtil.i(AppConfig.TAG, message)
 }
@@ -157,6 +182,8 @@ internal class SmartConnectEngine(
 
     fun publish() = platform.publish(phase)
 
+    fun replayStatus() = platform.replayStatus(phase)
+
     private fun audit(applied: Boolean?, allowed: Boolean?, saved: Boolean): SmartSwitchAudit {
         val vpn = protection()
         return SmartSwitchAudit(applied, vpn.alwaysOn, vpn.lockdown, allowed, saved)
@@ -169,7 +196,7 @@ internal class SmartConnectEngine(
             previousNetwork = observation.previous, observedNetwork = observation.observed,
             validated = observation.validated, audit = audit(protectedMode, null, settings.requireLockdown),
             networkChoice = observation.choice))
-        publish()
+        replayStatus()
     }
 
     suspend fun settingsSaved(expectedProtection: Boolean, link: ProfileLink, schedule: () -> Boolean): Boolean {
@@ -323,6 +350,7 @@ internal class SmartConnectEngine(
             if (first == SmartProbe.Healthy) {
                 if (watchWifi && enabled()) confirmWifiHealth(link)
                 if (phase == SmartPhase.Unstable) report(SmartEvent.Recovered, null, link, profile)
+                else platform.showHealthy(phase)
                 continue
             }
             if (lastProtection == epoch && !permitted()) continue
@@ -380,6 +408,7 @@ internal class SmartConnectEngine(
         fun permitted() = protection().permits(requireLockdown)
         val plan = SmartSwitchPlan(targets, rules.smart.normalized().maxAttempts)
         var attempt = 0
+        var lastFailureConfirmed = false
         while (enabled()) {
             val target = plan.next() ?: break
             if (attempt > 0) platform.wait(2_000L shl (attempt - 1).coerceAtMost(4))
@@ -437,8 +466,9 @@ internal class SmartConnectEngine(
                         }
                     }
                 }
+                lastFailureConfirmed = failure != SmartJournalFailure.Launch
                 report(SmartEvent.RetryFailed, SmartPhase.Recovering, link, profile, reason, previous, target,
-                    verified = false.takeIf { failure != SmartJournalFailure.Launch }, failure = failure, durationMs = duration(), allowed = true)
+                    verified = false.takeIf { lastFailureConfirmed }, failure = failure, durationMs = duration(), allowed = true)
             } catch (cancelled: CancellationException) {
                 withContext(NonCancellable) {
                     record(SmartEvent.RetryFailed, link, profile, reason, previous, target,
@@ -450,7 +480,8 @@ internal class SmartConnectEngine(
         }
         if (enabled()) {
             if (permitted()) {
-                report(SmartEvent.Exhausted, SmartPhase.Error, link, profile, reason, allowed = false)
+                report(SmartEvent.Exhausted, SmartPhase.Error, link, profile, reason,
+                    verified = false.takeIf { lastFailureConfirmed }, allowed = false)
                 return AttemptOutcome.Exhausted
             } else report(SmartEvent.Protection, SmartPhase.ProtectionRequired, link, profile, reason)
         }
@@ -485,7 +516,7 @@ internal class SmartConnectEngine(
             allowed ?: false.takeIf { refusal != null })
         val previous = phase
         phase = state
-        publish()
+        platform.publish(state, verified ?: true.takeIf { event == SmartEvent.Recovered })
         if (event in setOf(SmartEvent.SwitchedWifi, SmartEvent.SwitchedMobile, SmartEvent.ReserveConnected, SmartEvent.Restored) ||
             (state != previous && event in setOf(SmartEvent.Protection, SmartEvent.Outage, SmartEvent.Exhausted))
         ) {

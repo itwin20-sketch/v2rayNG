@@ -205,7 +205,7 @@ class SmartHandoverIntegrationTest {
             override suspend fun wait(millis: Long) { clock += millis; if (boundedWifiProbe) waits++ }
             override fun pinCountry(profile: ProfileMode, rules: ProfileRules, country: String) = false
             override suspend fun record(entry: SmartJournalEntry) { log += entry }
-            override fun publish(phase: SmartPhase?) = Unit
+            override fun publish(phase: SmartPhase?, verified: Boolean?) = Unit
             override fun notify(event: SmartEvent) = Unit
             override fun trace(message: String) = Unit
         }

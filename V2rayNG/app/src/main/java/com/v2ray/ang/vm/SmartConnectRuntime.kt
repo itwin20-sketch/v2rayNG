@@ -18,10 +18,24 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
+internal data class SmartStatusUpdate(
+    val phase: String?,
+    val session: com.v2ray.ang.dto.VpnSession?,
+    val verified: Boolean?,
+) : java.io.Serializable {
+    fun verificationFor(guid: String?, startedAt: Long?): Boolean? =
+        verified.takeIf { session != null && session.serverGuid == guid && session.startedAtElapsedMillis == startedAt }
+}
+
 internal object SmartConnectStatus {
     private val mutablePhase = MutableStateFlow<SmartPhase?>(null)
     val phase = mutablePhase.asStateFlow()
-    fun set(phase: SmartPhase?) { mutablePhase.value = phase }
+    private val mutableUpdate = MutableStateFlow<SmartStatusUpdate?>(null)
+    val update = mutableUpdate.asStateFlow()
+    fun set(phase: SmartPhase?, update: SmartStatusUpdate? = null) {
+        mutableUpdate.value = update
+        mutablePhase.value = phase
+    }
     fun cancel() {
         set(null)
     }

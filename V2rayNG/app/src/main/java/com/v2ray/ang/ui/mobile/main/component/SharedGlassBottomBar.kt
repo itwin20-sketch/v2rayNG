@@ -91,7 +91,9 @@ internal fun RelayCatalogDock(
     val liveSmart by SmartConnectStatus.phase.collectAsStateWithLifecycle()
     val smart = liveSmart.takeUnless { preview }
     val stopping = state.isRunning || smart == SmartPhase.Recovering || smart == SmartPhase.Reserve
-    val status = vpnStatusLabel(state, smart)
+    val update by SmartConnectStatus.update.collectAsStateWithLifecycle()
+    val verified = update.takeUnless { preview }?.verificationFor(state.runningServerGuid, state.connectedAtElapsedMillis)
+    val status = vpnStatusLabel(state, smart, verified)
     val statusText = stringResource(status)
     val action = if (stopping) R.string.glass_disconnect else R.string.glass_connect
     val side: @Composable (PanelAction, Modifier) -> Unit = { item, modifier ->

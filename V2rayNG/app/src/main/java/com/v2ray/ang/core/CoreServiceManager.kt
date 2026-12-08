@@ -435,7 +435,7 @@ object CoreServiceManager {
         lateinit var monitor: NetworkMonitor
         val session = if (service is VpnService) SmartSession(
             SmartConnectEngine(
-                platform = AndroidSmartConnectPlatform(service),
+                platform = AndroidSmartConnectPlatform(service) { runningSession },
                 preserveInitialServer = preserveManualSelection,
                 currentServer = { currentProfileGuid },
                 running = ::isRunning,
@@ -848,6 +848,7 @@ object CoreServiceManager {
             ensureActive()
             val initialResult = ConnectionTestResult(
                 delayMillis = time,
+                routeVerified = smartRouteVerified,
                 errorMessage = errorStr,
                 country = null,
                 ipAddress = null,
@@ -867,14 +868,12 @@ object CoreServiceManager {
                 val endpoint = SpeedtestManager.getRemoteIPInfo()
                 if (endpoint != null && (endpoint.country != null || endpoint.ipAddress != null)) {
                     ensureActive()
-                    val fullResult = ConnectionTestResult(
-                        delayMillis = time,
-                        errorMessage = errorStr,
+                    val fullResult = initialResult.copy(
                         country = endpoint.country,
                         ipAddress = endpoint.ipAddress,
                     )
                     withContext(Dispatchers.Main.immediate) {
-                        if (isRunning()) {
+                        if (isRunning() && !isReloading && currentConfig === config) {
                             NotificationManager.recordConnectionTest(fullResult)
                             MessageHelper.sendMsg2UI(service, AppConfig.MSG_MEASURE_DELAY_RESULT, fullResult, requestId)
                         }
@@ -987,7 +986,7 @@ object CoreServiceManager {
             val serviceControl = serviceControl?.get() ?: return
             when (intent?.getIntExtra("key", 0)) {
                 AppConfig.MSG_REGISTER_CLIENT -> {
-                    smartSession?.engine?.publish()
+                    smartSession?.engine?.replayStatus()
                     if (serviceControl.getService() is VpnService) VpnStopTimer.publish(serviceControl.getService())
                     if (isRunning() || (smartSession != null && currentVpnInterface != null && pendingCoreStop() == null)) {
                         val content = runningSession ?: ""

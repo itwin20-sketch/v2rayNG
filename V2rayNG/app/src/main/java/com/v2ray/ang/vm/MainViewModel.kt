@@ -120,8 +120,11 @@ class MainViewModel(
             val requestId = safeIntent.getStringExtra(MessageHelper.EXTRA_REQUEST_ID).orEmpty()
             val event = when (safeIntent.getIntExtra("key", 0)) {
                 AppConfig.MSG_SMART_CONNECT_STATE -> {
-                    val phase = safeIntent.getStringExtra("content")
-                    SmartConnectStatus.set(com.v2ray.ang.ui.mobile.main.SmartPhase.entries.firstOrNull { it.name == phase })
+                    val update = androidx.core.content.IntentCompat.getSerializableExtra(
+                        safeIntent, "content", SmartStatusUpdate::class.java,
+                    )
+                    val phase = update?.phase
+                    SmartConnectStatus.set(com.v2ray.ang.ui.mobile.main.SmartPhase.entries.firstOrNull { it.name == phase }, update)
                     SmartJournal.refresh()
                     null
                 }
