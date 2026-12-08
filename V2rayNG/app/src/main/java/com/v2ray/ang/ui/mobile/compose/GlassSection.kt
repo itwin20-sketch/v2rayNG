@@ -54,9 +54,9 @@ internal fun GlassSectionHeader(
 @Composable
 internal fun GlassPreferenceGroup(
     title: String,
+    palette: GlassPalette = glassPalette(LocalDarkTheme.current),
     content: @Composable () -> Unit,
 ) {
-    val palette = glassPalette(LocalDarkTheme.current)
     Column(Modifier.fillMaxWidth().glassSurface(palette, GlassCardShape)) {
         Text(title, Modifier.settingsSearchAnchor(title).padding(horizontal = 12.dp, vertical = 6.dp).semantics { heading() },
             color = palette.secondary, style = MaterialTheme.typography.titleSmall)

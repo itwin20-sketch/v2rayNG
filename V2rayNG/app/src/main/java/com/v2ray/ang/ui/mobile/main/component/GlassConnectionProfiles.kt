@@ -215,6 +215,9 @@ private fun ProfileEditor(
     val scope = rememberCoroutineScope()
     val serverNames = remember(state.servers) { state.servers.associateBy(ProfileServer::guid) }
     val rules = draft.rules(editing)
+    val dark = LocalDarkTheme.current
+    val profileAccent = if (editing == ProfileMode.Wifi) RelayAccent.Blue else RelayAccent.Amber
+    val profilePalette = palette.copy(surfaceTop = lerp(palette.surfaceTop, profileAccent.color(dark), 0.18f))
     val measurementNetwork = requireNotNull(profileMeasurementNetwork(editing))
     val canPing = state.link.network == measurementNetwork && state.pingProgress == null
     val assignedServers = (listOfNotNull(rules.primary) + rules.reserves).filter(serverNames::containsKey)
@@ -261,7 +264,6 @@ private fun ProfileEditor(
             }
             item {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    val dark = LocalDarkTheme.current
                     for (option in listOf(ProfileMode.Wifi, ProfileMode.Mobile)) {
                         val selectedProfile = editing == option
                         val tabPalette = if (selectedProfile) {
@@ -283,7 +285,7 @@ private fun ProfileEditor(
                 }
             }
             item {
-                GlassPreferenceGroup(stringResource(R.string.profile_setup)) {
+                GlassPreferenceGroup(stringResource(R.string.profile_setup), profilePalette) {
                     SettingsSwitchItem(title = stringResource(R.string.profile_autoconnect), checked = rules.autoConnect,
                         onCheckedChange = { draft = draft.edit(editing, rules.copy(autoConnect = it)) })
                     SettingsSwitchItem(title = stringResource(R.string.relay_sc_auto_select), checked = rules.autoSelect,
@@ -301,7 +303,7 @@ private fun ProfileEditor(
                 fun updateSmart(next: SmartOptions) {
                     draft = draft.edit(editing, rules.copy(smart = next))
                 }
-                GlassPreferenceGroup(stringResource(R.string.relay_sc_recovery)) {
+                GlassPreferenceGroup(stringResource(R.string.relay_sc_recovery), profilePalette) {
                     SettingsSwitchItem(title = stringResource(R.string.relay_sc_recovery), checked = smart.enabled,
                         onCheckedChange = { updateSmart(smart.copy(enabled = it)) })
                     val intervals = listOf(15, 30, 45, 60, 90, 120, 180, 240, 300)
@@ -317,7 +319,8 @@ private fun ProfileEditor(
                 }
             }
             if (assignedServers.isNotEmpty() || state.pingProgress != null) item {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().glassSurface(profilePalette, GlassCardShape),
+                    verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(if (state.link.network != measurementNetwork) R.string.relay_sc_ping_network
                         else R.string.relay_sc_ping_profile, stringResource(measurementNetwork.title())),
                         Modifier.weight(1f).padding(start = 8.dp), color = palette.secondary,
@@ -329,12 +332,12 @@ private fun ProfileEditor(
                 }
             }
             item {
-                GlassPreferenceGroup(stringResource(R.string.profile_primary)) {
+                GlassPreferenceGroup(stringResource(R.string.profile_primary), profilePalette) {
                     val primary = rules.primary
                     if (primary == null) {
                         SettingsMenuItem(title = stringResource(R.string.profile_choose_server), onClick = { picker = "primary" })
                     } else {
-                        AssignedProfileServer(serverNames[primary], measurementNetwork, now, palette,
+                        AssignedProfileServer(serverNames[primary], measurementNetwork, now, profilePalette,
                             canPing = canPing,
                             onPing = { viewModel.testProfileServers(editing, listOf(primary)) },
                             onSelect = { picker = "primary" },
@@ -343,9 +346,9 @@ private fun ProfileEditor(
                 }
             }
             item {
-                GlassPreferenceGroup(stringResource(R.string.profile_reserve)) {
+                GlassPreferenceGroup(stringResource(R.string.profile_reserve), profilePalette) {
                     rules.reserves.forEach { guid ->
-                        AssignedProfileServer(serverNames[guid], measurementNetwork, now, palette,
+                        AssignedProfileServer(serverNames[guid], measurementNetwork, now, profilePalette,
                             canPing = canPing,
                             onPing = { viewModel.testProfileServers(editing, listOf(guid)) },
                             onRemove = { draft = draft.edit(editing, rules.copy(reserves = rules.reserves - guid)) })
@@ -357,7 +360,7 @@ private fun ProfileEditor(
             }
             if (editing == ProfileMode.Wifi) {
                 item {
-                    GlassPreferenceGroup(stringResource(R.string.profile_wifi)) {
+                    GlassPreferenceGroup(stringResource(R.string.profile_wifi), profilePalette) {
                         SettingsSwitchItem(title = stringResource(R.string.profile_trusted), checked = draft.trustedEnabled,
                             onCheckedChange = { draft = draft.copy(trustedEnabled = it) })
                         Text(stringResource(R.string.profile_trusted_hint), color = palette.secondary,
@@ -398,7 +401,7 @@ private fun ProfileEditor(
                     }
                 }
                 if (draft.trustedEnabled) items(draft.trustedWifi.sorted(), key = { "wifi-$it" }) { name ->
-                    Row(Modifier.fillMaxWidth().glassSurface(palette, GlassCardShape).padding(start = 12.dp),
+                    Row(Modifier.fillMaxWidth().glassSurface(profilePalette, GlassCardShape).padding(start = 12.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(name, color = palette.foreground, style = MaterialTheme.typography.bodyMedium)
@@ -432,7 +435,7 @@ private fun ProfileEditor(
                 }
             }
             item {
-                GlassPreferenceGroup(stringResource(R.string.title_advanced)) {
+                GlassPreferenceGroup(stringResource(R.string.title_advanced), profilePalette) {
                     SettingsMenuItem(title = stringResource(R.string.profile_excluded_regions),
                         subtitle = rules.excludedRegions.takeIf { it.isNotEmpty() }
                             ?.map { stringResource(it.label()) }?.joinToString(" · "),
