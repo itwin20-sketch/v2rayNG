@@ -5,6 +5,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.foundation.rememberScrollState
@@ -23,6 +24,8 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.ui.res.painterResource
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import com.v2ray.ang.ui.mobile.compose.LocalDarkTheme
+import com.v2ray.ang.ui.mobile.compose.RelayAccent
 import com.v2ray.ang.ui.mobile.compose.reorderableDragHandle
 import com.v2ray.ang.ui.mobile.main.CatalogNetwork
 import com.v2ray.ang.ui.mobile.main.TrustedWifiAction
@@ -48,6 +51,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -256,13 +260,20 @@ private fun ProfileEditor(
             }
             item {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    val dark = LocalDarkTheme.current
                     for (option in listOf(ProfileMode.Wifi, ProfileMode.Mobile)) {
                         val selectedProfile = editing == option
+                        val tabPalette = if (selectedProfile) {
+                            val accent = if (option == ProfileMode.Wifi) RelayAccent.Blue else RelayAccent.Amber
+                            palette.copy(surfaceTop = lerp(palette.surfaceTop, accent.color(dark), 0.24f))
+                        } else palette
                         TextButton(
                             onClick = { editing = option }, enabled = !saving,
-                            modifier = Modifier.weight(1f).glassSurface(palette, GlassCardShape)
-                                .background(palette.accent.copy(alpha = if (selectedProfile) 0.17f else 0f))
+                            modifier = Modifier.weight(1f).glassSurface(tabPalette, GlassCardShape)
                                 .semantics { selected = selectedProfile },
+                            colors = ButtonDefaults.textButtonColors(
+                                contentColor = if (selectedProfile) palette.foreground else palette.secondary,
+                            ),
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                         ) {
                             Text(stringResource(option.title()), style = MaterialTheme.typography.labelLarge)
