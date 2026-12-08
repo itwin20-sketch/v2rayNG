@@ -462,11 +462,10 @@ internal suspend fun loadProfileServers(rules: ProfileRules? = null): Map<String
     val policy = ServerBrowserPolicy.decode(MmkvManager.decodeSettingsString(AppConfig.PREF_SERVER_BROWSER))
     val subscriptions = if (rules == null) MmkvManager.decodeSubscriptions().associate { it.guid to subscriptionDisplayName(it.subscription) }
         else emptyMap()
-    val guids = if (rules == null || (rules.autoSelect && !rules.hasAssignedServers)) MmkvManager.decodeAllServerList() else listOfNotNull(rules.primary) + rules.reserves
-    val existing = if (rules != null) MmkvManager.decodeAllServerList().toHashSet() else emptySet()
-    guids.distinct().mapNotNull { guid ->
-        val profile = MmkvManager.decodeServerConfig(guid) ?: return@mapNotNull null
-        if (rules != null && guid !in existing) return@mapNotNull null
+    val assigned = rules?.takeUnless { it.autoSelect && !it.hasAssignedServers }
+        ?.let { listOfNotNull(it.primary) + it.reserves }
+    MmkvManager.readCatalogIndex("", assigned).mapNotNull { (guid, stored) ->
+        val profile = stored ?: return@mapNotNull null
         val sub = profile.subscriptionId.orEmpty()
         ProfileServer(guid, profile.remarks, policy.countries[guid] ?: countryFromProfileFlag(profile.remarks),
             sub, connectionProfileNetwork(profile.remarks, policy.networks[guid]), guid in policy.favorites,

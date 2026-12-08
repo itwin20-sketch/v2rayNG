@@ -9,6 +9,45 @@ import org.junit.jupiter.api.Test
 class ProfileReplacementTest {
 
     @Test
+    fun `renaming primary and reserve servers keeps Wifi and LTE assignments`() {
+        for (subscription in listOf("wifi", "lte")) {
+            val assignments = listOf("primary", "reserve-1", "reserve-2", "reserve-3")
+            val previous = assignments.associateWith { id ->
+                profile(remarks = "Old $id", server = "same", password = id)
+                    .copy(subscriptionId = subscription, network = "xhttp")
+            }
+            val incoming = previous.map { (id, value) ->
+                "new-$id" to value.copy(remarks = "New $id", addedTime = value.addedTime + 1)
+            }.toMap()
+            val retained = ProfileReplacement.unchangedProfileIds(previous, incoming) { _, _ -> true }
+            val index = incoming.keys.map { retained[it] ?: it }.toSet()
+            assertEquals(assignments.toSet(), index)
+            assertEquals(emptySet<String>(), ProfileReplacement.findRemovablePayloads(
+                assignments, index, "active-lte", emptySet(),
+            ))
+        }
+    }
+
+    @Test
+    fun `rename never guesses between duplicates or changed connections`() {
+        val old = profile(remarks = "Old", server = "same", password = "key")
+        val renamed = old.copy(remarks = "New")
+        val previous = mapOf("old" to old)
+        fun check(incoming: Map<String, ProfileItem>, rawMatches: Boolean = true) {
+            assertEquals(emptyMap<String, String>(),
+                ProfileReplacement.unchangedProfileIds(previous, incoming) { _, _ -> rawMatches })
+        }
+        check(mapOf("new" to renamed, "another" to renamed.copy(remarks = "Another")))
+        check(mapOf("new" to renamed.copy(network = "xhttp")))
+        check(mapOf("new" to renamed.copy(password = "other")))
+        check(mapOf("new" to renamed.copy(subscriptionId = "other")))
+        check(mapOf("new" to renamed), rawMatches = false)
+        assertEquals(emptyMap<String, String>(), ProfileReplacement.unchangedProfileIds(
+            mapOf("old" to old, "duplicate" to old.copy(remarks = "Duplicate")), mapOf("new" to renamed),
+        ) { _, _ -> true })
+    }
+
+    @Test
     fun `unchanged subscriptions keep GUIDs only for matching payloads and raw content`() {
         val previous = linkedMapOf("ambiguous" to profile(server = "same"), "keep" to profile(server = "same"))
         val incoming = linkedMapOf(

@@ -1127,7 +1127,7 @@ object CoreServiceManager {
                     restartJob = restartScope.launch {
                         try {
                             if (target != null) {
-                                if (target !in MmkvManager.decodeAllServerList() || MmkvManager.decodeServerConfig(target) == null ||
+                                if (MmkvManager.readCatalogIndex("", listOf(target))[target] == null ||
                                     currentVpnInterface == null ||
                                     !hasVpnLockdown(service)
                                 ) return@launch

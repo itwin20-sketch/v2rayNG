@@ -612,10 +612,14 @@ object MmkvManager {
     internal fun readCatalogProfiles(groupId: String): List<Pair<String, ProfileItem>> =
         readCatalogIndex(groupId).mapNotNull { (guid, profile) -> profile?.let { guid to it } }
 
-    internal fun readCatalogIndex(groupId: String): Map<String, ProfileItem?> =
+    internal fun readCatalogIndex(groupId: String, requestedGuids: List<String>? = null): Map<String, ProfileItem?> =
         withProfileIndexLock {
             val guids = if (groupId.isEmpty()) decodeAllServerList() else decodeServerList(groupId)
-            guids.distinct().associateWith(::decodeServerConfig)
+            val selected = if (requestedGuids == null) guids else {
+                val indexed = guids.toHashSet()
+                requestedGuids.filter(indexed::contains)
+            }
+            selected.distinct().associateWith(::decodeServerConfig)
         }
 
 
@@ -720,6 +724,7 @@ object MmkvManager {
             }
             val serverList = ProfileReplacement.prependNewProfiles(existing, replacementProfiles.keys)
 
+            val renamedPayloads = mutableMapOf<String, String>()
             var indexPublished = false
             try {
                 profiles.forEach { (guid, profile) ->
@@ -736,6 +741,18 @@ object MmkvManager {
                     }
                 }
 
+                retained.forEach { (fresh, old) ->
+                    val oldProfile = checkNotNull(previous[old])
+                    val name = profiles.getValue(fresh).remarks
+                    if (name == oldProfile.remarks) return@forEach
+                    renamedPayloads[old] = profileFullStorage.decodeString(old)
+                        ?: throw ProfileStorageException("Missing retained profile payload")
+                    requireStorageWrite(
+                        profileFullStorage.encode(old, JsonUtil.toJson(oldProfile.copy(remarks = name))),
+                        "Failed to save retained profile name",
+                    )
+                }
+
                 requireStorageWrite(
                     persistServerList(serverList, subscriptionId),
                     "Failed to publish profile index",
@@ -749,8 +766,14 @@ object MmkvManager {
                 }
             } catch (error: ProfileStorageException) {
                 val restored = !indexPublished || persistServerList(previousOrder, subscriptionId)
-                if (restored) removeProfilePayloads(profiles.keys - retained.keys)
-                else LogUtil.e(TAG, "Failed to restore subscription index: $subscriptionId")
+                if (restored) {
+                    renamedPayloads.forEach { (guid, payload) ->
+                        if (!profileFullStorage.encode(guid, payload)) {
+                            LogUtil.e(TAG, "Failed to restore retained profile name: $guid")
+                        }
+                    }
+                    removeProfilePayloads(profiles.keys - retained.keys)
+                } else LogUtil.e(TAG, "Failed to restore subscription index: $subscriptionId")
                 throw error
             }
             if (replacedServers.isEmpty()) return@withProfileIndexLock
