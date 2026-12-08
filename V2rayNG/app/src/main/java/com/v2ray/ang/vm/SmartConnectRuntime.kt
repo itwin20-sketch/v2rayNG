@@ -104,6 +104,18 @@ internal object SmartJournal {
         .filter { it.time >= System.currentTimeMillis() - com.v2ray.ang.ui.mobile.doctor.DOCTOR_RETENTION_MS }.toList()
 }
 
+internal fun SmartJournalEntry.checkStatusLabel(): Int? = when {
+    verified == true || (event == SmartEvent.Recovered && failure == null) -> R.string.relay_journal_verified
+    verified == false -> R.string.relay_journal_check_failed
+    failure == null && actual != null && actual == to && when (event) {
+        SmartEvent.SwitchedWifi, SmartEvent.SwitchedMobile, SmartEvent.ReserveConnected, SmartEvent.StartedUnverified -> true
+        else -> false
+    } -> R.string.relay_journal_unverified
+    reason != null && event in setOf(SmartEvent.Attempt, SmartEvent.Reserve, SmartEvent.CheckingPrimary) ->
+        R.string.smart_recovering
+    else -> null
+}
+
 internal fun SmartEvent.label(): Int = when (this) {
     SmartEvent.Outage -> R.string.smart_event_outage
     SmartEvent.Recovered -> R.string.smart_event_recovered

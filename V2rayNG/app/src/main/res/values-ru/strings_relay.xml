@@ -202,8 +202,8 @@
     <string name="relay_journal_server">Сервер %1$d</string>
     <string name="relay_journal_launch_failure">Ядро не запустилось</string>
     <string name="relay_journal_cancelled">Попытка отменена или устарела</string>
-    <string name="relay_journal_verified">Доступ в интернет подтверждён</string>
-    <string name="relay_journal_unverified">Туннель запущен, интернет не подтверждён</string>
+    <string name="relay_journal_verified">Проверочный HTTPS-адрес доступен</string>
+    <string name="relay_journal_unverified">Туннель запущен, доступность не подтверждена</string>
     <string name="relay_journal_entry">%1$s\nСеть: %2$s → %3$s · Сеть события: %4$s\nVALIDATED: %5$s · Режим: %6$s\nПредыдущий: %7$s · Назначенный: %8$s\nЗапущенный: %9$s\nПричина переключения: %10$s\nРезультат: %11$s\nПричина отказа: %12$s\nДлительность попытки: %13$s</string>
     <string name="relay_journal_network_available">Сеть появилась</string>
     <string name="relay_journal_network_lost">Сеть потеряна</string>
@@ -211,7 +211,7 @@
     <string name="relay_journal_monitor_failed">Не удалось запустить наблюдение за сетью</string>
     <string name="relay_journal_validated">Да</string>
     <string name="relay_journal_not_validated">Нет</string>
-    <string name="relay_journal_check_failed">Проверка соединения не пройдена</string>
+    <string name="relay_journal_check_failed">Подтверждённая ошибка подключения</string>
     <string name="relay_journal_duration_ms">%1$d мс</string>
     <string name="relay_journal_clear">Очистить журнал переключений?</string>
     <string name="relay_sc_safety">Защита при переключении</string>

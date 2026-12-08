@@ -1,5 +1,6 @@
 package com.v2ray.ang.vm
 
+import com.v2ray.ang.R
 import com.v2ray.ang.ui.mobile.main.ProfileMode
 import com.v2ray.ang.ui.mobile.main.ProfileNetwork
 import com.v2ray.ang.ui.mobile.main.SmartEvent
@@ -10,6 +11,20 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 
 class SmartJournalTest {
+    @Test
+    fun `existing journal evidence distinguishes check outcomes and recovery`() {
+        val switched = SmartJournalEntry(100L, SmartEvent.SwitchedMobile, to = "mobile", actual = "mobile")
+        assertEquals(R.string.relay_journal_unverified, switched.checkStatusLabel())
+        assertEquals(R.string.relay_journal_verified, switched.copy(verified = true).checkStatusLabel())
+        assertEquals(R.string.relay_journal_verified, switched.copy(event = SmartEvent.Recovered).checkStatusLabel())
+        assertEquals(R.string.relay_journal_check_failed,
+            switched.copy(event = SmartEvent.RetryFailed, verified = false).checkStatusLabel())
+        assertEquals(R.string.smart_recovering,
+            switched.copy(event = SmartEvent.Reserve, reason = SmartProbe.Request).checkStatusLabel())
+        assertNull(switched.copy(actual = "wifi").checkStatusLabel())
+        assertNull(switched.copy(event = SmartEvent.Exhausted, failure = SmartJournalFailure.NoEligibleServer).checkStatusLabel())
+    }
+
     @Test
     fun `physical selection reasons survive journal storage`() {
         val choice = SmartJournalEntry(100L, SmartEvent.NetworkChoice,

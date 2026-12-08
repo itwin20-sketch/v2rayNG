@@ -33,6 +33,7 @@ import com.v2ray.ang.ui.mobile.main.SmartProbe
 import com.v2ray.ang.vm.SmartConnectStatus
 import com.v2ray.ang.vm.SmartJournal
 import com.v2ray.ang.vm.SmartJournalEntry
+import com.v2ray.ang.vm.checkStatusLabel
 import com.v2ray.ang.vm.label
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
@@ -728,7 +729,7 @@ private fun SmartProfileOverview(
             state.link.network == ProfileNetwork.Offline || phase == SmartPhase.NoInternet || (!state.link.validated && state.applied == null && rules?.hasAssignedServers != true) -> R.string.relay_sc_wait_network
             rules?.hasAssignedServers == true && rules.candidates(names).isEmpty() && names.isNotEmpty() ->
                 R.string.profile_no_server
-            state.running -> R.string.relay_sc_active
+            state.running -> R.string.relay_vpn_tunnel_running
             else -> R.string.relay_sc_waiting
         }
         Text(stringResource(status), color = palette.secondary, style = MaterialTheme.typography.labelSmall)
@@ -746,6 +747,9 @@ private fun SmartProfileOverview(
             }
             Text(stringResource(entry.event.label()) + " · " + DateFormat.getDateTimeInstance().format(Date(entry.time)),
                 color = palette.secondary, style = MaterialTheme.typography.labelSmall)
+            entry.checkStatusLabel()?.let {
+                Text(stringResource(it), color = palette.secondary, style = MaterialTheme.typography.labelSmall)
+            }
             val route = listOfNotNull(
                 entry.network?.let { stringResource(it.title()) },
                 entry.profile?.let { stringResource(it.title()) },
@@ -838,14 +842,7 @@ private fun SwitchJournalDialog(palette: GlassPalette, onClose: () -> Unit) {
             com.v2ray.ang.vm.SmartJournalFailure.SettingsChanged -> R.string.relay_journal_block_settings_changed
             null -> null
         }
-        val result = when {
-            entry.verified == true -> R.string.relay_journal_verified
-            entry.verified == false -> R.string.relay_journal_check_failed
-            entry.failure == null && entry.actual != null && entry.actual == entry.to &&
-                entry.event in setOf(SmartEvent.SwitchedWifi, SmartEvent.SwitchedMobile, SmartEvent.ReserveConnected, SmartEvent.StartedUnverified) ->
-                R.string.relay_journal_unverified
-            else -> entry.event.label()
-        }
+        val result = entry.checkStatusLabel() ?: entry.event.label()
         fun network(value: ProfileNetwork?) = value?.let { resources.getString(it.title()) } ?: "—"
         val validated = when (entry.validated) {
             true -> resources.getString(R.string.relay_journal_validated)

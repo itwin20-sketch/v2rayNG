@@ -202,8 +202,8 @@
     <string name="relay_journal_server">Server %1$d</string>
     <string name="relay_journal_launch_failure">Core could not start</string>
     <string name="relay_journal_cancelled">Attempt cancelled or superseded</string>
-    <string name="relay_journal_verified">Internet check passed</string>
-    <string name="relay_journal_unverified">Tunnel started, internet unverified</string>
+    <string name="relay_journal_verified">Test HTTPS endpoint reachable</string>
+    <string name="relay_journal_unverified">Tunnel running, availability unverified</string>
     <string name="relay_journal_entry">%1$s\nNetwork: %2$s → %3$s · Event network: %4$s\nVALIDATED: %5$s · Mode: %6$s\nPrevious: %7$s · Target: %8$s\nRunning: %9$s\nTrigger: %10$s\nResult: %11$s\nFailure: %12$s\nAttempt duration: %13$s</string>
     <string name="relay_journal_network_available">Network appeared</string>
     <string name="relay_journal_network_lost">Network lost</string>
@@ -211,7 +211,7 @@
     <string name="relay_journal_monitor_failed">Could not start network monitoring</string>
     <string name="relay_journal_validated">Yes</string>
     <string name="relay_journal_not_validated">No</string>
-    <string name="relay_journal_check_failed">Connection check failed</string>
+    <string name="relay_journal_check_failed">Confirmed connection failure</string>
     <string name="relay_journal_duration_ms">%1$d ms</string>
     <string name="relay_journal_clear">Clear the switching log?</string>
     <string name="relay_sc_safety">Handover protection</string>
