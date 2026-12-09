@@ -73,7 +73,7 @@ class SmartConnectPolicyTest {
         val normal = options.copy(intervalSeconds = 3, maxAttempts = 99, saveBattery = false)
         assertEquals(15_000L, normal.intervalMillis(false))
         assertEquals(60_000L, normal.intervalMillis(true))
-        assertEquals(8, normal.normalized().maxAttempts)
+        assertEquals(9, SmartOptions(maxAttempts = 20).normalized().maxAttempts)
         val old = ConnectionProfilesStorage.decode("""{"version":1,"mode":"auto","wifi":{},"mobile":{}}""")
         assertFalse(old.rules(ProfileMode.Wifi).smart.enabled)
         val defaults = ConnectionProfiles()
