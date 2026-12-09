@@ -464,4 +464,8 @@
     <string name="relay_ping_balanced">Сбалансированный · до 8 TCP-проверок</string>
     <string name="relay_ping_fast">Быстрый · до 12 TCP-проверок</string>
     <string name="relay_smart_switch_failed">Smart Connect не смог переключить сервер</string>
+    <string name="relay_probe_probelistener">Не удалось подтвердить локальный вход HTTPS-проверки</string>
+    <string name="relay_probe_probeoutbound">Не удалось подтвердить прокси-выход</string>
+    <string name="relay_probe_proberoute">Не удалось подтвердить маршрут до проверочного HTTPS-адреса</string>
+    <string name="relay_probe_probeinconclusive">HTTPS-проверка не дала однозначного результата</string>
 </resources>

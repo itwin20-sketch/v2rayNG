@@ -9,6 +9,21 @@ import org.junit.jupiter.api.Test
 class ProfileReplacementTest {
 
     @Test
+    fun `CUSTOM top level remarks changes retain only unambiguous GUIDs`() {
+        val old = ProfileItem.create(EConfigType.CUSTOM).copy(subscriptionId = "sub", remarks = "old")
+        val fresh = old.copy(remarks = "new")
+        val before = """{"remarks":"old","outbounds":[{"remarks":"nested","protocol":"vless"}]}"""
+        val after = before.replace("old", "new")
+        fun retained(payload: String, incoming: Map<String, ProfileItem> = mapOf("new" to fresh)) =
+            ProfileReplacement.unchangedProfileIds(mapOf("old" to old), incoming) { _, _ ->
+                ProfileReplacement.sameRawPayload(before, payload, ignoreRemarks = true)
+            }
+        assertEquals(mapOf("new" to "old"), retained(after))
+        assertEquals(emptyMap<String, String>(), retained(after.replace("nested", "modified")))
+        assertEquals(emptyMap<String, String>(), retained(after, mapOf("new" to fresh, "other" to fresh.copy(remarks = "other"))))
+    }
+
+    @Test
     fun `renaming primary and reserve servers keeps Wifi and LTE assignments`() {
         for (subscription in listOf("wifi", "lte")) {
             val assignments = listOf("primary", "reserve-1", "reserve-2", "reserve-3")

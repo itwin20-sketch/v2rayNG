@@ -60,6 +60,7 @@ internal data class SmartSwitchAudit(
 
 internal enum class SmartJournalFailure {
     Protection, Exhausted, NoNetwork, Cancelled, Launch, Dns, Server, Request,
+    ProbeListener, ProbeOutbound, ProbeRoute, ProbeInconclusive,
     Paused, ManualStop, Superseded, Stopping, MissingTunnel, ManualRestart, NoEligibleServer, TrustedWifi, SettingsChanged,
 }
 
@@ -121,7 +122,9 @@ internal object SmartJournal {
 internal fun SmartJournalEntry.checkStatusLabel(): Int? = when {
     verified == true || (event == SmartEvent.Recovered && failure == null) -> R.string.relay_journal_verified
     verified == false -> R.string.relay_journal_check_failed
-    failure == null && actual != null && actual == to && when (event) {
+    (failure == null || failure in setOf(SmartJournalFailure.ProbeListener, SmartJournalFailure.ProbeOutbound,
+        SmartJournalFailure.ProbeRoute, SmartJournalFailure.ProbeInconclusive)) &&
+        actual != null && actual == to && when (event) {
         SmartEvent.SwitchedWifi, SmartEvent.SwitchedMobile, SmartEvent.ReserveConnected, SmartEvent.StartedUnverified -> true
         else -> false
     } -> R.string.relay_journal_unverified

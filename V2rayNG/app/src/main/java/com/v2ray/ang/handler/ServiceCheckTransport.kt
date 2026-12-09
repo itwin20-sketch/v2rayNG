@@ -67,6 +67,47 @@ internal class ServiceCheckTransport(
         }
     }
 
+    /** One HTTPS request. The mixed listener receives the fixed hostname and handles its DNS. */
+    suspend fun checkSmartHttps(): com.v2ray.ang.dto.DoctorSample? {
+        val request = Request.Builder().url(com.v2ray.ang.AppConfig.DELAY_TEST_URL).build()
+        val host = com.v2ray.ang.core.SMART_HTTPS_HOST
+        if (!request.url.isHttps || request.url.host != host || request.url.port != 443) return null
+        val start = System.nanoTime()
+        return try {
+            fixedHttpsClient.fetch(request) { response ->
+                when (response.code) {
+                    200, 204 -> com.v2ray.ang.dto.DoctorSample(System.currentTimeMillis(),
+                        latency = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start))
+                    in 300..399 -> null
+                    else -> com.v2ray.ang.dto.DoctorSample(System.currentTimeMillis(),
+                        failure = com.v2ray.ang.dto.ProbeFailure.Other, stage = com.v2ray.ang.dto.DoctorStage.Https)
+                }
+            }
+        } catch (error: IOException) {
+            val (issue, status) = classify(error, resolver = false)
+            val failure = when (issue) {
+                ServiceIssue.Proxy -> if (status in setOf(502, 503, 504)) com.v2ray.ang.dto.ProbeFailure.Other else return null
+                ServiceIssue.Dns -> com.v2ray.ang.dto.ProbeFailure.Dns
+                ServiceIssue.Tls -> com.v2ray.ang.dto.ProbeFailure.Tls
+                ServiceIssue.Timeout -> com.v2ray.ang.dto.ProbeFailure.Timeout
+                else -> com.v2ray.ang.dto.ProbeFailure.Other
+            }
+            com.v2ray.ang.dto.DoctorSample(System.currentTimeMillis(), failure = failure)
+        }
+    }
+
+    private val fixedHttpsClient by lazy {
+        client.newBuilder()
+            .socketFactory(LoopbackTunnelFactory(proxyPort, proxyAuthorization, com.v2ray.ang.core.SMART_HTTPS_HOST))
+            .dns { requested ->
+                if (requested != com.v2ray.ang.core.SMART_HTTPS_HOST) throw UnknownHostException()
+                // An address is required by OkHttp. The socket dials only loopback and sends the hostname.
+                listOf(InetAddress.getByAddress(byteArrayOf(8, 8, 8, 8)))
+            }
+            .retryOnConnectionFailure(false)
+            .build()
+    }
+
     /** Each request uses the same authenticated loopback-only transport as the service catalog. */
     suspend fun egress(): DoctorEgress = coroutineScope {
         val ipv4 = async { egressFamily("https://api.ipify.org/", 1) }
@@ -234,12 +275,20 @@ internal fun publicDnsAddress(text: String): InetAddress? {
 
 private class LoopbackProxyException(val status: Int? = null) : IOException("Local VPN proxy unavailable")
 
-internal class LoopbackTunnelFactory(private val proxyPort: Int, private val authorization: String?) : SocketFactory() {
+internal class LoopbackTunnelFactory(
+    private val proxyPort: Int,
+    private val authorization: String?,
+    private val fixedHost: String? = null,
+) : SocketFactory() {
     override fun createSocket(): Socket = object : Socket(Proxy.NO_PROXY) {
         override fun connect(endpoint: SocketAddress?, timeout: Int) {
             val destination = endpoint as? InetSocketAddress ?: throw LoopbackProxyException()
             val address = destination.address?.hostAddress ?: throw LoopbackProxyException()
-            val authority = if (':' in address) "[$address]:443" else "$address:443"
+            val authority = when {
+                fixedHost != null -> "$fixedHost:443"
+                ':' in address -> "[$address]:443"
+                else -> "$address:443"
+            }
             if (proxyPort !in 1..65535 || destination.port != 443 ||
                 publicDnsAddress(address) == null
             ) throw LoopbackProxyException()

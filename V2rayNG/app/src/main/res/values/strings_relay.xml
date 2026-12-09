@@ -462,4 +462,8 @@
     <string name="relay_ping_balanced">Balanced · up to 8 TCP checks</string>
     <string name="relay_ping_fast">Fast · up to 12 TCP checks</string>
     <string name="relay_smart_switch_failed">Smart Connect could not switch servers</string>
+    <string name="relay_probe_probelistener">Local HTTPS check listener could not be verified</string>
+    <string name="relay_probe_probeoutbound">Proxy outbound could not be verified</string>
+    <string name="relay_probe_proberoute">Routing to the HTTPS test endpoint could not be verified</string>
+    <string name="relay_probe_probeinconclusive">HTTPS check was inconclusive</string>
 </resources>

@@ -123,6 +123,8 @@ object CoreServiceManager {
     private val smartHealthScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     @Volatile
     private var smartRouteVerified = false
+    @Volatile private var smartHttpsTransport: ServiceCheckTransport? = null
+    @Volatile private var smartRouteFailure: com.v2ray.ang.vm.SmartJournalFailure? = null
     private var smartHealthJob: Job? = null
     private var doctorJob: Job? = null
     private var doctorRequestId: String? = null
@@ -292,6 +294,26 @@ object CoreServiceManager {
         }
         cachedHealth = null
         smartRouteVerified = canProbeSmartRoute(result.content)
+        smartHttpsTransport = null
+        smartRouteFailure = null
+        if (!smartRouteVerified && service is VpnService && Utils.isXray()) {
+            val port = SettingsManager.getHttpPort()
+            val custom = config.configType == com.v2ray.ang.enums.EConfigType.CUSTOM
+            val route = if (custom) SmartHttpsRoute.Rule else smartHttpsRoute(result.content, port) {
+                knownSmartGeoSite(java.io.File(Utils.userAssetPath(service), AppConfig.GEOSITE_DAT))
+            }
+            when (route) {
+                SmartHttpsRoute.Proxy -> {
+                    val username = SettingsManager.getSocksUsername()
+                    val password = SettingsManager.getSocksPassword()
+                    smartHttpsTransport = ServiceCheckTransport(port, if (username != null && password != null)
+                        Credentials.basic(username, password) else null)
+                }
+                SmartHttpsRoute.Listener -> smartRouteFailure = com.v2ray.ang.vm.SmartJournalFailure.ProbeListener
+                SmartHttpsRoute.Outbound -> smartRouteFailure = com.v2ray.ang.vm.SmartJournalFailure.ProbeOutbound
+                else -> smartRouteFailure = com.v2ray.ang.vm.SmartJournalFailure.ProbeRoute
+            }
+        }
         doctorTransport = if (service is VpnService) createDoctorTransport(result.content) else null
         doctorProfileGuid = guid.takeIf { service is VpnService }
         if (!canStart()) return false
@@ -386,6 +408,8 @@ object CoreServiceManager {
             currentVpnInterface = null
             runningSession = null
             smartRouteVerified = false
+            smartHttpsTransport = null
+            smartRouteFailure = null
             doctorTransport = null
             doctorProfileGuid = null
             smartHealthScope.coroutineContext.cancelChildren()
@@ -448,16 +472,9 @@ object CoreServiceManager {
                 switch = { guid, link, requireLockdown, current -> switchProfile(service, monitor, guid, link, requireLockdown, current) },
                 confirmWifiFailure = { link -> monitor.confirmWifiFailure(link.physicalNetwork, link.upstreamRevision) },
                 confirmWifiHealth = { link -> monitor.confirmWifiHealth(link.physicalNetwork, link.upstreamRevision) },
-                health = { fresh ->
-                    sampleHealth(fresh = fresh)?.let { sample ->
-                        when {
-                            sample.latency != null -> SmartProbe.Healthy
-                            sample.failure == ProbeFailure.Dns -> SmartProbe.Dns
-                            sample.failure == ProbeFailure.Unreachable -> SmartProbe.Server
-                            else -> SmartProbe.Request
-                        }
-                    }
-                },
+                healthUnavailable = { smartRouteFailure },
+                handoverHealth = { sampleHealth(fresh = true, allowFixed = true)?.toSmartProbe() },
+                health = { fresh -> sampleHealth(fresh = fresh)?.toSmartProbe() },
             ),
         ) else null
         smartSession = session
@@ -648,13 +665,22 @@ object CoreServiceManager {
         return result
     }
 
+    private fun DoctorSample.toSmartProbe(): SmartProbe = when {
+        latency != null -> SmartProbe.Healthy
+        failure == ProbeFailure.Dns -> SmartProbe.Dns
+        failure == ProbeFailure.Unreachable -> SmartProbe.Server
+        else -> SmartProbe.Request
+    }
+
     // Both consumers use the same active native probe, with a short cache to avoid overlapping tests.
-    private suspend fun sampleHealth(fresh: Boolean): DoctorSample? = healthLock.withLock {
-        if (!isRunning() || !smartRouteVerified || isReloading) return@withLock null
+    private suspend fun sampleHealth(fresh: Boolean, allowFixed: Boolean = false): DoctorSample? = healthLock.withLock {
+        if (!isRunning() || isReloading) return@withLock null
+        val fixed = smartHttpsTransport.takeIf { allowFixed }
+        if (!smartRouteVerified && fixed == null) return@withLock null
         val now = SystemClock.elapsedRealtime()
         val recent = cachedHealth
         if (!fresh && recent != null && recent.second.latency != null && now - recent.first <= 15_000) return@withLock recent.second
-        val measured = try {
+        val measured = if (fixed != null) fixed.checkSmartHttps() ?: return@withLock null else try {
             val latency = coreController.measureDelay(AppConfig.DELAY_TEST_URL)
             DoctorSample(System.currentTimeMillis(), latency.takeIf { it >= 0 },
                 ProbeFailure.Other.takeIf { latency < 0 })

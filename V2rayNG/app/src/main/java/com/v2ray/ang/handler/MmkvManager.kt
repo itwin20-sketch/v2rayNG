@@ -13,6 +13,7 @@ import com.tencent.mmkv.MMKVHandler
 import com.tencent.mmkv.MMKVLogLevel
 import com.tencent.mmkv.MMKVRecoverStrategic
 import com.v2ray.ang.AppConfig
+import com.v2ray.ang.enums.EConfigType
 import com.v2ray.ang.AppConfig.DEFAULT_SUBSCRIPTION_ID
 import com.v2ray.ang.AppConfig.PREF_CONNECTION_PROFILES
 import com.v2ray.ang.AppConfig.PREF_SMART_JOURNAL
@@ -703,7 +704,10 @@ object MmkvManager {
             val replacedServers = if (append) emptyList() else previousOrder
             val previous = replacedServers.associateWith(::decodeServerConfig)
             val retained = ProfileReplacement.unchangedProfileIds(previous, profiles) { old, fresh ->
-                ProfileReplacement.sameRawPayload(serverRawStorage.decodeString(old), rawConfigs[fresh])
+                ProfileReplacement.sameRawPayload(
+                    serverRawStorage.decodeString(old), rawConfigs[fresh],
+                    ignoreRemarks = profiles[fresh]?.configType == EConfigType.CUSTOM,
+                )
             }
             val replacementProfiles = profiles.entries.associate { (guid, profile) ->
                 (retained[guid] ?: guid) to profile
@@ -725,6 +729,7 @@ object MmkvManager {
             val serverList = ProfileReplacement.prependNewProfiles(existing, replacementProfiles.keys)
 
             val renamedPayloads = mutableMapOf<String, String>()
+            val renamedRawPayloads = mutableMapOf<String, String>()
             var indexPublished = false
             try {
                 profiles.forEach { (guid, profile) ->
@@ -751,6 +756,11 @@ object MmkvManager {
                         profileFullStorage.encode(old, JsonUtil.toJson(oldProfile.copy(remarks = name))),
                         "Failed to save retained profile name",
                     )
+                    rawConfigs[fresh]?.let { raw ->
+                        renamedRawPayloads[old] = serverRawStorage.decodeString(old)
+                            ?: throw ProfileStorageException("Missing retained raw profile payload")
+                        requireStorageWrite(serverRawStorage.encode(old, raw), "Failed to save retained raw profile name")
+                    }
                 }
 
                 requireStorageWrite(
@@ -770,6 +780,11 @@ object MmkvManager {
                     renamedPayloads.forEach { (guid, payload) ->
                         if (!profileFullStorage.encode(guid, payload)) {
                             LogUtil.e(TAG, "Failed to restore retained profile name: $guid")
+                        }
+                    }
+                    renamedRawPayloads.forEach { (guid, payload) ->
+                        if (!serverRawStorage.encode(guid, payload)) {
+                            LogUtil.e(TAG, "Failed to restore retained raw profile name: $guid")
                         }
                     }
                     removeProfilePayloads(profiles.keys - retained.keys)

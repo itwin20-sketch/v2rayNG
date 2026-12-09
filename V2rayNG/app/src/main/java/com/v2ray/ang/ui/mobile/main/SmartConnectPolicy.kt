@@ -1,12 +1,14 @@
 package com.v2ray.ang.ui.mobile.main
 
+internal const val MAX_SMART_ATTEMPTS = ConnectionProfilesStorage.MAX_RESERVES + 1
+
 internal data class SmartOptions(
     val enabled: Boolean = false,
     val intervalSeconds: Int = 45,
     val maxAttempts: Int = 3,
     val saveBattery: Boolean = true,
 ) {
-    fun normalized() = copy(intervalSeconds = intervalSeconds.coerceIn(15, 300), maxAttempts = maxAttempts.coerceIn(1, 8))
+    fun normalized() = copy(intervalSeconds = intervalSeconds.coerceIn(15, 300), maxAttempts = maxAttempts.coerceIn(1, MAX_SMART_ATTEMPTS))
 
     fun intervalMillis(systemSaver: Boolean): Long {
         val seconds = normalized().intervalSeconds

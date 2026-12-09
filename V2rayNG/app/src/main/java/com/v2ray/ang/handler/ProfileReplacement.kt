@@ -11,11 +11,19 @@ internal object ProfileReplacement {
         return added.asReversed() + existing
     }
 
-    fun sameRawPayload(previous: String?, incoming: String?): Boolean {
+    fun sameRawPayload(previous: String?, incoming: String?, ignoreRemarks: Boolean = false): Boolean {
         if (previous == incoming) return true
         if (previous == null || incoming == null) return false
         if (!previous.trimStart().startsWith('{') || !incoming.trimStart().startsWith('{')) return false
-        return runCatching { JsonParser.parseString(previous) == JsonParser.parseString(incoming) }.getOrDefault(false)
+        return runCatching {
+            val old = JsonParser.parseString(previous).asJsonObject
+            val fresh = JsonParser.parseString(incoming).asJsonObject
+            if (ignoreRemarks) {
+                old.remove("remarks")
+                fresh.remove("remarks")
+            }
+            old == fresh
+        }.getOrDefault(false)
     }
 
 

@@ -157,8 +157,40 @@ class SmartHandoverIntegrationTest {
         assertEquals(listOf("mobile", "wifi"), rig.started)
     }
 
+    @Test
+    fun `unvalidated LTE can use a healthy reserve after a confirmed primary outage`() = runBlocking {
+        val rig = Rig(lockdown = false, protected = false, rejectMobilePrimary = true, persisted = auditProfiles)
+        rig.connect(ProfileNetwork.Wifi)
+        rig.connect(ProfileNetwork.Mobile)
+        assertEquals(listOf("mobile", "reserve"), rig.started)
+        assertEquals(true, rig.log.last { it.event == SmartEvent.ReserveConnected }.verified)
+        assertFalse(requireNotNull(rig.log.last { it.event == SmartEvent.ReserveConnected }.validated))
+    }
+
+    @Test
+    fun `unverified primary stops the same handover before all known healthy reserves`() = runBlocking {
+        val rig = Rig(lockdown = false, protected = false, unknownMobilePrimary = true, persisted = auditProfiles)
+        rig.connect(ProfileNetwork.Wifi)
+        rig.connect(ProfileNetwork.Mobile)
+        assertEquals(listOf("mobile"), rig.started)
+        val result = rig.log.last { it.event == SmartEvent.SwitchedMobile }
+        org.junit.jupiter.api.Assertions.assertNull(result.verified)
+        assertEquals(SmartJournalFailure.ProbeInconclusive, result.failure)
+    }
+
+    @Test
+    fun `explicit nine attempts include eight reserves while the default is three`() {
+        val candidates = (0..8).map(Int::toString)
+        val options = com.v2ray.ang.ui.mobile.main.SmartOptions()
+        val plan = SmartSwitchPlan(candidates, options.copy(maxAttempts = 9).normalized().maxAttempts)
+        assertEquals(candidates, generateSequence { plan.next() }.toList())
+        assertEquals(3, options.normalized().maxAttempts)
+    }
+
+    private val auditProfiles = """{"version":1,"wifi":{"primary":"wifi"},"mobile":{"primary":"mobile","reserves":["reserve","reserve2","reserve3","reserve4"]}}"""
+
     private class Rig(
-        lockdown: Boolean, protected: Boolean, rejectMobilePrimary: Boolean = false, persisted: String? = null,
+        lockdown: Boolean, protected: Boolean, rejectMobilePrimary: Boolean = false, persisted: String? = null, unknownMobilePrimary: Boolean = false,
     ) {
         private val monitor = PhysicalUpstreams<Network, Unit> { clock }
         private val wifi = mock(Network::class.java)
@@ -172,6 +204,9 @@ class SmartHandoverIntegrationTest {
             "wifi" to ProfileServer("wifi", "Wi-Fi", "SE", subscriptionId = "first"),
             "mobile" to ProfileServer("mobile", "Mobile", "SE", subscriptionId = "second"),
             "reserve" to ProfileServer("reserve", "Reserve", "DE", subscriptionId = "third"),
+            "reserve2" to ProfileServer("reserve2", "Reserve 2", "DE"),
+            "reserve3" to ProfileServer("reserve3", "Reserve 3", "DE"),
+            "reserve4" to ProfileServer("reserve4", "Reserve 4", "DE"),
         )
         // Android/native doubles. The actual service transaction receives the existing tunnel.
         val excludedApplications = setOf("example.excluded")
@@ -240,7 +275,8 @@ class SmartHandoverIntegrationTest {
                 )
             },
             health = { scripted.removeFirstOrNull()
-                ?: if (rejectMobilePrimary && active == "mobile") SmartProbe.Server else SmartProbe.Healthy },
+                ?: if (unknownMobilePrimary && active == "mobile") null
+                else if (rejectMobilePrimary && active == "mobile") SmartProbe.Server else SmartProbe.Healthy },
             confirmWifiFailure = { observed ->
                 val wifiNetwork = requireNotNull(observed.physicalNetwork)
                 monitor.confirmWifiFailure(wifiNetwork).also { switched ->

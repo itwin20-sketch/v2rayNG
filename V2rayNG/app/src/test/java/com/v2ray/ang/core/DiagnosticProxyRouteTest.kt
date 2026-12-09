@@ -3,6 +3,7 @@ package com.v2ray.ang.core
 import com.v2ray.ang.AppConfig
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
 class DiagnosticProxyRouteTest {
@@ -17,6 +18,23 @@ class DiagnosticProxyRouteTest {
           "routing":{"rules":[{"inboundTag":["tun"],"outboundTag":"direct"}]}
         }
     """.trimIndent()
+
+    @Test
+    fun `fixed HTTPS routing proves stock split presets and rejects a prior direct match`() {
+        fun verify(rules: String, knownGoogle: Boolean = true) = smartHttpsRoute(
+            """{"inbounds":[{"tag":"socks","protocol":"socks","listen":"127.0.0.1","port":20808}],"outbounds":[{"tag":"proxy","protocol":"vless"},{"tag":"direct","protocol":"freedom"}],"routing":{"rules":$rules}}""",
+            20808,
+        ) { knownGoogle }
+        for (name in listOf("custom_routing_black", "custom_routing_white")) {
+            val rules = java.io.File("src/main/assets", name).readText()
+            assertEquals(SmartHttpsRoute.Proxy, verify(rules))
+            assertEquals(SmartHttpsRoute.Rule, verify(rules, false))
+        }
+        assertEquals(SmartHttpsRoute.Proxy, verify("""[{"port":"53","outboundTag":"direct"},{"domain":["full:other.example"],"outboundTag":"direct"}]"""))
+        assertEquals(SmartHttpsRoute.Rule, verify("""[{"domain":["full:www.gstatic.com"],"outboundTag":"direct"}]"""))
+        assertEquals(SmartHttpsRoute.Rule, verify("""[{"ip":["geoip:private"],"outboundTag":"direct"}]"""))
+        assertEquals(SmartHttpsRoute.Rule, verify("""[{"balancerTag":"other","outboundTag":"proxy"}]"""))
+    }
 
     @Test
     fun dnsCaptureDoesNotBlockHttpsOnHevButUnrestrictedSocksRulesDo() {

@@ -166,6 +166,8 @@ internal class SmartConnectEngine(
     private val health: suspend (fresh: Boolean) -> SmartProbe?,
     private val confirmWifiFailure: (ProfileLink) -> Boolean = { false },
     private val confirmWifiHealth: (ProfileLink) -> Unit = {},
+    private val healthUnavailable: () -> SmartJournalFailure? = { null },
+    private val handoverHealth: suspend () -> SmartProbe? = { health(true) },
 ) {
     private var journalMode: ProfileMode? = null
     @Volatile private var protectedMode: Boolean? = null
@@ -439,11 +441,11 @@ internal class SmartConnectEngine(
                     SmartSwitchResult.Started -> {
                         if (!enabled()) return AttemptOutcome.Deferred
                         if (!reserve) report(SmartEvent.CheckingPrimary, SmartPhase.CheckingPrimary, link, profile, reason, previous, target, allowed = true)
-                        val first = health(true)
+                        val first = handoverHealth()
                         val second = if (first != null && first != SmartProbe.Healthy) {
                             platform.wait(2_000L)
                             if (!enabled()) return AttemptOutcome.Deferred
-                            health(true)
+                            handoverHealth()
                         } else null
                         if (!enabled()) return AttemptOutcome.Deferred
                         if (!confirmsSmartFailure(first, second)) {
@@ -454,8 +456,10 @@ internal class SmartConnectEngine(
                                 first == SmartProbe.Healthy || second == SmartProbe.Healthy -> SmartEvent.Restored
                                 else -> SmartEvent.StartedUnverified
                             }
+                            val verified = first == SmartProbe.Healthy || second == SmartProbe.Healthy
                             report(event, null, link, profile, reason, previous, target,
-                                verified = (first == SmartProbe.Healthy || second == SmartProbe.Healthy).takeIf { it },
+                                verified = true.takeIf { verified },
+                                failure = if (verified) null else healthUnavailable() ?: SmartJournalFailure.ProbeInconclusive,
                                 durationMs = duration(), allowed = true)
                             return AttemptOutcome.Connected
                         }

@@ -314,7 +314,7 @@ private fun ProfileEditor(
                     ) { updateSmart(smart.copy(intervalSeconds = it)) }
                     SmartSetting(
                         stringResource(R.string.smart_attempts, smart.maxAttempts), palette,
-                        (smart.maxAttempts - 1).takeIf { it >= 1 }, (smart.maxAttempts + 1).takeIf { it <= 8 },
+                        (smart.maxAttempts - 1).takeIf { it >= 1 }, (smart.maxAttempts + 1).takeIf { it <= com.v2ray.ang.ui.mobile.main.MAX_SMART_ATTEMPTS },
                     ) { updateSmart(smart.copy(maxAttempts = it)) }
                 }
             }
@@ -826,6 +826,10 @@ private fun SwitchJournalDialog(palette: GlassPalette, onClose: () -> Unit) {
             else -> if (entry.to != null) R.string.relay_sc_handover else entry.event.label()
         }
         val refusal = when (entry.failure) {
+            com.v2ray.ang.vm.SmartJournalFailure.ProbeListener -> R.string.relay_probe_probelistener
+            com.v2ray.ang.vm.SmartJournalFailure.ProbeOutbound -> R.string.relay_probe_probeoutbound
+            com.v2ray.ang.vm.SmartJournalFailure.ProbeRoute -> R.string.relay_probe_proberoute
+            com.v2ray.ang.vm.SmartJournalFailure.ProbeInconclusive -> R.string.relay_probe_probeinconclusive
             com.v2ray.ang.vm.SmartJournalFailure.Protection -> R.string.profile_protection_required
             com.v2ray.ang.vm.SmartJournalFailure.Exhausted -> R.string.smart_event_exhausted
             com.v2ray.ang.vm.SmartJournalFailure.NoNetwork -> R.string.smart_no_internet
