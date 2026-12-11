@@ -51,7 +51,17 @@ internal data class SmartJournalEntry(
     val previousNetwork: ProfileNetwork? = null, val observedNetwork: ProfileNetwork? = null,
     val validated: Boolean? = null, val durationMs: Long? = null, val audit: SmartSwitchAudit? = null,
     val networkChoice: PhysicalChoice? = null,
+    val firstDiagnostic: SmartProbeDiagnostic? = null,
+    val secondDiagnostic: SmartProbeDiagnostic? = null,
+    val previousMode: ProfileMode? = null,
 )
+
+internal enum class SmartProbeStage {
+    Available, RouteNotProven, CoreNotReady, LocalProxy, ProxyAuthentication, ProxyRejected,
+    Redirect, Dns, Tcp, Tls, Timeout, Http, Transport,
+}
+
+internal data class SmartProbeDiagnostic(val stage: SmartProbeStage, val durationMs: Long?)
 
 internal data class SmartSwitchAudit(
     val protectedMode: Boolean?, val alwaysOn: Boolean?, val lockdown: Boolean?, val allowed: Boolean?,
@@ -85,7 +95,9 @@ internal object SmartJournal {
 
     internal fun encodeEntry(entry: SmartJournalEntry): String = with(entry) {
         listOf(time, event.name, reason?.name, from, to, network?.name, profile?.name, mode?.name,
-            actual, verified, failure?.name, previousNetwork?.name, observedNetwork?.name, validated, durationMs, audit?.protectedMode, audit?.alwaysOn, audit?.lockdown, audit?.allowed, audit?.savedProtectedMode, networkChoice?.name)
+            actual, verified, failure?.name, previousNetwork?.name, observedNetwork?.name, validated, durationMs, audit?.protectedMode, audit?.alwaysOn, audit?.lockdown, audit?.allowed, audit?.savedProtectedMode, networkChoice?.name,
+            firstDiagnostic?.stage?.name, firstDiagnostic?.durationMs,
+            secondDiagnostic?.stage?.name, secondDiagnostic?.durationMs, previousMode?.name)
             .joinToString("|") { it?.toString().orEmpty() }
     }
 
@@ -94,6 +106,10 @@ internal object SmartJournal {
         val time = fields[0].toLongOrNull() ?: return null
         val event = SmartEvent.entries.find { it.name == fields.getOrNull(1) } ?: return null
         fun network(index: Int) = ProfileNetwork.entries.firstOrNull { it.name == fields.getOrNull(index) }
+        fun diagnostic(index: Int): SmartProbeDiagnostic? {
+            val stage = SmartProbeStage.entries.firstOrNull { it.name == fields.getOrNull(index) } ?: return null
+            return SmartProbeDiagnostic(stage, fields.getOrNull(index + 1)?.toLongOrNull()?.takeIf { it >= 0 })
+        }
         return SmartJournalEntry(time, event, SmartProbe.entries.find { it.name == fields.getOrNull(2) },
             fields.getOrNull(3)?.takeIf(String::isNotBlank), fields.getOrNull(4)?.takeIf(String::isNotBlank),
             network(5), ProfileMode.entries.firstOrNull { it.name == fields.getOrNull(6) },
@@ -105,7 +121,8 @@ internal object SmartJournal {
                 fields.getOrNull(17)?.toBooleanStrictOrNull(), fields.getOrNull(18)?.toBooleanStrictOrNull(),
                 fields.getOrNull(19)?.toBooleanStrictOrNull()).takeIf {
                 it.protectedMode != null || it.savedProtectedMode != null
-            }, PhysicalChoice.entries.firstOrNull { it.name == fields.getOrNull(20) })
+            }, PhysicalChoice.entries.firstOrNull { it.name == fields.getOrNull(20) },
+            diagnostic(21), diagnostic(23), ProfileMode.entries.firstOrNull { it.name == fields.getOrNull(25) })
     }
 
     suspend fun clear() = withContext(Dispatchers.IO) { storage.withLock { write { "" } } }
@@ -165,6 +182,7 @@ internal fun SmartEvent.label(): Int = when (this) {
     SmartEvent.NetworkCapabilities -> R.string.relay_journal_network_capabilities
     SmartEvent.NetworkMonitorFailed -> R.string.relay_journal_monitor_failed
     SmartEvent.SettingsReceived -> R.string.relay_journal_settings_received
+    SmartEvent.ModeSaved -> R.string.relay_journal_mode_saved
     SmartEvent.SettingsApplied -> R.string.relay_journal_settings_applied
     SmartEvent.NetworkLosing -> R.string.relay_network_losing
     SmartEvent.NetworkChoice -> R.string.relay_network_choice

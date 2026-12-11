@@ -291,6 +291,25 @@ class SmartHandoverIntegrationTest {
     private fun returnSettings(mode: String) =
         """{"version":1,"mode":"$mode","wifi":{"primary":"wifi","autoConnect":true,"smart":{"enabled":true}},"mobile":{"primary":"mobile","autoConnect":true,"smart":{"enabled":true}}}"""
 
+    @Test
+    fun `an older mode acknowledgement is refused and reads the saved profile`() = runBlocking {
+        val rig = Rig(lockdown = false, protected = false, persisted = returnSettings("Auto"))
+        rig.startWithValidatedWifi()
+        assertFalse(rig.acknowledgeMode(ProfileMode.Mobile))
+        assertEquals(SmartJournalFailure.SettingsChanged, rig.log.last().failure)
+        assertEquals(ProfileMode.Auto, rig.log.last().mode)
+    }
+
+    @Test
+    fun `queued LTE launch is cancelled when the saved mode changes before startup`() = runBlocking {
+        val rig = Rig(lockdown = false, protected = false)
+        rig.connect(ProfileNetwork.Wifi)
+        rig.modeDuringShutdown = ProfileMode.Wifi
+        rig.connect(ProfileNetwork.Mobile)
+        assertTrue(rig.started.isEmpty())
+        assertEquals(SmartJournalFailure.SettingsChanged, rig.log.last().failure)
+    }
+
     private class Rig(
         lockdown: Boolean, protected: Boolean, rejectMobilePrimary: Boolean = false, persisted: String? = null, unknownMobilePrimary: Boolean = false,
     ) {
@@ -325,6 +344,7 @@ class SmartHandoverIntegrationTest {
         private var waits = 0
         var restarting = false
         var protectDuringShutdown = false
+        var modeDuringShutdown: ProfileMode? = null
         var held = false
         var pauseDuringShutdown = false
         private var paused = false
@@ -352,18 +372,22 @@ class SmartHandoverIntegrationTest {
         }
         private val engine = SmartConnectEngine(platform, false, { active }, { running }, { protection },
             plainHandover = { _, _ -> if (!boundAuditWait) error("Unexpected plain handover") else true },
-            switch = { target, observed, protectedMode, current ->
+            switch = { target, observed, protectedMode, expectedMode, current ->
                 transition.handover(
                     blocked = {
                         smartSwitchBlock(held, paused, protectedMode, protection,
                             current() && isCurrentHandover(observed.upstreamRevision, revision, monitor.selected == observed.physicalNetwork),
-                            restarting = restarting, savedProtectionMode = platform.settings().requireLockdown)
+                            restarting = restarting, savedProtectionMode = platform.settings().requireLockdown,
+                            expectedMode = expectedMode, savedMode = platform.settings().mode)
                     },
                     tunnel = { tunnel },
                     stopOldCore = {
                         running = false
                         if (pauseDuringShutdown) paused = true
                         if (protectDuringShutdown) persistProtection(true)
+                        modeDuringShutdown?.let {
+                            savedProfiles = ConnectionProfilesStorage.encode(platform.settings().copy(mode = it))
+                        }
                     },
                     launch = { originalTunnel, canStart ->
                         assertTrue(originalTunnel === tunnel)
@@ -488,6 +512,9 @@ class SmartHandoverIntegrationTest {
             val current = platform.settings()
             savedProfiles = ConnectionProfilesStorage.encode(current.applyEditor(current, current, choice))
         }
+
+        suspend fun acknowledgeMode(mode: ProfileMode): Boolean =
+            engine.settingsSaved(platform.settings().requireLockdown, link, mode) { true }
 
         suspend fun saveProtection(choice: Boolean): Boolean {
             persistProtection(choice)

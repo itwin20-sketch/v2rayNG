@@ -2,6 +2,7 @@ package com.v2ray.ang.handler
 
 import com.google.gson.JsonParser
 import com.v2ray.ang.dto.DoctorEgress
+import com.v2ray.ang.vm.SmartProbeStage
 import java.net.Inet4Address
 import java.net.Inet6Address
 import kotlinx.coroutines.async
@@ -68,7 +69,7 @@ internal class ServiceCheckTransport(
     }
 
     /** One HTTPS request. The mixed listener receives the fixed hostname and handles its DNS. */
-    suspend fun checkSmartHttps(): com.v2ray.ang.dto.DoctorSample? {
+    suspend fun checkSmartHttps(onStage: (SmartProbeStage) -> Unit): com.v2ray.ang.dto.DoctorSample? {
         val request = Request.Builder().url(com.v2ray.ang.AppConfig.DELAY_TEST_URL).build()
         val host = com.v2ray.ang.core.SMART_HTTPS_HOST
         if (!request.url.isHttps || request.url.host != host || request.url.port != 443) return null
@@ -78,13 +79,24 @@ internal class ServiceCheckTransport(
                 when (response.code) {
                     200, 204 -> com.v2ray.ang.dto.DoctorSample(System.currentTimeMillis(),
                         latency = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start))
-                    in 300..399 -> null
+                    in 300..399 -> {
+                        onStage(SmartProbeStage.Redirect)
+                        null
+                    }
                     else -> com.v2ray.ang.dto.DoctorSample(System.currentTimeMillis(),
                         failure = com.v2ray.ang.dto.ProbeFailure.Other, stage = com.v2ray.ang.dto.DoctorStage.Https)
                 }
             }
         } catch (error: IOException) {
             val (issue, status) = classify(error, resolver = false)
+            onStage(when (issue) {
+                ServiceIssue.Proxy -> smartProxyProbeStage(status)
+                ServiceIssue.Dns -> SmartProbeStage.Dns
+                ServiceIssue.Tcp -> SmartProbeStage.Tcp
+                ServiceIssue.Tls -> SmartProbeStage.Tls
+                ServiceIssue.Timeout -> SmartProbeStage.Timeout
+                else -> SmartProbeStage.Transport
+            })
             val failure = when (issue) {
                 ServiceIssue.Proxy -> if (status in setOf(502, 503, 504)) com.v2ray.ang.dto.ProbeFailure.Other else return null
                 ServiceIssue.Dns -> com.v2ray.ang.dto.ProbeFailure.Dns
@@ -240,6 +252,12 @@ private suspend fun <T> OkHttpClient.fetch(request: Request, read: (Response) ->
             }
         })
     }
+
+internal fun smartProxyProbeStage(status: Int?): SmartProbeStage = when (status) {
+    null -> SmartProbeStage.LocalProxy
+    407 -> SmartProbeStage.ProxyAuthentication
+    else -> SmartProbeStage.ProxyRejected
+}
 
 private val numericIp = Regex("[0-9a-fA-F:.]+")
 

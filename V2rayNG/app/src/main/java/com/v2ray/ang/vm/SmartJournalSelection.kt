@@ -17,7 +17,7 @@ internal enum class JournalFilter {
         Errors -> entry.verified == false || entry.event in errorEvents ||
             entry.failure in setOf(SmartJournalFailure.Launch, SmartJournalFailure.Dns,
                 SmartJournalFailure.Server, SmartJournalFailure.Request)
-        Settings -> entry.event == SmartEvent.SettingsReceived || entry.event == SmartEvent.SettingsApplied
+        Settings -> entry.event in setOf(SmartEvent.SettingsReceived, SmartEvent.SettingsApplied, SmartEvent.ModeSaved)
     }
 
     private companion object {

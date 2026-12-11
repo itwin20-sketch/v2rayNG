@@ -1085,13 +1085,38 @@ private fun formatJournalEntry(
         resources.getString(R.string.relay_journal_mode_sync, mode(it.savedProtectedMode), mode(it.protectedMode),
             status(it.alwaysOn), status(it.lockdown), status(it.allowed))
     }
+    fun diagnostic(sample: com.v2ray.ang.vm.SmartProbeDiagnostic): String {
+        val label = when (sample.stage) {
+            com.v2ray.ang.vm.SmartProbeStage.Available -> R.string.relay_journal_verified
+            com.v2ray.ang.vm.SmartProbeStage.RouteNotProven -> R.string.relay_probe_proberoute
+            com.v2ray.ang.vm.SmartProbeStage.CoreNotReady -> R.string.relay_journal_block_missing_tunnel
+            com.v2ray.ang.vm.SmartProbeStage.LocalProxy -> R.string.relay_journal_local_connect
+            com.v2ray.ang.vm.SmartProbeStage.ProxyAuthentication -> R.string.relay_journal_proxy_auth
+            com.v2ray.ang.vm.SmartProbeStage.ProxyRejected -> R.string.relay_journal_proxy_rejected
+            com.v2ray.ang.vm.SmartProbeStage.Redirect -> R.string.relay_journal_https_redirect
+            com.v2ray.ang.vm.SmartProbeStage.Dns -> R.string.relay_sc_dns
+            com.v2ray.ang.vm.SmartProbeStage.Tcp -> R.string.doctor_cause_tcp
+            com.v2ray.ang.vm.SmartProbeStage.Tls -> R.string.doctor_cause_tls
+            com.v2ray.ang.vm.SmartProbeStage.Timeout -> R.string.relay_ping_failure_timeout
+            com.v2ray.ang.vm.SmartProbeStage.Http -> R.string.relay_journal_http_status
+            com.v2ray.ang.vm.SmartProbeStage.Transport -> R.string.relay_sc_request
+        }
+        val duration = sample.durationMs?.let { resources.getString(R.string.relay_journal_duration_ms, it) }
+        return listOfNotNull(resources.getString(label), duration).joinToString(" · ")
+    }
     val text = resources.getString(R.string.relay_journal_entry, formatter.format(Date(entry.time)),
         network(entry.previousNetwork), network(entry.network), network(entry.observedNetwork), validated,
         entry.mode?.let { resources.getString(it.title()) } ?: "—",
         server(entry.from), server(entry.to), server(entry.actual), resources.getString(reason),
         resources.getString(result), refusal?.let(resources::getString) ?: "—",
-        entry.durationMs?.let { resources.getString(R.string.relay_journal_duration_ms, it) } ?: "—")
-    return if (audit == null) text else "$text\n$audit"
+        entry.durationMs?.let { resources.getString(R.string.relay_journal_duration_ms, it) } ?: "—",
+        entry.profile?.let { resources.getString(it.title()) } ?: "—")
+    return listOfNotNull(
+        text, audit,
+        entry.previousMode?.let { resources.getString(R.string.relay_journal_previous_mode, resources.getString(it.title())) },
+        entry.firstDiagnostic?.let { resources.getString(R.string.relay_journal_https_check, 1, diagnostic(it)) },
+        entry.secondDiagnostic?.let { resources.getString(R.string.relay_journal_https_check, 2, diagnostic(it)) },
+    ).joinToString("\n")
 }
 
 @Composable

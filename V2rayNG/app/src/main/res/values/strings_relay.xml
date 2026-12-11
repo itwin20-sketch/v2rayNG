@@ -204,7 +204,7 @@
     <string name="relay_journal_cancelled">Attempt cancelled or superseded</string>
     <string name="relay_journal_verified">Test HTTPS endpoint reachable</string>
     <string name="relay_journal_unverified">Tunnel running, availability unverified</string>
-    <string name="relay_journal_entry">%1$s\nNetwork: %2$s → %3$s · Event network: %4$s\nVALIDATED: %5$s · Mode: %6$s\nPrevious: %7$s · Target: %8$s\nRunning: %9$s\nTrigger: %10$s\nResult: %11$s\nFailure: %12$s\nAttempt duration: %13$s</string>
+    <string name="relay_journal_entry">%1$s\nNetwork: %2$s → %3$s · Event network: %4$s\nVALIDATED: %5$s\nSmart Connect mode: %6$s · Calculated profile: %14$s\nPrevious: %7$s · Target: %8$s\nRunning: %9$s\nTrigger: %10$s\nResult: %11$s\nFailure: %12$s\nSwitch attempt duration: %13$s</string>
     <string name="relay_journal_network_available">Network appeared</string>
     <string name="relay_journal_network_lost">Network lost</string>
     <string name="relay_journal_network_capabilities">Network capabilities changed</string>
@@ -244,7 +244,7 @@
     <string name="relay_journal_settings_received">Settings read by the VPN service</string>
     <string name="relay_journal_settings_applied">Settings applied by Smart Connect</string>
     <string name="relay_journal_block_settings_changed">Protection mode changed before the switch</string>
-    <string name="relay_journal_mode_sync">Saved mode: %1$s · VPN service mode: %2$s\nAlways-on: %3$s · Lockdown: %4$s\nSwitch allowed: %5$s</string>
+    <string name="relay_journal_mode_sync">Saved protection: %1$s · Service protection: %2$s\nAlways-on: %3$s · Lockdown: %4$s\nSwitch allowed: %5$s</string>
     <string name="relay_recent_servers">Recent servers</string>
     <string name="relay_recent_empty">No recent connections</string>
     <string name="relay_recent_clear">Clear recent servers?</string>
@@ -484,4 +484,12 @@
     <string name="relay_journal_filter_settings">Settings and modes</string>
     <string name="relay_journal_share">Share TXT</string>
     <string name="relay_journal_export_header">RELAY %1$s\nDevice: %2$s\nAndroid: %3$s</string>
+    <string name="relay_journal_mode_saved">Smart Connect mode saved from settings</string>
+    <string name="relay_journal_previous_mode">Previous Smart Connect mode: %1$s</string>
+    <string name="relay_journal_https_check">HTTPS check %1$d: %2$s</string>
+    <string name="relay_journal_local_connect">Local CONNECT unavailable or invalid response</string>
+    <string name="relay_journal_proxy_auth">Local proxy rejected authentication</string>
+    <string name="relay_journal_proxy_rejected">Local proxy rejected CONNECT</string>
+    <string name="relay_journal_https_redirect">HTTPS redirect was not followed</string>
+    <string name="relay_journal_http_status">HTTPS endpoint returned an unexpected HTTP status</string>
 </resources>

@@ -13,6 +13,20 @@ import org.junit.jupiter.api.Test
 
 class SmartJournalTest {
     @Test
+    fun `journal distinguishes fast local proxy outcomes from complete switch duration`() {
+        val local = com.v2ray.ang.handler.smartProxyProbeStage(null)
+        assertEquals(SmartProbeStage.LocalProxy, local)
+        assertEquals(SmartProbeStage.ProxyAuthentication, com.v2ray.ang.handler.smartProxyProbeStage(407))
+        assertEquals(SmartProbeStage.ProxyRejected, com.v2ray.ang.handler.smartProxyProbeStage(502))
+        val row = SmartJournalEntry(100L, SmartEvent.RetryFailed, mode = ProfileMode.Mobile,
+            durationMs = 2201L, previousMode = ProfileMode.Auto,
+            firstDiagnostic = SmartProbeDiagnostic(local, 43L),
+            secondDiagnostic = SmartProbeDiagnostic(SmartProbeStage.Tls, 201L))
+        assertEquals(row, SmartJournal.decodeEntry(SmartJournal.encodeEntry(row)))
+        assertNull(SmartJournal.decodeEntry("123|Attempt")?.firstDiagnostic)
+    }
+
+    @Test
     fun `periods follow the device local date at midnight and the week boundary`() {
         val zone = java.time.ZoneId.of("Europe/Paris")
         val today = java.time.LocalDate.of(2026, 12, 11)

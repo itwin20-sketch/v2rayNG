@@ -1,5 +1,8 @@
 package com.v2ray.ang.core
 
+import com.v2ray.ang.service.SmartProbeCheck
+import com.v2ray.ang.vm.SmartProbeDiagnostic
+import com.v2ray.ang.vm.SmartProbeStage
 import android.app.Activity
 import android.app.Service
 import android.content.BroadcastReceiver
@@ -469,11 +472,13 @@ object CoreServiceManager {
                         current() && monitor.matchesUpstream(link.physicalNetwork, link.upstreamRevision)
                     }
                 },
-                switch = { guid, link, requireLockdown, current -> switchProfile(service, monitor, guid, link, requireLockdown, current) },
+                switch = { guid, link, requireLockdown, expectedMode, current ->
+                    switchProfile(service, monitor, guid, link, requireLockdown, expectedMode, current)
+                },
                 confirmWifiFailure = { link -> monitor.confirmWifiFailure(link.physicalNetwork, link.upstreamRevision) },
                 confirmWifiHealth = { link -> monitor.confirmWifiHealth(link.physicalNetwork, link.upstreamRevision) },
                 healthUnavailable = { smartRouteFailure },
-                handoverHealth = { sampleHealth(fresh = true, allowFixed = true)?.toSmartProbe() },
+                handoverHealth = { measureHandoverHealth() },
                 health = { fresh -> sampleHealth(fresh = fresh)?.toSmartProbe() },
             ),
         ) else null
@@ -541,23 +546,29 @@ object CoreServiceManager {
     }
 
     private suspend fun switchProfile(
-        service: VpnService, monitor: NetworkMonitor, guid: String, link: ProfileLink, requireLockdown: Boolean, current: () -> Boolean,
+        service: VpnService, monitor: NetworkMonitor, guid: String, link: ProfileLink, requireLockdown: Boolean,
+        expectedMode: com.v2ray.ang.ui.mobile.main.ProfileMode, current: () -> Boolean,
     ): SmartSwitchResult {
         val token = LauncherManager.manualStopToken()
-        fun blocked() = smartSwitchBlock(
-            held = LauncherManager.automationHeld() || LauncherManager.manualStopToken() != token,
-            paused = VpnPause.current() != null,
-            requireLockdown = requireLockdown,
-            protection = readVpnProtection(service),
-            current = current() && networkMonitor === monitor &&
-                monitor.matchesUpstream(link.physicalNetwork, link.upstreamRevision),
-            stopping = pendingCoreStop() != null,
-            hasTunnel = currentVpnInterface != null,
-            restarting = restartJob?.isActive == true,
-            savedProtectionMode = ConnectionProfilesStorage.decode(
+        fun blocked(): com.v2ray.ang.vm.SmartJournalFailure? {
+            val saved = ConnectionProfilesStorage.decode(
                 MmkvManager.decodeSettingsString(AppConfig.PREF_CONNECTION_PROFILES)
-            ).requireLockdown,
-        )
+            )
+            return smartSwitchBlock(
+                held = LauncherManager.automationHeld() || LauncherManager.manualStopToken() != token,
+                paused = VpnPause.current() != null,
+                requireLockdown = requireLockdown,
+                protection = readVpnProtection(service),
+                current = current() && networkMonitor === monitor &&
+                    monitor.matchesUpstream(link.physicalNetwork, link.upstreamRevision),
+                stopping = pendingCoreStop() != null,
+                hasTunnel = currentVpnInterface != null,
+                restarting = restartJob?.isActive == true,
+                savedProtectionMode = saved.requireLockdown,
+                expectedMode = expectedMode,
+                savedMode = saved.mode,
+            )
+        }
         return healthLock.withLock {
             try {
                 coreTransition.handover(
@@ -677,15 +688,42 @@ object CoreServiceManager {
         else -> SmartProbe.Request
     }
 
+    private suspend fun measureHandoverHealth(): SmartProbeCheck {
+        var stage: SmartProbeStage? = null
+        var started: Long? = null
+        val sample = sampleHealth(fresh = true, allowFixed = true,
+            onStage = { stage = it }, onRequestStart = { started = SystemClock.elapsedRealtime() })
+        val outcome = stage ?: when (sample?.stage) {
+            com.v2ray.ang.dto.DoctorStage.Dns -> SmartProbeStage.Dns
+            com.v2ray.ang.dto.DoctorStage.Tcp -> SmartProbeStage.Tcp
+            com.v2ray.ang.dto.DoctorStage.Tls -> SmartProbeStage.Tls
+            com.v2ray.ang.dto.DoctorStage.Https -> SmartProbeStage.Http
+            com.v2ray.ang.dto.DoctorStage.Timeout -> SmartProbeStage.Timeout
+            null -> if (sample?.latency != null) SmartProbeStage.Available else SmartProbeStage.Transport
+        }
+        val elapsed = started?.let { SystemClock.elapsedRealtime() - it }
+        return SmartProbeCheck(sample?.toSmartProbe(), SmartProbeDiagnostic(outcome, elapsed))
+    }
+
     // Both consumers use the same active native probe, with a short cache to avoid overlapping tests.
-    private suspend fun sampleHealth(fresh: Boolean, allowFixed: Boolean = false): DoctorSample? = healthLock.withLock {
-        if (!isRunning() || isReloading) return@withLock null
+    private suspend fun sampleHealth(
+        fresh: Boolean, allowFixed: Boolean = false, onStage: (SmartProbeStage) -> Unit = {},
+        onRequestStart: () -> Unit = {},
+    ): DoctorSample? = healthLock.withLock {
+        if (!isRunning() || isReloading) {
+            onStage(SmartProbeStage.CoreNotReady)
+            return@withLock null
+        }
         val fixed = smartHttpsTransport.takeIf { allowFixed }
-        if (!smartRouteVerified && fixed == null) return@withLock null
+        if (!smartRouteVerified && fixed == null) {
+            onStage(SmartProbeStage.RouteNotProven)
+            return@withLock null
+        }
         val now = SystemClock.elapsedRealtime()
         val recent = cachedHealth
         if (!fresh && recent != null && recent.second.latency != null && now - recent.first <= 15_000) return@withLock recent.second
-        val measured = if (fixed != null) fixed.checkSmartHttps() ?: return@withLock null else try {
+        onRequestStart()
+        val measured = if (fixed != null) fixed.checkSmartHttps(onStage) ?: return@withLock null else try {
             val latency = coreController.measureDelay(AppConfig.DELAY_TEST_URL)
             DoctorSample(System.currentTimeMillis(), latency.takeIf { it >= 0 },
                 ProbeFailure.Other.takeIf { latency < 0 })
@@ -1115,14 +1153,17 @@ object CoreServiceManager {
 
                 AppConfig.MSG_PROFILE_SETTINGS_CHANGED -> {
                     val session = smartSession ?: return
-                    val expectedProtection = intent.getStringExtra("content")?.toBooleanStrictOrNull()
+                    val requested = intent.getStringExtra("content").orEmpty().split('|', limit = 2)
+                    val expectedProtection = requested.first().toBooleanStrictOrNull()
+                    val expectedMode = com.v2ray.ang.ui.mobile.main.ProfileMode.entries
+                        .firstOrNull { it.name == requested.getOrNull(1) }
                     if (!isOrderedBroadcast || expectedProtection == null) {
                         session.settings.update { it + 1 }
                     } else {
                         val owner = smartEngineJob ?: return
                         val pending = goAsync()
                         smartEngineScope.launch(owner) {
-                            if (session.engine.settingsSaved(expectedProtection, session.link.value) {
+                            if (session.engine.settingsSaved(expectedProtection, session.link.value, expectedMode) {
                                     if (smartSession !== session || pendingCoreStop() != null) false
                                     else {
                                         session.settings.update { it + 1 }
