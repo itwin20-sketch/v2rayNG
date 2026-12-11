@@ -40,6 +40,8 @@ import com.v2ray.ang.ui.mobile.compose.glassPalette
 import com.v2ray.ang.ui.mobile.compose.rememberReducedGlassEffects
 import com.v2ray.ang.ui.mobile.main.MainAction
 import com.v2ray.ang.ui.mobile.main.component.GlassConnectionProfiles
+import com.v2ray.ang.ui.mobile.main.component.SmartConnectScreen
+import com.v2ray.ang.ui.mobile.main.component.SmartConnectProtectionSettings
 import com.v2ray.ang.ui.mobile.main.component.GlassServiceChecks
 import com.v2ray.ang.ui.mobile.main.component.ImportMenuAction
 import com.v2ray.ang.vm.ConnectionProfilesViewModel
@@ -152,6 +154,7 @@ class SettingsActivity : DockedSectionActivity() {
 
     @Composable
     override fun SectionContent() {
+        var smartScreen by rememberSaveable { mutableStateOf(SmartConnectScreen.Home) }
         var category by rememberSaveable { mutableStateOf<RelaySettingsCategory?>(null) }
         var target by rememberSaveable { mutableStateOf<Int?>(null) }
         var query by rememberSaveable { mutableStateOf("") }
@@ -161,6 +164,8 @@ class SettingsActivity : DockedSectionActivity() {
         var showManualAdd by rememberSaveable { mutableStateOf(false) }
         val goBack = {
             when {
+                category == RelaySettingsCategory.Smart && smartScreen != SmartConnectScreen.Home ->
+                    smartScreen = SmartConnectScreen.Home
                 showServices -> showServices = false
                 showDiagnosticsTools -> showDiagnosticsTools = false
                 else -> { category = null; target = null }
@@ -222,20 +227,23 @@ class SettingsActivity : DockedSectionActivity() {
                                             secure = MmkvManager.decodeSettingsBool(AppConfig.PREF_RELAY_SECURE_SCREEN, false)
                                         })
                                 }
+                                val vpnSettingsAvailable by viewModel.systemVpnSettingsAvailable.collectAsStateWithLifecycle()
+                                SmartConnectProtectionSettings(profiles, palette,
+                                    onAndroidSettings = { viewModel.openSystemVpnSettings(this@SettingsActivity) }
+                                        .takeIf { vpnSettingsAvailable })
                                 NavigationBarsSpacer()
                             }
                         }
                     }
                     RelaySettingsCategory.Smart -> {
+                        val vpnState by connectionViewModel.uiState.collectAsStateWithLifecycle()
                         Column(Modifier.fillMaxSize()) {
-                            GlassSectionHeader(stringResource(selected.label), goBack)
+                            GlassSectionHeader(stringResource(smartScreen.title), goBack)
                             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                                GlassConnectionProfiles(profiles, palette,
-                                    onAndroidSettings = { viewModel.openSystemVpnSettings(this@SettingsActivity) },
+                                GlassConnectionProfiles(profiles, vpnState, palette, smartScreen, { smartScreen = it },
                                     onRequestWifiPermission = {
                                         wifiPermission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
-                                    },
-                                    inlineEditor = true, onClose = goBack)
+                                    })
                             }
                         }
                     }
@@ -266,7 +274,6 @@ class SettingsActivity : DockedSectionActivity() {
                             viewModel = viewModel,
                             onBackClick = goBack,
                             onModeHelpClicked = { viewModel.openModeHelp(this) },
-                            onSystemVpnSettingsClicked = { viewModel.openSystemVpnSettings(this) },
                             onNotifications = {
                                 val intent = if (Build.VERSION.SDK_INT >= 26) {
                                     Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
@@ -415,7 +422,6 @@ internal fun SettingsScreen(
     viewModel: SettingsViewModel,
     onBackClick: () -> Unit,
     onModeHelpClicked: () -> Unit,
-    onSystemVpnSettingsClicked: () -> Unit,
     onNotifications: () -> Unit,
     onCoreAssets: () -> Unit,
     openNested: (RelaySettingsCategory) -> Unit,
@@ -428,7 +434,6 @@ internal fun SettingsScreen(
         enabled || target != null && titles.any { resources.getString(it) == target }
     val scrollState = rememberScrollState()
     val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
-    val systemVpnSettingsAvailable by viewModel.systemVpnSettingsAvailable.collectAsStateWithLifecycle()
 
     var localDns by rememberMmkvBool(AppConfig.PREF_LOCAL_DNS_ENABLED, false)
     var fakeDns by rememberMmkvBool(AppConfig.PREF_FAKE_DNS_ENABLED, false)
@@ -1160,13 +1165,6 @@ internal fun SettingsScreen(
                     checked = isBooted,
                     onCheckedChange = { isBooted = it }
                 )
-                if (systemVpnSettingsAvailable) {
-                    SettingsMenuItem(
-                        title = stringResource(R.string.title_system_vpn_settings),
-                        subtitle = stringResource(R.string.summary_system_vpn_settings),
-                        onClick = onSystemVpnSettingsClicked
-                    )
-                }
                 SettingsEditItem(
                     title = stringResource(R.string.title_pref_ip_api_url),
                     value = ipApiUrl,

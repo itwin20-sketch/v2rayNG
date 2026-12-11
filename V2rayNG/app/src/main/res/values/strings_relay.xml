@@ -492,4 +492,8 @@
     <string name="relay_journal_proxy_rejected">Local proxy rejected CONNECT</string>
     <string name="relay_journal_https_redirect">HTTPS redirect was not followed</string>
     <string name="relay_journal_http_status">HTTPS endpoint returned an unexpected HTTP status</string>
+    <string name="relay_sc_profiles">Connection profiles</string>
+    <string name="relay_sc_reserve_count">%1$d assigned</string>
+    <string name="relay_sc_geography">Geographic exclusions</string>
+    <string name="relay_sc_battery_profiles">Smart Connect battery saving</string>
 </resources>

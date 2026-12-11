@@ -94,7 +94,7 @@ internal val relaySettingsParameters = listOf(
     RelaySettingMatch(RelaySettingsCategory.Core, R.string.title_pref_observatory_least_load_sampling),
     RelaySettingMatch(RelaySettingsCategory.Core, R.string.title_pref_observatory_least_load_timeout),
     RelaySettingMatch(RelaySettingsCategory.Advanced, R.string.title_pref_is_booted),
-    RelaySettingMatch(RelaySettingsCategory.Advanced, R.string.title_system_vpn_settings),
+    RelaySettingMatch(RelaySettingsCategory.Privacy, R.string.title_system_vpn_settings),
     RelaySettingMatch(RelaySettingsCategory.Advanced, R.string.summary_system_vpn_settings),
     RelaySettingMatch(RelaySettingsCategory.Advanced, R.string.title_pref_ip_api_url),
     RelaySettingMatch(RelaySettingsCategory.Advanced, R.string.title_mode),

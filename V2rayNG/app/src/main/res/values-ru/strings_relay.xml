@@ -494,4 +494,8 @@
     <string name="relay_journal_proxy_rejected">Локальный прокси отклонил CONNECT</string>
     <string name="relay_journal_https_redirect">HTTPS-перенаправление не выполнено</string>
     <string name="relay_journal_http_status">Проверочный HTTPS-адрес вернул неожиданный HTTP-статус</string>
+    <string name="relay_sc_profiles">Профили подключения</string>
+    <string name="relay_sc_reserve_count">Назначено: %1$d</string>
+    <string name="relay_sc_geography">Исключения по географии</string>
+    <string name="relay_sc_battery_profiles">Экономия батареи Smart Connect</string>
 </resources>
