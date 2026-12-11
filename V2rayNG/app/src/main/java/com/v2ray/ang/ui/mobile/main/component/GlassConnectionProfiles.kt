@@ -206,6 +206,7 @@ private fun ProfileEditor(
 ) {
     var draft by rememberSaveable(stateSaver = profilesSaver) { mutableStateOf(initial) }
     var protectionChoice by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    var modeChoice by rememberSaveable { mutableStateOf<ProfileMode?>(null) }
     val requireLockdown = protectionChoice ?: state.settings?.requireLockdown ?: initial.requireLockdown
     var editing by rememberSaveable { mutableStateOf(ProfileMode.Wifi) }
     var picker by rememberSaveable { mutableStateOf<String?>(null) }
@@ -442,7 +443,9 @@ private fun ProfileEditor(
                         onClick = { picker = "regions" })
                     SettingsMenuItem(title = stringResource(R.string.title_advanced), onClick = { advanced = !advanced })
                     if (advanced) {
-                        if (inlineEditor) ProfileModes(draft.mode, palette) { mode -> draft = draft.copy(mode = mode) }
+                        if (inlineEditor) ProfileModes(modeChoice ?: state.settings?.mode ?: initial.mode, palette) { mode ->
+                            modeChoice = mode
+                        }
                         SettingsMenuItem(title = stringResource(R.string.profile_excluded_countries),
                             subtitle = rules.excludedCountries.takeIf { it.isNotEmpty() }
                                 ?.sorted()?.joinToString(" · ") { serverCountryFlag(it) + " " + it },
@@ -464,7 +467,7 @@ private fun ProfileEditor(
                 scope.launch {
                     try {
                         if (viewModel.save { current ->
-                            draft.applyEditor(initial, current, protectionChoice)
+                            draft.applyEditor(initial, current, protectionChoice, modeChoice)
                         }) onClose()
                     } finally { saving = false }
                 }

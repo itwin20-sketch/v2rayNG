@@ -189,6 +189,34 @@ class SmartHandoverIntegrationTest {
 
     private val auditProfiles = """{"version":1,"wifi":{"primary":"wifi"},"mobile":{"primary":"mobile","reserves":["reserve","reserve2","reserve3","reserve4"]}}"""
 
+    @Test
+    fun `restored draft cannot write LTE without an explicit mode choice`() {
+        val mobile = ConnectionProfilesStorage.decode("""{"version":1,"mode":"Mobile"}""")
+        val auto = ConnectionProfilesStorage.decode("""{"version":1,"mode":"Auto"}""")
+        assertEquals(ProfileMode.Auto, mobile.applyEditor(auto, auto, null).mode)
+        assertEquals(ProfileMode.Mobile, mobile.applyEditor(auto, auto, null, ProfileMode.Mobile).mode)
+    }
+
+    @Test
+    fun `Wi-Fi callback revision alone does not reconnect the active Wi-Fi server`() = runBlocking {
+        val rig = Rig(lockdown = false, protected = false)
+        rig.connect(ProfileNetwork.Wifi)
+        rig.repeatValidatedWifiWithNewRevision()
+        assertTrue(rig.started.isEmpty())
+        assertEquals("wifi", rig.active)
+        assertFalse(rig.log.any { it.event == SmartEvent.Handover && it.previousNetwork == ProfileNetwork.Wifi })
+    }
+
+    @Test
+    fun `missing assigned LTE primary is skipped in favor of a live reserve`() = runBlocking {
+        val rig = Rig(lockdown = false, protected = false,
+            persisted = """{"version":1,"wifi":{"primary":"wifi"},"mobile":{"primary":"deleted","reserves":["reserve"]}}""")
+        rig.connect(ProfileNetwork.Wifi)
+        rig.connect(ProfileNetwork.Mobile)
+        assertEquals(listOf("reserve"), rig.started)
+        assertEquals("reserve", rig.active)
+    }
+
     private class Rig(
         lockdown: Boolean, protected: Boolean, rejectMobilePrimary: Boolean = false, persisted: String? = null, unknownMobilePrimary: Boolean = false,
     ) {
@@ -291,6 +319,12 @@ class SmartHandoverIntegrationTest {
             monitor.remove(if (network == ProfileNetwork.Mobile) wifi else mobile)
             monitor.update(current, PhysicalCandidate(network, false, Unit))
             publishLink()
+            reevaluate()
+        }
+
+        suspend fun repeatValidatedWifiWithNewRevision() {
+            revision++
+            link = link.copy(validated = true, upstreamRevision = revision)
             reevaluate()
         }
 

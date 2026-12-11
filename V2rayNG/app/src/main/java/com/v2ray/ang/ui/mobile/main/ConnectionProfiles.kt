@@ -101,9 +101,11 @@ internal data class ConnectionProfiles(
     val trustedActions: Map<String, TrustedWifiAction> = emptyMap(),
     val requireLockdown: Boolean = false,
 ) {
-    fun applyEditor(initial: ConnectionProfiles, current: ConnectionProfiles, protectionChoice: Boolean?): ConnectionProfiles =
+    fun applyEditor(
+        initial: ConnectionProfiles, current: ConnectionProfiles, protectionChoice: Boolean?, modeChoice: ProfileMode? = null,
+    ): ConnectionProfiles =
         copy(
-            mode = if (mode == initial.mode) current.mode else mode,
+            mode = modeChoice ?: current.mode,
             requireLockdown = protectionChoice ?: current.requireLockdown,
             wifi = wifi.copy(lastCountry = if (wifi.lastCountry == initial.wifi.lastCountry) current.wifi.lastCountry else wifi.lastCountry),
             mobile = mobile.copy(lastCountry = if (mobile.lastCountry == initial.mobile.lastCountry) current.mobile.lastCountry else mobile.lastCountry),

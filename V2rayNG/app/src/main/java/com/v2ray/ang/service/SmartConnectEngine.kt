@@ -175,7 +175,6 @@ internal class SmartConnectEngine(
     private var lastPhysicalNetwork: ProfileNetwork? = null
     private var lastObservedRevision: Long? = null
     private var previousPhysicalNetwork: ProfileNetwork? = null
-    private var lastUpstreamRevision: Long? = null
     @Volatile private var phase: SmartPhase? = null
     private var appliedEpoch: Pair<Long, ProfileRules>? = null
     private var exhausted: Pair<Long, ProfileRules>? = null
@@ -258,11 +257,11 @@ internal class SmartConnectEngine(
             }
             return
         }
-        val newUpstream = lastUpstreamRevision != link.upstreamRevision || previousHandle != link.handle
+        // Revisions cancel queued work. A repeated observation of the same upstream does not restart the core.
+        val newUpstream = previousHandle != link.handle
         val handover = previousHandle != null && newUpstream
         if (newUpstream) {
             lastPhysicalHandle = link.handle
-            lastUpstreamRevision = link.upstreamRevision
             appliedEpoch = null
             exhausted = null
             lastProtection = null
