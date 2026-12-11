@@ -194,6 +194,7 @@ internal class SmartConnectEngine(
         val settings = platform.settings()
         platform.record(SmartJournalEntry(observation.time, observation.event,
             network = observation.current, mode = settings.mode, actual = currentServer().takeIf { running() },
+            profile = settings.effectiveProfile(observation.current, observation.selectedSsid),
             previousNetwork = observation.previous, observedNetwork = observation.observed,
             validated = observation.validated, audit = audit(protectedMode, null, settings.requireLockdown),
             networkChoice = observation.choice))
@@ -224,6 +225,7 @@ internal class SmartConnectEngine(
         }
         fun enabled() = blocked() == null
         val settings = platform.settings()
+        val previousProfileMode = journalMode
         journalMode = settings.mode
         val previousMode = protectedMode
         protectedMode = settings.requireLockdown
@@ -234,6 +236,8 @@ internal class SmartConnectEngine(
             if (phase == SmartPhase.ProtectionRequired) phase = null
             record(SmartEvent.SettingsApplied, link, settings.effectiveProfile(link.network, link.ssid))
             publish()
+        } else if (previousProfileMode != settings.mode) {
+            record(SmartEvent.SettingsApplied, link, settings.effectiveProfile(link.network, link.ssid))
         }
         val profile = settings.effectiveProfile(link.network, link.ssid)
         val rules = profile?.let(settings::rules)
@@ -267,6 +271,9 @@ internal class SmartConnectEngine(
             lastProtection = null
             notified.clear()
             report(SmartEvent.Handover, null, link, profile)
+            if (link.network == ProfileNetwork.Wifi && settings.mode == ProfileMode.Mobile && profile == ProfileMode.Mobile) {
+                record(SmartEvent.NetworkChoice, link, profile, networkChoice = PhysicalChoice.ForcedMobile)
+            }
         } else if (phase == SmartPhase.NoInternet) {
             phase = null
             publish()
@@ -495,12 +502,13 @@ internal class SmartConnectEngine(
         event: SmartEvent, link: ProfileLink, profile: ProfileMode?,
         reason: SmartProbe? = null, from: String? = null, to: String? = null,
         verified: Boolean? = null, failure: SmartJournalFailure? = null, durationMs: Long? = null,
-        allowed: Boolean? = null,
+        allowed: Boolean? = null, networkChoice: PhysicalChoice? = null,
     ) {
         platform.record(SmartJournalEntry(System.currentTimeMillis(), event, reason, from, to,
             link.network, profile, journalMode, currentServer().takeIf { running() }, verified, failure,
             previousPhysicalNetwork, validated = link.validated.takeIf { link.physicalNetwork != null },
-            durationMs = durationMs, audit = audit(protectedMode, allowed, platform.settings().requireLockdown)))
+            durationMs = durationMs, audit = audit(protectedMode, allowed, platform.settings().requireLockdown),
+            networkChoice = networkChoice))
     }
 
     private suspend fun report(

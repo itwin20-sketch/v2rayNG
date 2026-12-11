@@ -468,4 +468,22 @@
     <string name="relay_probe_probeoutbound">Не удалось подтвердить прокси-выход</string>
     <string name="relay_probe_proberoute">Не удалось подтвердить маршрут до проверочного HTTPS-адреса</string>
     <string name="relay_probe_probeinconclusive">HTTPS-проверка не дала однозначного результата</string>
+    <string name="relay_journal_wifi_rejected">Ожидание подтверждения восстановления отклонённой сети Wi-Fi</string>
+    <string name="relay_journal_wifi_losing">Android сообщил о потере Wi-Fi</string>
+    <string name="relay_journal_wifi_unvalidated">Android ещё не подтвердил доступность наблюдаемой сети Wi-Fi</string>
+    <string name="relay_journal_wifi_weak">Сигнал наблюдаемой сети Wi-Fi остаётся слабым</string>
+    <string name="relay_journal_wifi_suspended">Android приостановил наблюдаемую сеть Wi-Fi</string>
+    <string name="relay_journal_forced_mobile">Принудительный режим LTE/5G сохраняет мобильный профиль на Wi-Fi</string>
+    <string name="relay_journal_today">Сегодня</string>
+    <string name="relay_journal_yesterday">Вчера</string>
+    <string name="relay_journal_date">Выбрать дату</string>
+    <string name="relay_journal_week">Последние 7 дней</string>
+    <string name="relay_journal_all_period">Весь журнал</string>
+    <string name="relay_journal_all_events">Все события</string>
+    <string name="relay_journal_filter_network">Переключения сетей</string>
+    <string name="relay_journal_filter_reserve">Резервные подключения</string>
+    <string name="relay_journal_filter_error">Ошибки</string>
+    <string name="relay_journal_filter_settings">Настройки и режимы</string>
+    <string name="relay_journal_share">Поделиться TXT</string>
+    <string name="relay_journal_export_header">RELAY %1$s\nУстройство: %2$s\nAndroid: %3$s</string>
 </resources>

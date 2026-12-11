@@ -1,5 +1,32 @@
 package com.v2ray.ang.ui.mobile.main.component
 
+import java.time.format.FormatStyle
+import java.time.format.DateTimeFormatter
+import java.time.ZoneOffset
+import java.time.ZoneId
+import java.time.LocalDate
+import java.time.Instant
+import java.io.File
+import com.v2ray.ang.vm.selectJournalPeriod
+import com.v2ray.ang.vm.localDate
+import com.v2ray.ang.vm.journalText
+import com.v2ray.ang.vm.JournalPeriod
+import com.v2ray.ang.vm.JournalFilter
+import com.v2ray.ang.BuildConfig
+import androidx.core.content.FileProvider
+import androidx.core.content.ContextCompat
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DatePicker
+import androidx.compose.foundation.layout.Box
+import android.os.Build
+import android.content.res.Resources
+import android.content.IntentFilter
+import android.content.Intent
+import android.content.Context
+import android.content.ClipData
+import android.content.BroadcastReceiver
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -701,8 +728,7 @@ private fun SmartProfileOverview(
     val phase by SmartConnectStatus.phase.collectAsStateWithLifecycle()
     val revision by SmartJournal.revision.collectAsStateWithLifecycle()
     val last by produceState<SmartJournalEntry?>(null, revision) {
-        val entries = SmartJournal.read()
-        value = entries.firstOrNull()
+        value = SmartJournal.read(limit = 1).firstOrNull()
     }
     Column(Modifier.fillMaxWidth().glassSurface(palette, GlassCardShape).padding(horizontal = 10.dp, vertical = 6.dp)) {
         Text(stringResource(R.string.profile_current_network, stringResource(state.link.network.title())),
@@ -809,6 +835,7 @@ private fun ExcludedCountriesDialog(
     }
 }
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun SwitchJournalDialog(palette: GlassPalette, onClose: () -> Unit) {
     val context = LocalContext.current
@@ -816,83 +843,112 @@ private fun SwitchJournalDialog(palette: GlassPalette, onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
     val revision by SmartJournal.revision.collectAsStateWithLifecycle()
     val entries by produceState(emptyList<SmartJournalEntry>(), revision) { value = SmartJournal.read() }
+    var period by rememberSaveable { mutableStateOf(JournalPeriod.Today) }
+    var filter by rememberSaveable { mutableStateOf(JournalFilter.All) }
+    var selectedDay by rememberSaveable { mutableStateOf<Long?>(null) }
+    var chooseDate by rememberSaveable { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
-    val aliases = mutableMapOf<String, Int>()
-    fun server(id: String?) = id?.let { resources.getString(R.string.relay_journal_server,
-        aliases.getOrPut(it) { aliases.size + 1 }) } ?: "—"
+    var exporting by remember { mutableStateOf(false) }
+    var calendar by remember { mutableStateOf(journalCalendar()) }
+    DisposableEffect(context) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) { calendar = journalCalendar() }
+        }
+        val events = IntentFilter().apply {
+            addAction(Intent.ACTION_DATE_CHANGED)
+            addAction(Intent.ACTION_TIME_CHANGED)
+            addAction(Intent.ACTION_TIMEZONE_CHANGED)
+            addAction(Intent.ACTION_LOCALE_CHANGED)
+        }
+        ContextCompat.registerReceiver(context, receiver, events, ContextCompat.RECEIVER_NOT_EXPORTED)
+        onDispose { context.unregisterReceiver(receiver) }
+    }
+    val (zone, today) = calendar
+    val date = selectedDay?.let(LocalDate::ofEpochDay)
+    val periodEntries = remember(entries, period, date, calendar) {
+        selectJournalPeriod(entries, period, today, date, zone)
+    }
+    val grouped = remember(periodEntries, filter, zone) {
+        periodEntries.filter(filter::accepts).groupBy { it.localDate(zone) }
+    }
+    val aliases = remember(periodEntries) { journalAliases(periodEntries) }
+    val dateFormat = DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL).withLocale(resources.configuration.locales[0])
     val formatter = DateFormat.getDateTimeInstance()
-    val body = entries.joinToString("\n\n") { entry ->
-        val reason = entry.networkChoice?.label() ?: when (entry.reason) {
-            SmartProbe.Dns -> R.string.relay_sc_dns
-            SmartProbe.Server -> R.string.relay_sc_server
-            SmartProbe.Request -> R.string.relay_sc_request
-            else -> if (entry.to != null) R.string.relay_sc_handover else entry.event.label()
-        }
-        val refusal = when (entry.failure) {
-            com.v2ray.ang.vm.SmartJournalFailure.ProbeListener -> R.string.relay_probe_probelistener
-            com.v2ray.ang.vm.SmartJournalFailure.ProbeOutbound -> R.string.relay_probe_probeoutbound
-            com.v2ray.ang.vm.SmartJournalFailure.ProbeRoute -> R.string.relay_probe_proberoute
-            com.v2ray.ang.vm.SmartJournalFailure.ProbeInconclusive -> R.string.relay_probe_probeinconclusive
-            com.v2ray.ang.vm.SmartJournalFailure.Protection -> R.string.profile_protection_required
-            com.v2ray.ang.vm.SmartJournalFailure.Exhausted -> R.string.smart_event_exhausted
-            com.v2ray.ang.vm.SmartJournalFailure.NoNetwork -> R.string.smart_no_internet
-            com.v2ray.ang.vm.SmartJournalFailure.Launch -> R.string.relay_journal_launch_failure
-            com.v2ray.ang.vm.SmartJournalFailure.Cancelled -> R.string.relay_journal_cancelled
-            com.v2ray.ang.vm.SmartJournalFailure.Dns -> R.string.relay_sc_dns
-            com.v2ray.ang.vm.SmartJournalFailure.Server -> R.string.relay_sc_server
-            com.v2ray.ang.vm.SmartJournalFailure.Request -> R.string.relay_sc_request
-            com.v2ray.ang.vm.SmartJournalFailure.Paused -> R.string.relay_journal_block_paused
-            com.v2ray.ang.vm.SmartJournalFailure.ManualStop -> R.string.relay_journal_block_manual_stop
-            com.v2ray.ang.vm.SmartJournalFailure.Superseded -> R.string.relay_journal_block_superseded
-            com.v2ray.ang.vm.SmartJournalFailure.Stopping -> R.string.relay_journal_block_stopping
-            com.v2ray.ang.vm.SmartJournalFailure.MissingTunnel -> R.string.relay_journal_block_missing_tunnel
-            com.v2ray.ang.vm.SmartJournalFailure.ManualRestart -> R.string.relay_journal_block_manual_restart
-            com.v2ray.ang.vm.SmartJournalFailure.NoEligibleServer -> R.string.relay_journal_block_no_eligible_server
-            com.v2ray.ang.vm.SmartJournalFailure.TrustedWifi -> R.string.relay_journal_block_trusted_wifi
-            com.v2ray.ang.vm.SmartJournalFailure.SettingsChanged -> R.string.relay_journal_block_settings_changed
-            null -> null
-        }
-        val result = entry.checkStatusLabel() ?: entry.event.label()
-        fun network(value: ProfileNetwork?) = value?.let { resources.getString(it.title()) } ?: "—"
-        val validated = when (entry.validated) {
-            true -> resources.getString(R.string.relay_journal_validated)
-            false -> resources.getString(R.string.relay_journal_not_validated)
-            null -> "—"
-        }
-        val audit = entry.audit?.let {
-            fun status(value: Boolean?) = when (value) {
-                true -> resources.getString(R.string.relay_journal_validated)
-                false -> resources.getString(R.string.relay_journal_not_validated)
-                null -> "—"
+    fun export(share: Boolean) {
+        exporting = true
+        scope.launch {
+            try {
+                val text = withContext(Dispatchers.Default) {
+                    val header = resources.getString(R.string.relay_journal_export_header,
+                        BuildConfig.VERSION_NAME, Build.MODEL.cleanJournalMetadata(), Build.VERSION.RELEASE.cleanJournalMetadata())
+                    val exportFormatter = DateFormat.getDateTimeInstance()
+                    journalText(header, periodEntries, zone, dateFormat::format) {
+                        formatJournalEntry(resources, exportFormatter, aliases, it)
+                    }
+                }
+                if (share) shareJournalFile(context, text)
+                else com.v2ray.ang.util.Utils.setClipboard(context, text)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                android.widget.Toast.makeText(context, R.string.toast_failure, android.widget.Toast.LENGTH_SHORT).show()
+            } finally {
+                exporting = false
             }
-            fun mode(value: Boolean?) = when (value) {
-                true -> resources.getString(R.string.relay_journal_protected_mode)
-                false -> resources.getString(R.string.relay_journal_normal_mode)
-                null -> "—"
-            }
-            resources.getString(R.string.relay_journal_mode_sync, mode(it.savedProtectedMode), mode(it.protectedMode),
-                status(it.alwaysOn), status(it.lockdown), status(it.allowed))
         }
-        val text = resources.getString(R.string.relay_journal_entry, formatter.format(Date(entry.time)),
-            network(entry.previousNetwork), network(entry.network), network(entry.observedNetwork), validated,
-            entry.mode?.let { resources.getString(it.title()) } ?: "—",
-            server(entry.from), server(entry.to), server(entry.actual), resources.getString(reason),
-            resources.getString(result), refusal?.let(resources::getString) ?: "—",
-            entry.durationMs?.let { resources.getString(R.string.relay_journal_duration_ms, it) } ?: "—")
-        if (audit == null) text else "$text\n$audit"
     }
     ProfileDialog(stringResource(R.string.relay_switch_journal), palette, onClose) {
-        Text(body.ifEmpty { stringResource(R.string.smart_history_empty) },
-            Modifier.fillMaxWidth().heightIn(max = 320.dp).verticalScroll(rememberScrollState()),
-            color = palette.foreground, style = MaterialTheme.typography.bodySmall)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            TextButton(enabled = body.isNotEmpty(), onClick = { com.v2ray.ang.util.Utils.setClipboard(context, body) }) {
+            JournalMenu(
+                if (period == JournalPeriod.Date && date != null) dateFormat.format(date) else stringResource(period.label()),
+                JournalPeriod.entries, { stringResource(it.label()) }, Modifier.weight(1f),
+            ) {
+                if (it == JournalPeriod.Date) chooseDate = true else period = it
+            }
+            JournalMenu(stringResource(filter.label()), JournalFilter.entries, { stringResource(it.label()) },
+                Modifier.weight(1f)) { filter = it }
+        }
+        if (grouped.isEmpty()) {
+            Text(stringResource(R.string.smart_history_empty), color = palette.foreground, style = MaterialTheme.typography.bodySmall)
+        } else {
+            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 300.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                grouped.forEach { (day, rows) ->
+                    item { Text(dateFormat.format(day), color = palette.accent, style = MaterialTheme.typography.titleSmall) }
+                    items(rows) { entry ->
+                        Text(formatJournalEntry(resources, formatter, aliases, entry), color = palette.foreground,
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        }
+        val canExport = periodEntries.isNotEmpty() && !exporting
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            TextButton(enabled = canExport, onClick = { export(false) }, modifier = Modifier.weight(1f)) {
                 Text(stringResource(android.R.string.copy))
             }
-            TextButton(enabled = body.isNotEmpty(), onClick = { confirmClear = true }) {
+            TextButton(enabled = canExport, onClick = { export(true) }, modifier = Modifier.weight(1f)) {
+                Text(stringResource(R.string.relay_journal_share))
+            }
+            TextButton(enabled = entries.isNotEmpty(), onClick = { confirmClear = true }, modifier = Modifier.weight(1f)) {
                 Text(stringResource(R.string.action_clear))
             }
         }
+    }
+    if (chooseDate) {
+        val picker = rememberDatePickerState(initialSelectedDateMillis =
+            (date ?: today).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
+        DatePickerDialog(
+            onDismissRequest = { chooseDate = false },
+            confirmButton = {
+                TextButton(enabled = picker.selectedDateMillis != null, onClick = {
+                    selectedDay = picker.selectedDateMillis?.let { Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate().toEpochDay() }
+                    period = JournalPeriod.Date
+                    chooseDate = false
+                }) { Text(stringResource(android.R.string.ok)) }
+            },
+            dismissButton = { TextButton(onClick = { chooseDate = false }) { Text(stringResource(android.R.string.cancel)) } },
+        ) { DatePicker(picker) }
     }
     if (confirmClear) androidx.compose.material3.AlertDialog(
         onDismissRequest = { confirmClear = false },
@@ -904,6 +960,138 @@ private fun SwitchJournalDialog(palette: GlassPalette, onClose: () -> Unit) {
             Text(stringResource(android.R.string.cancel))
         } },
     )
+}
+
+@Composable
+private fun <T> JournalMenu(
+    title: String, options: List<T>, label: @Composable (T) -> String, modifier: Modifier, onSelect: (T) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Box(modifier) {
+        TextButton(onClick = { expanded = true }) { Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+        DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
+            options.forEach { option ->
+                DropdownMenuItem(text = { Text(label(option)) }, onClick = { expanded = false; onSelect(option) })
+            }
+        }
+    }
+}
+
+private fun JournalPeriod.label() = when (this) {
+    JournalPeriod.Today -> R.string.relay_journal_today
+    JournalPeriod.Yesterday -> R.string.relay_journal_yesterday
+    JournalPeriod.Date -> R.string.relay_journal_date
+    JournalPeriod.Week -> R.string.relay_journal_week
+    JournalPeriod.All -> R.string.relay_journal_all_period
+}
+
+private fun JournalFilter.label() = when (this) {
+    JournalFilter.All -> R.string.relay_journal_all_events
+    JournalFilter.Networks -> R.string.relay_journal_filter_network
+    JournalFilter.Reserves -> R.string.relay_journal_filter_reserve
+    JournalFilter.Errors -> R.string.relay_journal_filter_error
+    JournalFilter.Settings -> R.string.relay_journal_filter_settings
+}
+
+private fun journalCalendar(): Pair<ZoneId, LocalDate> =
+    ZoneId.systemDefault().let { it to LocalDate.now(it) }
+
+private fun String.cleanJournalMetadata(): String = filterNot(Char::isISOControl).take(100)
+
+private fun journalAliases(entries: List<SmartJournalEntry>): Map<String, Int> = buildMap {
+    entries.forEach { entry ->
+        listOfNotNull(entry.from, entry.to, entry.actual).forEach { id ->
+            if (id !in this) put(id, size + 1)
+        }
+    }
+}
+
+private suspend fun shareJournalFile(context: Context, text: String) {
+    val uri = withContext(Dispatchers.IO) {
+        val directory = File(context.cacheDir, "smart-journal").apply { mkdirs() }
+        val file = File.createTempFile("RELAY-Smart-Journal-", ".txt", directory)
+        try {
+            file.writeText(text, Charsets.UTF_8)
+            directory.listFiles()?.filter { it != file }?.sortedByDescending(File::lastModified)
+                ?.drop(3)?.forEach { it.delete() }
+            FileProvider.getUriForFile(context, "${context.packageName}.cache", file)
+        } catch (error: Exception) {
+            file.delete()
+            throw error
+        }
+    }
+    val title = context.getString(R.string.relay_journal_share)
+    val send = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_STREAM, uri)
+        clipData = ClipData.newUri(context.contentResolver, title, uri)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    context.startActivity(Intent.createChooser(send, title))
+}
+
+private fun formatJournalEntry(
+    resources: Resources, formatter: DateFormat, aliases: Map<String, Int>, entry: SmartJournalEntry,
+): String {
+    fun server(id: String?) = id?.let(aliases::get)?.let { resources.getString(R.string.relay_journal_server, it) } ?: "—"
+    val reason = entry.networkChoice?.label() ?: when (entry.reason) {
+        SmartProbe.Dns -> R.string.relay_sc_dns
+        SmartProbe.Server -> R.string.relay_sc_server
+        SmartProbe.Request -> R.string.relay_sc_request
+        else -> if (entry.to != null) R.string.relay_sc_handover else entry.event.label()
+    }
+    val refusal = when (entry.failure) {
+        com.v2ray.ang.vm.SmartJournalFailure.ProbeListener -> R.string.relay_probe_probelistener
+        com.v2ray.ang.vm.SmartJournalFailure.ProbeOutbound -> R.string.relay_probe_probeoutbound
+        com.v2ray.ang.vm.SmartJournalFailure.ProbeRoute -> R.string.relay_probe_proberoute
+        com.v2ray.ang.vm.SmartJournalFailure.ProbeInconclusive -> R.string.relay_probe_probeinconclusive
+        com.v2ray.ang.vm.SmartJournalFailure.Protection -> R.string.profile_protection_required
+        com.v2ray.ang.vm.SmartJournalFailure.Exhausted -> R.string.smart_event_exhausted
+        com.v2ray.ang.vm.SmartJournalFailure.NoNetwork -> R.string.smart_no_internet
+        com.v2ray.ang.vm.SmartJournalFailure.Launch -> R.string.relay_journal_launch_failure
+        com.v2ray.ang.vm.SmartJournalFailure.Cancelled -> R.string.relay_journal_cancelled
+        com.v2ray.ang.vm.SmartJournalFailure.Dns -> R.string.relay_sc_dns
+        com.v2ray.ang.vm.SmartJournalFailure.Server -> R.string.relay_sc_server
+        com.v2ray.ang.vm.SmartJournalFailure.Request -> R.string.relay_sc_request
+        com.v2ray.ang.vm.SmartJournalFailure.Paused -> R.string.relay_journal_block_paused
+        com.v2ray.ang.vm.SmartJournalFailure.ManualStop -> R.string.relay_journal_block_manual_stop
+        com.v2ray.ang.vm.SmartJournalFailure.Superseded -> R.string.relay_journal_block_superseded
+        com.v2ray.ang.vm.SmartJournalFailure.Stopping -> R.string.relay_journal_block_stopping
+        com.v2ray.ang.vm.SmartJournalFailure.MissingTunnel -> R.string.relay_journal_block_missing_tunnel
+        com.v2ray.ang.vm.SmartJournalFailure.ManualRestart -> R.string.relay_journal_block_manual_restart
+        com.v2ray.ang.vm.SmartJournalFailure.NoEligibleServer -> R.string.relay_journal_block_no_eligible_server
+        com.v2ray.ang.vm.SmartJournalFailure.TrustedWifi -> R.string.relay_journal_block_trusted_wifi
+        com.v2ray.ang.vm.SmartJournalFailure.SettingsChanged -> R.string.relay_journal_block_settings_changed
+        null -> null
+    }
+    val result = entry.checkStatusLabel() ?: entry.event.label()
+    fun network(value: ProfileNetwork?) = value?.let { resources.getString(it.title()) } ?: "—"
+    val validated = when (entry.validated) {
+        true -> resources.getString(R.string.relay_journal_validated)
+        false -> resources.getString(R.string.relay_journal_not_validated)
+        null -> "—"
+    }
+    val audit = entry.audit?.let {
+        fun status(value: Boolean?) = when (value) {
+            true -> resources.getString(R.string.relay_journal_validated)
+            false -> resources.getString(R.string.relay_journal_not_validated)
+            null -> "—"
+        }
+        fun mode(value: Boolean?) = when (value) {
+            true -> resources.getString(R.string.relay_journal_protected_mode)
+            false -> resources.getString(R.string.relay_journal_normal_mode)
+            null -> "—"
+        }
+        resources.getString(R.string.relay_journal_mode_sync, mode(it.savedProtectedMode), mode(it.protectedMode),
+            status(it.alwaysOn), status(it.lockdown), status(it.allowed))
+    }
+    val text = resources.getString(R.string.relay_journal_entry, formatter.format(Date(entry.time)),
+        network(entry.previousNetwork), network(entry.network), network(entry.observedNetwork), validated,
+        entry.mode?.let { resources.getString(it.title()) } ?: "—",
+        server(entry.from), server(entry.to), server(entry.actual), resources.getString(reason),
+        resources.getString(result), refusal?.let(resources::getString) ?: "—",
+        entry.durationMs?.let { resources.getString(R.string.relay_journal_duration_ms, it) } ?: "—")
+    return if (audit == null) text else "$text\n$audit"
 }
 
 @Composable

@@ -65,17 +65,21 @@ internal enum class SmartJournalFailure {
 }
 
 internal object SmartJournal {
-    private const val MAX_ENTRIES = 60
+    internal const val MAX_ENTRIES = 512
+    private const val RETENTION_MS = 14 * 24 * 60 * 60 * 1000L
     private val version = MutableStateFlow(0)
     private val storage = Mutex()
     val revision = version.asStateFlow()
     fun refresh() { version.update { it + 1 } }
 
-    suspend fun read(): List<SmartJournalEntry> = withContext(Dispatchers.IO) { readStored() }
+    suspend fun read(limit: Int = MAX_ENTRIES): List<SmartJournalEntry> = withContext(Dispatchers.IO) { readStored(limit) }
 
     suspend fun append(entry: SmartJournalEntry) = withContext(Dispatchers.IO) {
         storage.withLock {
-            write { raw -> (listOf(entry) + readStored(raw)).take(MAX_ENTRIES).joinToString("\n", transform = ::encodeEntry) }
+            write { raw ->
+                val now = System.currentTimeMillis()
+                (sequenceOf(encodeEntry(entry)) + retainedRows(raw, now)).take(MAX_ENTRIES).joinToString("\n")
+            }
         }
     }
 
@@ -114,9 +118,16 @@ internal object SmartJournal {
         }
     }
 
-    private fun readStored(raw: String = MmkvManager.decodeSettingsString(AppConfig.PREF_SMART_JOURNAL).orEmpty()) = raw
-        .lineSequence().take(MAX_ENTRIES).mapNotNull(::decodeEntry)
-        .filter { it.time >= System.currentTimeMillis() - com.v2ray.ang.ui.mobile.doctor.DOCTOR_RETENTION_MS }.toList()
+    private fun retainedRows(raw: String, now: Long) = raw.lineSequence().filter {
+        it.substringBefore('|').toLongOrNull()?.let { time -> time >= now - RETENTION_MS } == true
+    }
+
+    internal fun decodeStored(raw: String, now: Long, limit: Int = MAX_ENTRIES): List<SmartJournalEntry> =
+        retainedRows(raw, now).mapNotNull(::decodeEntry).take(limit.coerceIn(0, MAX_ENTRIES)).toList()
+
+    private fun readStored(limit: Int) = decodeStored(
+        MmkvManager.decodeSettingsString(AppConfig.PREF_SMART_JOURNAL).orEmpty(), System.currentTimeMillis(), limit,
+    )
 }
 
 internal fun SmartJournalEntry.checkStatusLabel(): Int? = when {
@@ -170,5 +181,11 @@ internal fun PhysicalChoice.label(): Int = when (this) {
     PhysicalChoice.StabilizingWifi -> R.string.relay_network_stabilizing_wifi
     PhysicalChoice.ConfirmedWifiFailure -> R.string.relay_network_wifi_failed
     PhysicalChoice.StableWifiReturn -> R.string.relay_network_wifi_return
+    PhysicalChoice.WifiRejected -> R.string.relay_journal_wifi_rejected
+    PhysicalChoice.WifiLosing -> R.string.relay_journal_wifi_losing
+    PhysicalChoice.WifiUnvalidated -> R.string.relay_journal_wifi_unvalidated
+    PhysicalChoice.WifiWeak -> R.string.relay_journal_wifi_weak
+    PhysicalChoice.WifiSuspended -> R.string.relay_journal_wifi_suspended
+    PhysicalChoice.ForcedMobile -> R.string.relay_journal_forced_mobile
     PhysicalChoice.AndroidDefaultsToMobile -> R.string.relay_network_android_mobile
 }

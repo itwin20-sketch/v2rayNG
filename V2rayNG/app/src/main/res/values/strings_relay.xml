@@ -466,4 +466,22 @@
     <string name="relay_probe_probeoutbound">Proxy outbound could not be verified</string>
     <string name="relay_probe_proberoute">Routing to the HTTPS test endpoint could not be verified</string>
     <string name="relay_probe_probeinconclusive">HTTPS check was inconclusive</string>
+    <string name="relay_journal_wifi_rejected">Waiting for confirmation that rejected Wi-Fi has recovered</string>
+    <string name="relay_journal_wifi_losing">Android reported that Wi-Fi was being lost</string>
+    <string name="relay_journal_wifi_unvalidated">Android has not validated the observed Wi-Fi</string>
+    <string name="relay_journal_wifi_weak">Observed Wi-Fi signal is still weak</string>
+    <string name="relay_journal_wifi_suspended">Android suspended the observed Wi-Fi</string>
+    <string name="relay_journal_forced_mobile">Forced LTE/5G mode keeps the mobile profile on Wi-Fi</string>
+    <string name="relay_journal_today">Today</string>
+    <string name="relay_journal_yesterday">Yesterday</string>
+    <string name="relay_journal_date">Choose date</string>
+    <string name="relay_journal_week">Last 7 days</string>
+    <string name="relay_journal_all_period">Entire journal</string>
+    <string name="relay_journal_all_events">All events</string>
+    <string name="relay_journal_filter_network">Network switches</string>
+    <string name="relay_journal_filter_reserve">Reserve connections</string>
+    <string name="relay_journal_filter_error">Errors</string>
+    <string name="relay_journal_filter_settings">Settings and modes</string>
+    <string name="relay_journal_share">Share TXT</string>
+    <string name="relay_journal_export_header">RELAY %1$s\nDevice: %2$s\nAndroid: %3$s</string>
 </resources>

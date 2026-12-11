@@ -486,7 +486,12 @@ object CoreServiceManager {
             },
             onHandover = { reloadCore(monitor) },
             onPhysicalEvent = { event ->
-                if (session != null && smartSession === session) session.physicalEvents.trySend(event)
+                if (session != null && smartSession === session) {
+                    val ssid = if (event.current == ProfileNetwork.Wifi) {
+                        event.selectedCapabilities?.let { readWifiName(service, it) }
+                    } else null
+                    session.physicalEvents.trySend(event.copy(selectedCapabilities = null, selectedSsid = ssid))
+                }
             },
             physicalLink = session?.let { owner ->
                 { network, capabilities ->

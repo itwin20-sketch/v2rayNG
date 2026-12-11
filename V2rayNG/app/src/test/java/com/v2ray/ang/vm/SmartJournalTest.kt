@@ -13,6 +13,59 @@ import org.junit.jupiter.api.Test
 
 class SmartJournalTest {
     @Test
+    fun `periods follow the device local date at midnight and the week boundary`() {
+        val zone = java.time.ZoneId.of("Europe/Paris")
+        val today = java.time.LocalDate.of(2026, 12, 11)
+        val midnight = today.atStartOfDay(zone).toInstant().toEpochMilli()
+        val newest = SmartJournalEntry(midnight, SmartEvent.SettingsApplied)
+        val yesterday = SmartJournalEntry(midnight - 1, SmartEvent.SwitchedWifi)
+        val weekStart = SmartJournalEntry(today.minusDays(6).atStartOfDay(zone).toInstant().toEpochMilli(), SmartEvent.Reserve)
+        val older = SmartJournalEntry(weekStart.time - 1, SmartEvent.RetryFailed)
+        val entries = listOf(newest, yesterday, weekStart, older)
+        fun select(period: JournalPeriod, day: java.time.LocalDate? = null) =
+            selectJournalPeriod(entries, period, today, day, zone)
+        assertEquals(listOf(newest), select(JournalPeriod.Today))
+        assertEquals(listOf(yesterday), select(JournalPeriod.Yesterday))
+        assertEquals(listOf(weekStart), select(JournalPeriod.Date, today.minusDays(6)))
+        assertEquals(entries.take(3), select(JournalPeriod.Week))
+        assertEquals(entries, select(JournalPeriod.All))
+        assertEquals(listOf(newest), entries.filter(JournalFilter.Settings::accepts))
+        assertEquals(listOf(older), entries.filter(JournalFilter.Errors::accepts))
+        assertEquals(listOf(weekStart), entries.filter(JournalFilter.Reserves::accepts))
+        assertEquals(listOf(yesterday), entries.filter(JournalFilter.Networks::accepts))
+        assertEquals(listOf(newest), selectJournalPeriod(
+            entries, JournalPeriod.Yesterday, today.plusDays(1), null, zone,
+        ))
+        assertEquals(emptyList<SmartJournalEntry>(), selectJournalPeriod(
+            entries, JournalPeriod.Today, today, null, java.time.ZoneOffset.UTC,
+        ))
+    }
+
+    @Test
+    fun `serialized legacy rows survive reopening and full period export ignores viewport and filter`() {
+        val now = 1_800_000_000_000
+        val rawLegacy = "${now - 1000}|SwitchedWifi||legacy-private-guid"
+        val expired = "${now - 15L * 24 * 60 * 60 * 1000}|Attempt"
+        val entries = List(SmartJournal.MAX_ENTRIES - 1) { index ->
+            SmartJournalEntry(now - index, SmartEvent.NetworkChoice, actual = "private-guid",
+                networkChoice = com.v2ray.ang.service.PhysicalChoice.WifiRejected)
+        }
+        val raw = entries.joinToString("\n", transform = SmartJournal::encodeEntry) + "\n$expired\n$rawLegacy"
+        val decoded = SmartJournal.decodeStored(raw, now)
+        assertEquals(SmartJournal.MAX_ENTRIES, decoded.size)
+        assertEquals("legacy-private-guid", decoded.last().from)
+        assertEquals(decoded, SmartJournal.decodeStored(raw, now + 1000))
+        assertEquals(1, SmartJournal.decodeStored(raw, now, limit = 1).size)
+        val zone = java.time.ZoneOffset.UTC
+        val chosen = selectJournalPeriod(decoded, JournalPeriod.All,
+            java.time.Instant.ofEpochMilli(now).atZone(zone).toLocalDate(), null, zone)
+        val text = journalText("RELAY 2.0.4", chosen, zone, java.time.LocalDate::toString) { "row ${it.time}" }
+        assertEquals(SmartJournal.MAX_ENTRIES, text.lineSequence().count { it.startsWith("row ") })
+        assertFalse(text.contains("private-guid"))
+        assertEquals(SmartJournal.MAX_ENTRIES, SmartJournal.decodeStored(raw + "\n$rawLegacy", now).size)
+    }
+
+    @Test
     fun `indicator uses confirmed checks only for the matching VPN session`() {
         val session = com.v2ray.ang.dto.VpnSession("lte", 100L)
         val state = com.v2ray.ang.ui.mobile.main.MainUiState(
