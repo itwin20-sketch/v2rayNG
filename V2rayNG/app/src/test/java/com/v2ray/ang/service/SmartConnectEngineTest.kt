@@ -82,6 +82,25 @@ class SmartConnectEngineTest {
     }
 
     @Test
+    fun `new validated default hint clears losing even when the alternate was never rejected`() {
+        var clock = 0L
+        val upstreams = PhysicalUpstreams<String, Unit> { clock }
+        val wifi = PhysicalCandidate(ProfileNetwork.Wifi, true, Unit)
+        upstreams.update("first", wifi)
+        upstreams.update("lte", PhysicalCandidate(ProfileNetwork.Mobile, true, Unit))
+        upstreams.confirmWifiFailure("first")
+        upstreams.update("alternate", wifi)
+        upstreams.losing("alternate")
+        upstreams.remove("first")
+        assertEquals(PhysicalChoice.WifiLosing, upstreams.choice)
+        upstreams.defaultWifiRecovered("alternate")
+        assertEquals(12_000L, upstreams.reconsiderAt)
+        clock = 12_000L
+        upstreams.reconsider()
+        assertEquals("alternate", upstreams.selected)
+    }
+
+    @Test
     fun `wifi with a fluctuating signal cannot return before it stabilizes`() {
         var clock = 0L
         val upstreams = PhysicalUpstreams<String, Unit> { clock }
@@ -90,7 +109,7 @@ class SmartConnectEngineTest {
         upstreams.update("lte", PhysicalCandidate(ProfileNetwork.Mobile, true, Unit))
         assertTrue(upstreams.confirmWifiFailure("wifi"))
         upstreams.update("wifi", wifi(-75))
-        assertEquals(PhysicalChoice.WaitingWifiRecovery, upstreams.choice)
+        assertEquals(PhysicalChoice.WifiWeak, upstreams.choice)
         upstreams.update("wifi", wifi(-65))
         assertEquals(12_000L, upstreams.reconsiderAt)
         clock = 9_000L

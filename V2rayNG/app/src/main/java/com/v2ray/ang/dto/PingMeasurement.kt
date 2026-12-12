@@ -47,6 +47,7 @@ internal fun ProfileItem.supportsTcpPing(): Boolean {
 
 data class PingHistorySample(val at: Long, val delayMillis: Long)
 
+internal const val PING_FRESHNESS_WINDOW = 86_400_000L
 internal const val PING_HISTORY_WINDOW = 7 * 86_400_000L
 
 internal fun retainPingHistory(history: List<PingHistorySample>, now: Long): List<PingHistorySample> =
@@ -62,7 +63,7 @@ data class PingMeasurement(
     val failure: PingFailure? = null,
     val history: List<PingHistorySample>? = null,
 ) {
-    fun isStale(now: Long): Boolean = failedOnce || now - measuredAt >= 86_400_000L || now < measuredAt
+    fun isStale(now: Long): Boolean = failedOnce || now - measuredAt >= PING_FRESHNESS_WINDOW || now < measuredAt
 
     companion object {
         internal fun key(network: String, method: PingMethod): String = "$network:${method.name}"

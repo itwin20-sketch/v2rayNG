@@ -2,6 +2,7 @@ package com.v2ray.ang.handler
 
 import com.google.gson.JsonParser
 import com.v2ray.ang.dto.DoctorEgress
+import com.v2ray.ang.vm.SmartProbeStage
 import java.net.Inet4Address
 import java.net.Inet6Address
 import kotlinx.coroutines.async
@@ -65,6 +66,58 @@ internal class ServiceCheckTransport(
             val (issue, code) = classify(error, resolver = false)
             unavailable(issue, code)
         }
+    }
+
+    /** One HTTPS request. The mixed listener receives the fixed hostname and handles its DNS. */
+    suspend fun checkSmartHttps(onStage: (SmartProbeStage) -> Unit): com.v2ray.ang.dto.DoctorSample? {
+        val request = Request.Builder().url(com.v2ray.ang.AppConfig.DELAY_TEST_URL).build()
+        val host = com.v2ray.ang.core.SMART_HTTPS_HOST
+        if (!request.url.isHttps || request.url.host != host || request.url.port != 443) return null
+        val start = System.nanoTime()
+        return try {
+            fixedHttpsClient.fetch(request) { response ->
+                when (response.code) {
+                    200, 204 -> com.v2ray.ang.dto.DoctorSample(System.currentTimeMillis(),
+                        latency = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start))
+                    in 300..399 -> {
+                        onStage(SmartProbeStage.Redirect)
+                        null
+                    }
+                    else -> com.v2ray.ang.dto.DoctorSample(System.currentTimeMillis(),
+                        failure = com.v2ray.ang.dto.ProbeFailure.Other, stage = com.v2ray.ang.dto.DoctorStage.Https)
+                }
+            }
+        } catch (error: IOException) {
+            val (issue, status) = classify(error, resolver = false)
+            onStage(when (issue) {
+                ServiceIssue.Proxy -> smartProxyProbeStage(status)
+                ServiceIssue.Dns -> SmartProbeStage.Dns
+                ServiceIssue.Tcp -> SmartProbeStage.Tcp
+                ServiceIssue.Tls -> SmartProbeStage.Tls
+                ServiceIssue.Timeout -> SmartProbeStage.Timeout
+                else -> SmartProbeStage.Transport
+            })
+            val failure = when (issue) {
+                ServiceIssue.Proxy -> if (status in setOf(502, 503, 504)) com.v2ray.ang.dto.ProbeFailure.Other else return null
+                ServiceIssue.Dns -> com.v2ray.ang.dto.ProbeFailure.Dns
+                ServiceIssue.Tls -> com.v2ray.ang.dto.ProbeFailure.Tls
+                ServiceIssue.Timeout -> com.v2ray.ang.dto.ProbeFailure.Timeout
+                else -> com.v2ray.ang.dto.ProbeFailure.Other
+            }
+            com.v2ray.ang.dto.DoctorSample(System.currentTimeMillis(), failure = failure)
+        }
+    }
+
+    private val fixedHttpsClient by lazy {
+        client.newBuilder()
+            .socketFactory(LoopbackTunnelFactory(proxyPort, proxyAuthorization, com.v2ray.ang.core.SMART_HTTPS_HOST))
+            .dns { requested ->
+                if (requested != com.v2ray.ang.core.SMART_HTTPS_HOST) throw UnknownHostException()
+                // An address is required by OkHttp. The socket dials only loopback and sends the hostname.
+                listOf(InetAddress.getByAddress(byteArrayOf(8, 8, 8, 8)))
+            }
+            .retryOnConnectionFailure(false)
+            .build()
     }
 
     /** Each request uses the same authenticated loopback-only transport as the service catalog. */
@@ -200,6 +253,12 @@ private suspend fun <T> OkHttpClient.fetch(request: Request, read: (Response) ->
         })
     }
 
+internal fun smartProxyProbeStage(status: Int?): SmartProbeStage = when (status) {
+    null -> SmartProbeStage.LocalProxy
+    407 -> SmartProbeStage.ProxyAuthentication
+    else -> SmartProbeStage.ProxyRejected
+}
+
 private val numericIp = Regex("[0-9a-fA-F:.]+")
 
 /** Accept only public candidates, then dial that exact address to prevent rebinding. */
@@ -234,12 +293,20 @@ internal fun publicDnsAddress(text: String): InetAddress? {
 
 private class LoopbackProxyException(val status: Int? = null) : IOException("Local VPN proxy unavailable")
 
-internal class LoopbackTunnelFactory(private val proxyPort: Int, private val authorization: String?) : SocketFactory() {
+internal class LoopbackTunnelFactory(
+    private val proxyPort: Int,
+    private val authorization: String?,
+    private val fixedHost: String? = null,
+) : SocketFactory() {
     override fun createSocket(): Socket = object : Socket(Proxy.NO_PROXY) {
         override fun connect(endpoint: SocketAddress?, timeout: Int) {
             val destination = endpoint as? InetSocketAddress ?: throw LoopbackProxyException()
             val address = destination.address?.hostAddress ?: throw LoopbackProxyException()
-            val authority = if (':' in address) "[$address]:443" else "$address:443"
+            val authority = when {
+                fixedHost != null -> "$fixedHost:443"
+                ':' in address -> "[$address]:443"
+                else -> "$address:443"
+            }
             if (proxyPort !in 1..65535 || destination.port != 443 ||
                 publicDnsAddress(address) == null
             ) throw LoopbackProxyException()

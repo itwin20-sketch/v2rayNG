@@ -1,12 +1,14 @@
 package com.v2ray.ang.ui.mobile.main
 
+internal const val MAX_SMART_ATTEMPTS = ConnectionProfilesStorage.MAX_RESERVES + 1
+
 internal data class SmartOptions(
     val enabled: Boolean = false,
     val intervalSeconds: Int = 45,
     val maxAttempts: Int = 3,
     val saveBattery: Boolean = true,
 ) {
-    fun normalized() = copy(intervalSeconds = intervalSeconds.coerceIn(15, 300), maxAttempts = maxAttempts.coerceIn(1, 8))
+    fun normalized() = copy(intervalSeconds = intervalSeconds.coerceIn(15, 300), maxAttempts = maxAttempts.coerceIn(1, MAX_SMART_ATTEMPTS))
 
     fun intervalMillis(systemSaver: Boolean): Long {
         val seconds = normalized().intervalSeconds
@@ -16,7 +18,7 @@ internal data class SmartOptions(
 
 internal enum class SmartProbe { Healthy, Dns, Server, Request }
 internal enum class SmartPhase { Unstable, Recovering, CheckingPrimary, Reserve, NoInternet, ProtectionRequired, Error }
-internal enum class SmartEvent { Outage, Recovered, Reserve, Protection, Exhausted, NoNetwork, Handover, Restored, RetryFailed, Attempt, StartedUnverified, CheckingPrimary, SwitchedWifi, SwitchedMobile, ReserveConnected, NetworkAvailable, NetworkLost, NetworkCapabilities, NetworkMonitorFailed, SettingsReceived, SettingsApplied, NetworkLosing, NetworkChoice, WifiHealthUnknown }
+internal enum class SmartEvent { Outage, Recovered, Reserve, Protection, Exhausted, NoNetwork, Handover, Restored, RetryFailed, Attempt, StartedUnverified, CheckingPrimary, SwitchedWifi, SwitchedMobile, ReserveConnected, NetworkAvailable, NetworkLost, NetworkCapabilities, NetworkMonitorFailed, SettingsReceived, SettingsApplied, NetworkLosing, NetworkChoice, WifiHealthUnknown, ModeSaved }
 
 internal sealed interface RecoveryAction {
     data object Offline : RecoveryAction

@@ -28,13 +28,12 @@ RELAY — личный бесплатный некоммерческий open-so
 ## Техническая информация
 
 - [Релизы RELAY](https://github.com/itwin20-sketch/v2rayNG/releases)
-- [Релиз 2.0.3, примечания и контрольная сумма SHA-256](https://github.com/itwin20-sketch/v2rayNG/releases/tag/relay-v2.0.3)
-- [Исходники версии 2.0.3](https://github.com/itwin20-sketch/v2rayNG/tree/relay-v2.0.3)
-- [Ветка разработки версии 2.0.3](https://github.com/itwin20-sketch/v2rayNG/tree/feature/relay-v2.0.3-smart-ping-performance)
+- [Релиз 2.0.4, примечания и контрольная сумма SHA-256](https://github.com/itwin20-sketch/v2rayNG/releases/tag/relay-v2.0.4)
+- [Исходники версии 2.0.4](https://github.com/itwin20-sketch/v2rayNG/tree/relay-v2.0.4)
 
-Последний проверенный опубликованный релиз: **2.0.3 — Smart Ping Performance**, ARM64, пакет `com.v2ray.ang.glass`, код версии `4000811`.
+Последний проверенный опубликованный релиз: **2.0.4 — Smart Efficiency**, ARM64, пакет `com.v2ray.ang.glass`, код версии `4000820`.
 
-Ветка `master` содержит актуальный код RELAY на базе стабильной версии 2.0.3. Каждый опубликованный APK связан с соответствующим тегом релиза.
+Ветка `master` содержит актуальный код RELAY на базе стабильной версии 2.0.4. Каждый опубликованный APK связан с соответствующим тегом релиза.
 
 [Скриншоты приложения](docs/screenshots/README.md) · [Сопровождение веток, релизов и OTA](docs/repository-maintenance.md)
 
@@ -64,6 +63,7 @@ Smart Update Fix проверяет дополнительный источни�
 | 2.0.1 | Smart Catalog Fix |
 | 2.0.2 | Smart Category Fix |
 | 2.0.3 | Smart Ping Performance |
+| 2.0.4 | Smart Efficiency |
 
 VPN Doctor и Smart Lock отложены до отдельного согласования. Quick Profiles, Smart History, отдельный Smart DNS и Delta Update исключены из обязательного плана.
 
@@ -82,11 +82,11 @@ RELAY is an independent, free, non-commercial, open-source Android client derive
 Features include network-specific Wi-Fi and mobile profiles, Smart Connect, Smart Backup, connection diagnostics, routing, customizable appearance, widgets and connection controls. Smart Ping 2.0 separates TCP and proxy results, keeps Wi-Fi and cellular history separate, and adds Connection Score and reliability sorting. The update banner reports download progress, speed, and estimated time remaining. VPN Doctor 2.0 labels probe routes and provides an anonymized report.
 
 - [Release notes and published versions](https://github.com/itwin20-sketch/v2rayNG/releases)
-- [Source for version 2.0.3](https://github.com/itwin20-sketch/v2rayNG/tree/relay-v2.0.3)
+- [Source for version 2.0.4](https://github.com/itwin20-sketch/v2rayNG/tree/relay-v2.0.4)
 - [Changelog](CHANGELOG.md)
 - [Screenshots](docs/screenshots/README.md) · [Repository and OTA maintenance](docs/repository-maintenance.md)
 
-The current stable release is 2.0.3 Smart Ping Performance (ARM64, version code 4000811). OTA is available from 2.0.2. The stable release uses the same APK as the tested Preview. Battery testing is ongoing.
+The current stable release is 2.0.4 Smart Efficiency (ARM64, version code 4000820). OTA is available from 2.0.3. Preview 8 users can install the stable APK manually. Battery testing is ongoing.
 
 VPN Doctor remains unverified on some configurations. New Smart Lock activation is unavailable. Cross-device backup restoration is not yet fully verified.
 

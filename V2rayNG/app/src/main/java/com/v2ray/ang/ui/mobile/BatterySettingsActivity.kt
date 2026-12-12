@@ -41,7 +41,11 @@ import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.handler.BatteryReadiness
 import com.v2ray.ang.handler.BatteryStatus
-import com.v2ray.ang.ui.mobile.base.BaseComponentActivity
+import androidx.activity.viewModels
+import com.v2ray.ang.ui.mobile.base.DockedSectionActivity
+import com.v2ray.ang.ui.mobile.main.component.MainSection
+import com.v2ray.ang.ui.mobile.main.component.SmartConnectBatterySettings
+import com.v2ray.ang.vm.ConnectionProfilesViewModel
 import com.v2ray.ang.ui.mobile.compose.AppTopBar
 import com.v2ray.ang.ui.mobile.compose.GlassCardShape
 import com.v2ray.ang.ui.mobile.compose.LocalDarkTheme
@@ -49,14 +53,19 @@ import com.v2ray.ang.ui.mobile.compose.NavigationBarsSpacer
 import com.v2ray.ang.ui.mobile.compose.glassPalette
 import com.v2ray.ang.util.LogUtil
 
-internal enum class BatterySettingsTarget { Optimization, App, Saver, Notifications, Vpn }
+internal enum class BatterySettingsTarget { Optimization, App, Saver, Notifications }
 
 internal fun <T> openFirstBatterySetting(candidates: Iterable<T>, open: (T) -> Boolean): Boolean =
     candidates.any(open)
 
-class BatterySettingsActivity : BaseComponentActivity() {
+class BatterySettingsActivity : DockedSectionActivity() {
+    override val mainSection = MainSection.Settings
+    private val profiles by viewModels<ConnectionProfilesViewModel> {
+        ConnectionProfilesViewModel.Factory(application, connectionViewModel, editorOnly = true)
+    }
+
     @Composable
-    override fun ScreenContent() {
+    override fun SectionContent() {
         val context = LocalContext.current
         val lifecycle = LocalLifecycleOwner.current.lifecycle
         var status by remember { mutableStateOf(BatteryStatus()) }
@@ -64,7 +73,6 @@ class BatterySettingsActivity : BaseComponentActivity() {
         LaunchedEffect(lifecycle) {
             lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 status = BatteryStatus.readDevice(context)
-                status = status.copy(vpn = BatteryStatus.readVpn(context))
             }
         }
         val open: (BatterySettingsTarget) -> Unit = { missingScreen = !openSettings(context, it) }
@@ -75,6 +83,7 @@ class BatterySettingsActivity : BaseComponentActivity() {
                 Modifier.fillMaxSize().padding(padding).padding(horizontal = 12.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
+                SmartConnectBatterySettings(profiles)
                 Text(stringResource(R.string.relay_battery_intro), color = palette.secondary,
                     style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 4.dp))
                 if (missingScreen) {
@@ -96,14 +105,6 @@ class BatterySettingsActivity : BaseComponentActivity() {
                 BatteryCard(R.string.relay_battery_notifications, status.notifications, favorable = true,
                     R.string.relay_battery_notifications_info, R.string.relay_battery_open_settings) {
                     open(BatterySettingsTarget.Notifications)
-                }
-                val vpnExplanation = if (status.vpn == null) R.string.relay_battery_vpn_unknown
-                    else R.string.relay_battery_always_info
-                BatteryCard(R.string.relay_battery_always, status.vpn?.alwaysOn, favorable = true,
-                    vpnExplanation, R.string.title_system_vpn_settings) { open(BatterySettingsTarget.Vpn) }
-                BatteryCard(R.string.relay_battery_lockdown, status.vpn?.lockdown, favorable = true,
-                    R.string.relay_battery_lockdown_info, R.string.title_system_vpn_settings) {
-                    open(BatterySettingsTarget.Vpn)
                 }
                 if (Build.MANUFACTURER.equals("samsung", ignoreCase = true)) {
                     Surface(shape = GlassCardShape, color = palette.surfaceTop) {
@@ -133,7 +134,6 @@ class BatterySettingsActivity : BaseComponentActivity() {
                 listOf(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                     .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName), details)
             } else listOf(details)
-            BatterySettingsTarget.Vpn -> listOf(Intent(Settings.ACTION_VPN_SETTINGS))
         }
         return openFirstBatterySetting(candidates) { intent ->
             try {

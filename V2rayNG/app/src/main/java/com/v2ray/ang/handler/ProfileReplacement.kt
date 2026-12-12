@@ -11,11 +11,19 @@ internal object ProfileReplacement {
         return added.asReversed() + existing
     }
 
-    fun sameRawPayload(previous: String?, incoming: String?): Boolean {
+    fun sameRawPayload(previous: String?, incoming: String?, ignoreRemarks: Boolean = false): Boolean {
         if (previous == incoming) return true
         if (previous == null || incoming == null) return false
         if (!previous.trimStart().startsWith('{') || !incoming.trimStart().startsWith('{')) return false
-        return runCatching { JsonParser.parseString(previous) == JsonParser.parseString(incoming) }.getOrDefault(false)
+        return runCatching {
+            val old = JsonParser.parseString(previous).asJsonObject
+            val fresh = JsonParser.parseString(incoming).asJsonObject
+            if (ignoreRemarks) {
+                old.remove("remarks")
+                fresh.remove("remarks")
+            }
+            old == fresh
+        }.getOrDefault(false)
     }
 
 
@@ -31,16 +39,30 @@ internal object ProfileReplacement {
                 oldByPayload.getOrPut(profile.copy(addedTime = 0)) { mutableListOf() }.add(guid)
             }
         }
-        return buildMap {
-            incoming.forEach { (guid, profile) ->
-                val matches = oldByPayload[profile.copy(addedTime = 0)]
-                val match = matches?.firstOrNull { rawMatches(it, guid) }
-                if (match != null) {
-                    put(guid, match)
-                    matches.remove(match)
-                }
+        val matchesByIncoming = mutableMapOf<String, String>()
+        incoming.forEach { (guid, profile) ->
+            val matches = oldByPayload[profile.copy(addedTime = 0)]
+            val match = matches?.firstOrNull { rawMatches(it, guid) }
+            if (match != null) {
+                matchesByIncoming[guid] = match
+                matches.remove(match)
             }
         }
+        if (previous.isEmpty() || matchesByIncoming.size == incoming.size) return matchesByIncoming
+
+        // Require uniqueness across the whole subscription, including profiles matched by name.
+        val oldByConnection = previous.entries.filter { it.value?.configType?.isGroupType() == false }
+            .groupBy { it.value?.copy(addedTime = 0, remarks = "") }
+        val incomingByConnection = incoming.entries.groupBy { it.value.copy(addedTime = 0, remarks = "") }
+        for ((connection, candidates) in incomingByConnection) {
+            val fresh = candidates.singleOrNull() ?: continue
+            if (fresh.key in matchesByIncoming) continue
+            val old = oldByConnection[connection]?.singleOrNull() ?: continue
+            if (old.value?.remarks != fresh.value.remarks && rawMatches(old.key, fresh.key)) {
+                matchesByIncoming[fresh.key] = old.key
+            }
+        }
+        return matchesByIncoming
     }
 
     /**

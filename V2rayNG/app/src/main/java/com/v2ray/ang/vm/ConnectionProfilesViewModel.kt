@@ -31,6 +31,7 @@ import com.v2ray.ang.ui.mobile.main.ConnectionTransition
 import com.v2ray.ang.ui.mobile.main.ProfileMode
 import com.v2ray.ang.ui.mobile.main.ProfileNetwork
 import com.v2ray.ang.ui.mobile.main.ProfileNetworkAction
+import com.v2ray.ang.ui.mobile.main.SmartEvent
 import com.v2ray.ang.ui.mobile.main.ProfileRules
 import com.v2ray.ang.ui.mobile.main.ProfileServer
 import com.v2ray.ang.ui.mobile.main.ServerBrowserPolicy
@@ -194,15 +195,24 @@ internal class ConnectionProfilesViewModel(
 
     suspend fun save(update: (ConnectionProfiles) -> ConnectionProfiles): Boolean = storageLock.withLock {
         if (state.value.settings == null) return@withLock false
+        var previousMode: ProfileMode? = null
         val saved = withContext(Dispatchers.IO) {
             MmkvManager.updateConnectionProfiles { raw ->
-                ConnectionProfilesStorage.encode(update(ConnectionProfilesStorage.decode(raw)))
+                val latest = ConnectionProfilesStorage.decode(raw)
+                previousMode = latest.mode
+                ConnectionProfilesStorage.encode(update(latest))
             }
         }
         if (saved != null) {
             val settings = ConnectionProfilesStorage.decode(saved)
+            if (previousMode != settings.mode) {
+                val link = state.value.link
+                SmartJournal.append(SmartJournalEntry(System.currentTimeMillis(), SmartEvent.ModeSaved,
+                    network = link.network, mode = settings.mode, previousMode = previousMode,
+                    profile = settings.effectiveProfile(link.network, link.ssid)))
+            }
             model.update { it.copy(settings = settings) }
-            val acknowledged = requestProfileDaemon(app, AppConfig.MSG_PROFILE_SETTINGS_CHANGED, settings.requireLockdown.toString())
+            val acknowledged = requestProfileDaemon(app, AppConfig.MSG_PROFILE_SETTINGS_CHANGED, "${settings.requireLockdown}|${settings.mode.name}")
             if (!acknowledged && vpn.uiState.value.isRunning) {
                 LogUtil.w(AppConfig.TAG, "Smart Connect settings saved without acknowledgement from the running VPN")
                 toastError(R.string.relay_sc_saved_unconfirmed)
@@ -462,11 +472,10 @@ internal suspend fun loadProfileServers(rules: ProfileRules? = null): Map<String
     val policy = ServerBrowserPolicy.decode(MmkvManager.decodeSettingsString(AppConfig.PREF_SERVER_BROWSER))
     val subscriptions = if (rules == null) MmkvManager.decodeSubscriptions().associate { it.guid to subscriptionDisplayName(it.subscription) }
         else emptyMap()
-    val guids = if (rules == null || (rules.autoSelect && !rules.hasAssignedServers)) MmkvManager.decodeAllServerList() else listOfNotNull(rules.primary) + rules.reserves
-    val existing = if (rules != null) MmkvManager.decodeAllServerList().toHashSet() else emptySet()
-    guids.distinct().mapNotNull { guid ->
-        val profile = MmkvManager.decodeServerConfig(guid) ?: return@mapNotNull null
-        if (rules != null && guid !in existing) return@mapNotNull null
+    val assigned = rules?.takeUnless { it.autoSelect && !it.hasAssignedServers }
+        ?.let { listOfNotNull(it.primary) + it.reserves }
+    MmkvManager.readCatalogIndex("", assigned).mapNotNull { (guid, stored) ->
+        val profile = stored ?: return@mapNotNull null
         val sub = profile.subscriptionId.orEmpty()
         ProfileServer(guid, profile.remarks, policy.countries[guid] ?: countryFromProfileFlag(profile.remarks),
             sub, connectionProfileNetwork(profile.remarks, policy.networks[guid]), guid in policy.favorites,

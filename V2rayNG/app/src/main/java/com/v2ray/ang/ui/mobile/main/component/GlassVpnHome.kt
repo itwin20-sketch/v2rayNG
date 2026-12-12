@@ -91,29 +91,33 @@ private fun ConnectionDuration(startedAt: Long, palette: GlassPalette) {
     Text(DateUtils.formatElapsedTime(elapsed), color = palette.secondary, style = MaterialTheme.typography.labelMedium)
 }
 
-internal fun vpnStatusLabel(state: MainUiState, smart: SmartPhase?): Int = when {
+internal fun vpnStatusLabel(state: MainUiState, smart: SmartPhase?, verified: Boolean? = null): Int = when {
     smart == SmartPhase.Recovering -> R.string.smart_recovering
+    smart == SmartPhase.CheckingPrimary -> R.string.relay_sc_check_primary
     smart == SmartPhase.Reserve -> R.string.smart_reserve
     smart == SmartPhase.ProtectionRequired -> R.string.profile_protection_required
     smart == SmartPhase.NoInternet -> R.string.smart_no_internet
     smart == SmartPhase.Unstable -> R.string.smart_unstable
     state.connectionTransition == ConnectionTransition.Connecting -> R.string.dock_connecting
     state.connectionTransition == ConnectionTransition.Reconnecting -> R.string.smart_recovering
+    verified == false && smart == SmartPhase.Error -> R.string.relay_journal_check_failed
+    smart == SmartPhase.Error && state.isRunning -> R.string.relay_vpn_tunnel_running
     state.connectionError || smart == SmartPhase.Error -> R.string.smart_error
-    state.isRunning && state.connectionTest?.let { it.delayMillis >= 0 && it.errorMessage.isBlank() } == true ->
-        R.string.connection_connected_tv
+    state.isRunning && (verified == true || state.connectionTest?.let {
+        it.routeVerified && it.delayMillis >= 0 && it.errorMessage.isBlank()
+    } == true) -> R.string.relay_journal_verified
     state.isRunning -> R.string.relay_vpn_tunnel_running
     else -> R.string.connection_not_connected
 }
 
 @Composable
-internal fun vpnStatusColor(state: MainUiState, smart: SmartPhase?, palette: GlassPalette): Color =
-    when (vpnStatusLabel(state, smart)) {
-        R.string.smart_recovering, R.string.smart_reserve -> Color(0xFFC2752A)
-        R.string.smart_unstable -> Color(0xFFDAA73C)
-        R.string.smart_error -> MaterialTheme.colorScheme.error
+private fun vpnStatusColor(label: Int, palette: GlassPalette): Color =
+    when (label) {
+        R.string.smart_recovering, R.string.smart_reserve, R.string.relay_sc_check_primary,
+        R.string.smart_unstable -> Color(0xFFB88C32)
+        R.string.smart_error, R.string.relay_journal_check_failed -> MaterialTheme.colorScheme.error
         R.string.dock_connecting -> palette.accent
-        R.string.connection_connected_tv -> palette.connected
+        R.string.relay_journal_verified -> Color(0xFF44965D)
         else -> palette.secondary
     }
 
@@ -127,8 +131,11 @@ internal fun SoftVpnSummary(
     onLocateServer: (() -> Unit)? = null,
 ) {
     val smart by SmartConnectStatus.phase.collectAsStateWithLifecycle()
-    val status = stringResource(vpnStatusLabel(state, smart))
-    val statusColor = vpnStatusColor(state, smart, palette)
+    val update by SmartConnectStatus.update.collectAsStateWithLifecycle()
+    val verified = update?.verificationFor(state.runningServerGuid, state.connectedAtElapsedMillis)
+    val label = vpnStatusLabel(state, smart, verified)
+    val status = stringResource(label)
+    val statusColor = vpnStatusColor(label, palette)
     Row(
         Modifier.fillMaxWidth().softAccentSurface(palette).heightIn(min = 48.dp)
             .then(if (onDetails == null) Modifier else Modifier.clickable(
@@ -141,6 +148,12 @@ internal fun SoftVpnSummary(
         Box(Modifier.size(9.dp).background(statusColor, CircleShape))
         Column(Modifier.weight(1f)) {
             Text(status, color = palette.foreground, style = MaterialTheme.typography.titleSmall)
+            if (smart == SmartPhase.Error && state.isRunning) {
+                val detail = if (label == R.string.relay_journal_check_failed)
+                    R.string.relay_vpn_tunnel_running else R.string.relay_smart_switch_failed
+                Text(stringResource(detail),
+                    color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelMedium)
+            }
             val name = server?.remarks?.takeIf { it.isNotBlank() } ?: stringResource(R.string.glass_choose_server)
             val serverLabel = countryName?.takeUnless { name.contains(it, ignoreCase = true) }
                 ?.let { "$name · $it" } ?: name

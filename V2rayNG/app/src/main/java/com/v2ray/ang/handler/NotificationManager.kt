@@ -6,6 +6,7 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.os.PowerManager
 import android.graphics.Color
 import android.net.VpnService
 import android.os.Build
@@ -67,6 +68,8 @@ object NotificationManager {
      */
     @Synchronized
     fun startSpeedNotification() {
+        val power = getService()?.getSystemService(Context.POWER_SERVICE) as? PowerManager
+        if (power?.isInteractive != true) return
         if (MmkvManager.decodeSettingsBool(AppConfig.PREF_SPEED_ENABLED) != true) return
         if (speedNotificationJob != null || CoreServiceManager.isRunning() == false) return
 

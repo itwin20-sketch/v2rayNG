@@ -54,10 +54,11 @@ internal data class VpnProtection(val alwaysOn: Boolean?, val lockdown: Boolean?
 internal fun smartSwitchBlock(
     held: Boolean, paused: Boolean, requireLockdown: Boolean, protection: VpnProtection,
     current: Boolean, stopping: Boolean = false, hasTunnel: Boolean = true, restarting: Boolean = false, savedProtectionMode: Boolean = requireLockdown,
+    expectedMode: ProfileMode? = null, savedMode: ProfileMode? = expectedMode,
 ): SmartJournalFailure? = when {
     paused -> SmartJournalFailure.Paused
     held -> SmartJournalFailure.ManualStop
-    savedProtectionMode != requireLockdown -> SmartJournalFailure.SettingsChanged
+    savedProtectionMode != requireLockdown || savedMode != expectedMode -> SmartJournalFailure.SettingsChanged
     !current -> SmartJournalFailure.Superseded
     stopping -> SmartJournalFailure.Stopping
     !hasTunnel -> SmartJournalFailure.MissingTunnel
@@ -79,12 +80,17 @@ internal interface SmartConnectPlatform {
     suspend fun wait(millis: Long)
     fun pinCountry(profile: ProfileMode, rules: ProfileRules, country: String): Boolean
     suspend fun record(entry: SmartJournalEntry)
-    fun publish(phase: SmartPhase?)
+    fun publish(phase: SmartPhase?, verified: Boolean? = null)
+    fun replayStatus(phase: SmartPhase?) = publish(phase)
+    fun showHealthy(phase: SmartPhase?) = Unit
     fun notify(event: SmartEvent)
     fun trace(message: String)
 }
 
-internal class AndroidSmartConnectPlatform(private val context: Context) : SmartConnectPlatform {
+internal class AndroidSmartConnectPlatform(
+    private val context: Context,
+    private val session: () -> com.v2ray.ang.dto.VpnSession?,
+) : SmartConnectPlatform {
     override fun settings() = ConnectionProfilesStorage.decode(MmkvManager.decodeSettingsString(AppConfig.PREF_CONNECTION_PROFILES))
     override suspend fun servers(rules: ProfileRules) = loadProfileServers(rules)
     override fun stopToken() = LauncherManager.manualStopToken()
@@ -103,8 +109,28 @@ internal class AndroidSmartConnectPlatform(private val context: Context) : Smart
         return saved != null && ConnectionProfilesStorage.decode(saved).rules(profile) == pinned
     }
     override suspend fun record(entry: SmartJournalEntry) = SmartJournal.append(entry)
-    override fun publish(phase: SmartPhase?) =
-        MessageHelper.sendMsg2UI(context, AppConfig.MSG_SMART_CONNECT_STATE, phase?.name.orEmpty())
+    @Volatile private var lastStatus: com.v2ray.ang.vm.SmartStatusUpdate? = null
+
+    override fun publish(phase: SmartPhase?, verified: Boolean?) {
+        val status = com.v2ray.ang.vm.SmartStatusUpdate(phase?.name, session(), verified)
+        lastStatus = status
+        MessageHelper.sendMsg2UI(context, AppConfig.MSG_SMART_CONNECT_STATE, status)
+    }
+
+    override fun showHealthy(phase: SmartPhase?) {
+        val active = session() ?: return
+        val status = com.v2ray.ang.vm.SmartStatusUpdate(phase?.name, active, true)
+        if (lastStatus == status) return
+        lastStatus = status
+        MessageHelper.sendMsg2UI(context, AppConfig.MSG_SMART_CONNECT_STATE, status)
+    }
+
+    override fun replayStatus(phase: SmartPhase?) {
+        val active = session()
+        val status = lastStatus?.takeIf { it.session == active && it.phase == phase?.name }
+            ?: com.v2ray.ang.vm.SmartStatusUpdate(phase?.name, active, null)
+        MessageHelper.sendMsg2UI(context, AppConfig.MSG_SMART_CONNECT_STATE, status)
+    }
     override fun notify(event: SmartEvent) = SmartConnectEngine.notify(context, event)
     override fun trace(message: String) = LogUtil.i(AppConfig.TAG, message)
 }
@@ -130,6 +156,8 @@ internal class SmartSwitchPlan(candidates: List<String>, limit: Int) {
     fun next(): String? = if (remaining.hasNext()) remaining.next() else null
 }
 
+internal data class SmartProbeCheck(val result: SmartProbe?, val diagnostic: com.v2ray.ang.vm.SmartProbeDiagnostic? = null)
+
 internal class SmartConnectEngine(
     private val platform: SmartConnectPlatform,
     private val preserveInitialServer: Boolean,
@@ -137,10 +165,12 @@ internal class SmartConnectEngine(
     private val running: () -> Boolean,
     private val protection: () -> VpnProtection,
     private val plainHandover: suspend (link: ProfileLink, current: () -> Boolean) -> Unit,
-    private val switch: suspend (String, ProfileLink, Boolean, () -> Boolean) -> SmartSwitchResult,
+    private val switch: suspend (String, ProfileLink, Boolean, ProfileMode, () -> Boolean) -> SmartSwitchResult,
     private val health: suspend (fresh: Boolean) -> SmartProbe?,
     private val confirmWifiFailure: (ProfileLink) -> Boolean = { false },
     private val confirmWifiHealth: (ProfileLink) -> Unit = {},
+    private val healthUnavailable: () -> SmartJournalFailure? = { null },
+    private val handoverHealth: suspend () -> SmartProbeCheck = { SmartProbeCheck(health(true)) },
 ) {
     private var journalMode: ProfileMode? = null
     @Volatile private var protectedMode: Boolean? = null
@@ -148,7 +178,6 @@ internal class SmartConnectEngine(
     private var lastPhysicalNetwork: ProfileNetwork? = null
     private var lastObservedRevision: Long? = null
     private var previousPhysicalNetwork: ProfileNetwork? = null
-    private var lastUpstreamRevision: Long? = null
     @Volatile private var phase: SmartPhase? = null
     private var appliedEpoch: Pair<Long, ProfileRules>? = null
     private var exhausted: Pair<Long, ProfileRules>? = null
@@ -156,6 +185,8 @@ internal class SmartConnectEngine(
     private var lastProtection: Pair<Long, ProfileRules>? = null
 
     fun publish() = platform.publish(phase)
+
+    fun replayStatus() = platform.replayStatus(phase)
 
     private fun audit(applied: Boolean?, allowed: Boolean?, saved: Boolean): SmartSwitchAudit {
         val vpn = protection()
@@ -166,15 +197,18 @@ internal class SmartConnectEngine(
         val settings = platform.settings()
         platform.record(SmartJournalEntry(observation.time, observation.event,
             network = observation.current, mode = settings.mode, actual = currentServer().takeIf { running() },
+            profile = settings.effectiveProfile(observation.current, observation.selectedSsid),
             previousNetwork = observation.previous, observedNetwork = observation.observed,
             validated = observation.validated, audit = audit(protectedMode, null, settings.requireLockdown),
             networkChoice = observation.choice))
-        publish()
+        replayStatus()
     }
 
-    suspend fun settingsSaved(expectedProtection: Boolean, link: ProfileLink, schedule: () -> Boolean): Boolean {
+    suspend fun settingsSaved(
+        expectedProtection: Boolean, link: ProfileLink, expectedMode: ProfileMode? = null, schedule: () -> Boolean,
+    ): Boolean {
         val saved = platform.settings()
-        val accepted = saved.requireLockdown == expectedProtection
+        val accepted = saved.requireLockdown == expectedProtection && (expectedMode == null || saved.mode == expectedMode)
         platform.record(SmartJournalEntry(System.currentTimeMillis(), SmartEvent.SettingsReceived,
             network = link.network, mode = saved.mode, actual = currentServer().takeIf { running() },
             failure = SmartJournalFailure.SettingsChanged.takeUnless { accepted },
@@ -196,6 +230,7 @@ internal class SmartConnectEngine(
         }
         fun enabled() = blocked() == null
         val settings = platform.settings()
+        val previousProfileMode = journalMode
         journalMode = settings.mode
         val previousMode = protectedMode
         protectedMode = settings.requireLockdown
@@ -206,6 +241,8 @@ internal class SmartConnectEngine(
             if (phase == SmartPhase.ProtectionRequired) phase = null
             record(SmartEvent.SettingsApplied, link, settings.effectiveProfile(link.network, link.ssid))
             publish()
+        } else if (previousProfileMode != settings.mode) {
+            record(SmartEvent.SettingsApplied, link, settings.effectiveProfile(link.network, link.ssid))
         }
         val profile = settings.effectiveProfile(link.network, link.ssid)
         val rules = profile?.let(settings::rules)
@@ -229,16 +266,19 @@ internal class SmartConnectEngine(
             }
             return
         }
-        val newUpstream = lastUpstreamRevision != link.upstreamRevision || previousHandle != link.handle
+        // Revisions cancel queued work. A repeated observation of the same upstream does not restart the core.
+        val newUpstream = previousHandle != link.handle
         val handover = previousHandle != null && newUpstream
         if (newUpstream) {
             lastPhysicalHandle = link.handle
-            lastUpstreamRevision = link.upstreamRevision
             appliedEpoch = null
             exhausted = null
             lastProtection = null
             notified.clear()
             report(SmartEvent.Handover, null, link, profile)
+            if (link.network == ProfileNetwork.Wifi && settings.mode == ProfileMode.Mobile && profile == ProfileMode.Mobile) {
+                record(SmartEvent.NetworkChoice, link, profile, networkChoice = PhysicalChoice.ForcedMobile)
+            }
         } else if (phase == SmartPhase.NoInternet) {
             phase = null
             publish()
@@ -272,7 +312,7 @@ internal class SmartConnectEngine(
             return
         }
         if (needsSwitch && permitted()) {
-            when (tryCandidates(candidates, rules, link, profile, null, settings.requireLockdown, ::blocked)) {
+            when (tryCandidates(candidates, rules, link, profile, null, settings.requireLockdown, settings.mode, ::blocked)) {
                 AttemptOutcome.Connected -> Unit
                 AttemptOutcome.Exhausted -> { exhausted = epoch; return }
                 AttemptOutcome.Deferred -> return
@@ -323,6 +363,7 @@ internal class SmartConnectEngine(
             if (first == SmartProbe.Healthy) {
                 if (watchWifi && enabled()) confirmWifiHealth(link)
                 if (phase == SmartPhase.Unstable) report(SmartEvent.Recovered, null, link, profile)
+                else platform.showHealthy(phase)
                 continue
             }
             if (lastProtection == epoch && !permitted()) continue
@@ -364,7 +405,7 @@ internal class SmartConnectEngine(
             }
             if (!profileFailure) continue
             val targets = listOfNotNull(currentServer()?.takeIf { it in candidates }) + candidates
-            when (tryCandidates(targets, rules, link, profile, first, settings.requireLockdown, ::blocked)) {
+            when (tryCandidates(targets, rules, link, profile, first, settings.requireLockdown, settings.mode, ::blocked)) {
                 AttemptOutcome.Connected -> Unit
                 AttemptOutcome.Exhausted -> { exhausted = appliedEpoch ?: epoch; return }
                 AttemptOutcome.Deferred -> return
@@ -374,12 +415,13 @@ internal class SmartConnectEngine(
 
     private suspend fun tryCandidates(
         targets: List<String>, rules: ProfileRules, link: ProfileLink, profile: ProfileMode,
-        reason: SmartProbe?, requireLockdown: Boolean, blocked: () -> SmartJournalFailure?,
+        reason: SmartProbe?, requireLockdown: Boolean, expectedMode: ProfileMode, blocked: () -> SmartJournalFailure?,
     ): AttemptOutcome {
         fun enabled() = blocked() == null
         fun permitted() = protection().permits(requireLockdown)
         val plan = SmartSwitchPlan(targets, rules.smart.normalized().maxAttempts)
         var attempt = 0
+        var lastFailureConfirmed = false
         while (enabled()) {
             val target = plan.next() ?: break
             if (attempt > 0) platform.wait(2_000L shl (attempt - 1).coerceAtMost(4))
@@ -391,7 +433,9 @@ internal class SmartConnectEngine(
             report(if (reserve) SmartEvent.Reserve else SmartEvent.Attempt,
                 if (reserve) SmartPhase.Reserve else SmartPhase.Recovering, link, profile, reason, previous, target)
             try {
-                val outcome = switch(target, link, requireLockdown, ::enabled)
+                var firstDiagnostic: com.v2ray.ang.vm.SmartProbeDiagnostic? = null
+                var secondDiagnostic: com.v2ray.ang.vm.SmartProbeDiagnostic? = null
+                val outcome = switch(target, link, requireLockdown, expectedMode, ::enabled)
                 platform.trace("SmartHandover outcome rev=${link.upstreamRevision} profile=$profile attempt=${attempt + 1} reserve=$reserve result=$outcome")
                 var failure = SmartJournalFailure.Launch
                 when (outcome) {
@@ -410,11 +454,11 @@ internal class SmartConnectEngine(
                     SmartSwitchResult.Started -> {
                         if (!enabled()) return AttemptOutcome.Deferred
                         if (!reserve) report(SmartEvent.CheckingPrimary, SmartPhase.CheckingPrimary, link, profile, reason, previous, target, allowed = true)
-                        val first = health(true)
+                        val first = handoverHealth().also { firstDiagnostic = it.diagnostic }.result
                         val second = if (first != null && first != SmartProbe.Healthy) {
                             platform.wait(2_000L)
                             if (!enabled()) return AttemptOutcome.Deferred
-                            health(true)
+                            handoverHealth().also { secondDiagnostic = it.diagnostic }.result
                         } else null
                         if (!enabled()) return AttemptOutcome.Deferred
                         if (!confirmsSmartFailure(first, second)) {
@@ -425,9 +469,12 @@ internal class SmartConnectEngine(
                                 first == SmartProbe.Healthy || second == SmartProbe.Healthy -> SmartEvent.Restored
                                 else -> SmartEvent.StartedUnverified
                             }
+                            val verified = first == SmartProbe.Healthy || second == SmartProbe.Healthy
                             report(event, null, link, profile, reason, previous, target,
-                                verified = (first == SmartProbe.Healthy || second == SmartProbe.Healthy).takeIf { it },
-                                durationMs = duration(), allowed = true)
+                                verified = true.takeIf { verified },
+                                failure = if (verified) null else healthUnavailable() ?: SmartJournalFailure.ProbeInconclusive,
+                                durationMs = duration(), allowed = true,
+                                firstDiagnostic = firstDiagnostic, secondDiagnostic = secondDiagnostic)
                             return AttemptOutcome.Connected
                         }
                         failure = when (second) {
@@ -437,8 +484,10 @@ internal class SmartConnectEngine(
                         }
                     }
                 }
+                lastFailureConfirmed = failure != SmartJournalFailure.Launch
                 report(SmartEvent.RetryFailed, SmartPhase.Recovering, link, profile, reason, previous, target,
-                    verified = false.takeIf { failure != SmartJournalFailure.Launch }, failure = failure, durationMs = duration(), allowed = true)
+                    verified = false.takeIf { lastFailureConfirmed }, failure = failure, durationMs = duration(), allowed = true,
+                    firstDiagnostic = firstDiagnostic, secondDiagnostic = secondDiagnostic)
             } catch (cancelled: CancellationException) {
                 withContext(NonCancellable) {
                     record(SmartEvent.RetryFailed, link, profile, reason, previous, target,
@@ -450,7 +499,8 @@ internal class SmartConnectEngine(
         }
         if (enabled()) {
             if (permitted()) {
-                report(SmartEvent.Exhausted, SmartPhase.Error, link, profile, reason, allowed = false)
+                report(SmartEvent.Exhausted, SmartPhase.Error, link, profile, reason,
+                    verified = false.takeIf { lastFailureConfirmed }, allowed = false)
                 return AttemptOutcome.Exhausted
             } else report(SmartEvent.Protection, SmartPhase.ProtectionRequired, link, profile, reason)
         }
@@ -461,12 +511,15 @@ internal class SmartConnectEngine(
         event: SmartEvent, link: ProfileLink, profile: ProfileMode?,
         reason: SmartProbe? = null, from: String? = null, to: String? = null,
         verified: Boolean? = null, failure: SmartJournalFailure? = null, durationMs: Long? = null,
-        allowed: Boolean? = null,
+        allowed: Boolean? = null, networkChoice: PhysicalChoice? = null,
+        firstDiagnostic: com.v2ray.ang.vm.SmartProbeDiagnostic? = null,
+        secondDiagnostic: com.v2ray.ang.vm.SmartProbeDiagnostic? = null,
     ) {
         platform.record(SmartJournalEntry(System.currentTimeMillis(), event, reason, from, to,
             link.network, profile, journalMode, currentServer().takeIf { running() }, verified, failure,
             previousPhysicalNetwork, validated = link.validated.takeIf { link.physicalNetwork != null },
-            durationMs = durationMs, audit = audit(protectedMode, allowed, platform.settings().requireLockdown)))
+            durationMs = durationMs, audit = audit(protectedMode, allowed, platform.settings().requireLockdown),
+            networkChoice = networkChoice, firstDiagnostic = firstDiagnostic, secondDiagnostic = secondDiagnostic))
     }
 
     private suspend fun report(
@@ -474,6 +527,8 @@ internal class SmartConnectEngine(
         reason: SmartProbe? = null, from: String? = null, to: String? = null,
         verified: Boolean? = null, failure: SmartJournalFailure? = null, durationMs: Long? = null,
         allowed: Boolean? = null,
+        firstDiagnostic: com.v2ray.ang.vm.SmartProbeDiagnostic? = null,
+        secondDiagnostic: com.v2ray.ang.vm.SmartProbeDiagnostic? = null,
     ) {
         val refusal = failure ?: when (event) {
             SmartEvent.Protection -> SmartJournalFailure.Protection
@@ -482,10 +537,10 @@ internal class SmartConnectEngine(
             else -> null
         }
         record(event, link, profile, reason, from, to, verified, refusal, durationMs,
-            allowed ?: false.takeIf { refusal != null })
+            allowed ?: false.takeIf { refusal != null }, firstDiagnostic = firstDiagnostic, secondDiagnostic = secondDiagnostic)
         val previous = phase
         phase = state
-        publish()
+        platform.publish(state, verified ?: true.takeIf { event == SmartEvent.Recovered })
         if (event in setOf(SmartEvent.SwitchedWifi, SmartEvent.SwitchedMobile, SmartEvent.ReserveConnected, SmartEvent.Restored) ||
             (state != previous && event in setOf(SmartEvent.Protection, SmartEvent.Outage, SmartEvent.Exhausted))
         ) {

@@ -157,12 +157,169 @@ class SmartHandoverIntegrationTest {
         assertEquals(listOf("mobile", "wifi"), rig.started)
     }
 
+    @Test
+    fun `unvalidated LTE can use a healthy reserve after a confirmed primary outage`() = runBlocking {
+        val rig = Rig(lockdown = false, protected = false, rejectMobilePrimary = true, persisted = auditProfiles)
+        rig.connect(ProfileNetwork.Wifi)
+        rig.connect(ProfileNetwork.Mobile)
+        assertEquals(listOf("mobile", "reserve"), rig.started)
+        assertEquals(true, rig.log.last { it.event == SmartEvent.ReserveConnected }.verified)
+        assertFalse(requireNotNull(rig.log.last { it.event == SmartEvent.ReserveConnected }.validated))
+    }
+
+    @Test
+    fun `unverified primary stops the same handover before all known healthy reserves`() = runBlocking {
+        val rig = Rig(lockdown = false, protected = false, unknownMobilePrimary = true, persisted = auditProfiles)
+        rig.connect(ProfileNetwork.Wifi)
+        rig.connect(ProfileNetwork.Mobile)
+        assertEquals(listOf("mobile"), rig.started)
+        val result = rig.log.last { it.event == SmartEvent.SwitchedMobile }
+        org.junit.jupiter.api.Assertions.assertNull(result.verified)
+        assertEquals(SmartJournalFailure.ProbeInconclusive, result.failure)
+    }
+
+    @Test
+    fun `explicit nine attempts include eight reserves while the default is three`() {
+        val candidates = (0..8).map(Int::toString)
+        val options = com.v2ray.ang.ui.mobile.main.SmartOptions()
+        val plan = SmartSwitchPlan(candidates, options.copy(maxAttempts = 9).normalized().maxAttempts)
+        assertEquals(candidates, generateSequence { plan.next() }.toList())
+        assertEquals(3, options.normalized().maxAttempts)
+    }
+
+    private val auditProfiles = """{"version":1,"wifi":{"primary":"wifi"},"mobile":{"primary":"mobile","reserves":["reserve","reserve2","reserve3","reserve4"]}}"""
+
+    @Test
+    fun `restored draft cannot write LTE without an explicit mode choice`() {
+        val mobile = ConnectionProfilesStorage.decode("""{"version":1,"mode":"Mobile"}""")
+        val auto = ConnectionProfilesStorage.decode("""{"version":1,"mode":"Auto"}""")
+        assertEquals(ProfileMode.Auto, mobile.applyEditor(auto, auto, null).mode)
+        assertEquals(ProfileMode.Mobile, mobile.applyEditor(auto, auto, null, ProfileMode.Mobile).mode)
+    }
+
+    @Test
+    fun `Wi-Fi callback revision alone does not reconnect the active Wi-Fi server`() = runBlocking {
+        val rig = Rig(lockdown = false, protected = false)
+        rig.connect(ProfileNetwork.Wifi)
+        rig.repeatValidatedWifiWithNewRevision()
+        assertTrue(rig.started.isEmpty())
+        assertEquals("wifi", rig.active)
+        assertFalse(rig.log.any { it.event == SmartEvent.Handover && it.previousNetwork == ProfileNetwork.Wifi })
+    }
+
+    @Test
+    fun `missing assigned LTE primary is skipped in favor of a live reserve`() = runBlocking {
+        val rig = Rig(lockdown = false, protected = false,
+            persisted = """{"version":1,"wifi":{"primary":"wifi"},"mobile":{"primary":"deleted","reserves":["reserve"]}}""")
+        rig.connect(ProfileNetwork.Wifi)
+        rig.connect(ProfileNetwork.Mobile)
+        assertEquals(listOf("reserve"), rig.started)
+        assertEquals("reserve", rig.active)
+    }
+
+    @Test
+    fun `Auto returns to the same or another stable Wifi through the native transaction`() = runBlocking {
+        for (different in listOf(false, true)) {
+            val rig = Rig(lockdown = false, protected = false, persisted = returnSettings("Auto"))
+            rig.startWithValidatedWifi()
+            rig.loseWifi()
+            assertEquals(ProfileNetwork.Mobile, rig.network)
+            assertEquals("mobile", rig.active)
+            rig.announceReturningWifi(different)
+            assertEquals(PhysicalChoice.StabilizingWifi, rig.choice)
+            rig.advanceReturn(11_999L)
+            assertEquals("mobile", rig.active)
+            rig.advanceReturn(1L)
+            assertEquals(ProfileNetwork.Wifi, rig.network)
+            assertEquals(listOf("mobile", "wifi"), rig.started)
+            assertEquals("wifi", rig.active)
+            val event = rig.log.last { it.event == SmartEvent.SwitchedWifi }
+            assertEquals(ProfileMode.Auto, event.mode)
+            assertEquals(ProfileMode.Wifi, event.profile)
+            assertEquals("wifi", event.actual)
+        }
+    }
+
+    @Test
+    fun `persistent LTE mode retains LTE server on restored physical Wifi`() = runBlocking {
+        val rig = Rig(lockdown = false, protected = false, persisted = returnSettings("Mobile"))
+        rig.startWithValidatedWifi()
+        rig.loseWifi()
+        rig.announceReturningWifi(different = true)
+        rig.advanceReturn(12_000L)
+        assertEquals(ProfileNetwork.Wifi, rig.network)
+        assertEquals("mobile", rig.active)
+        assertEquals(listOf("mobile"), rig.started)
+        val event = rig.log.last { it.event == SmartEvent.Handover }
+        assertEquals(ProfileMode.Mobile, event.mode)
+        assertEquals(ProfileMode.Mobile, event.profile)
+        assertEquals(ProfileNetwork.Wifi, event.network)
+    }
+
+    @Test
+    fun `rejected and losing Wi-Fi recovers with either Android callback order`() = runBlocking {
+        for (hintFirst in listOf(false, true)) {
+            val rig = Rig(lockdown = false, protected = false, persisted = returnSettings("Auto"))
+            rig.startWithValidatedWifi()
+            rig.reportLosingWifiWithoutNetworkLoss()
+            assertEquals(ProfileNetwork.Mobile, rig.network)
+            assertEquals("mobile", rig.active)
+            rig.announceReturningWifi(different = false, suspended = true)
+            assertEquals(PhysicalChoice.WifiSuspended, rig.choice)
+            org.junit.jupiter.api.Assertions.assertNull(rig.returnDeadline)
+            if (hintFirst) rig.reportPhysicalDefaultWifi()
+            rig.announceReturningWifi(different = false)
+            if (!hintFirst) {
+                assertEquals(PhysicalChoice.WifiRejected, rig.choice)
+                org.junit.jupiter.api.Assertions.assertNull(rig.returnDeadline)
+                rig.reportPhysicalDefaultWifi()
+            }
+            assertEquals(PhysicalChoice.StabilizingWifi, rig.choice)
+            val deadline = rig.returnDeadline
+            rig.advanceReturn(11_999L)
+            rig.reportPhysicalDefaultWifi()
+            assertEquals(deadline, rig.returnDeadline)
+            assertEquals("mobile", rig.active)
+            rig.advanceReturn(1L)
+            assertEquals(ProfileNetwork.Wifi, rig.network)
+            assertEquals(listOf("mobile", "wifi"), rig.started)
+            assertEquals("wifi", rig.active)
+            assertEquals(ProfileMode.Auto, ConnectionProfilesStorage.decode(rig.savedProfiles).mode)
+        }
+    }
+
+    private fun returnSettings(mode: String) =
+        """{"version":1,"mode":"$mode","wifi":{"primary":"wifi","autoConnect":true,"smart":{"enabled":true}},"mobile":{"primary":"mobile","autoConnect":true,"smart":{"enabled":true}}}"""
+
+    @Test
+    fun `an older mode acknowledgement is refused and reads the saved profile`() = runBlocking {
+        val rig = Rig(lockdown = false, protected = false, persisted = returnSettings("Auto"))
+        rig.startWithValidatedWifi()
+        assertFalse(rig.acknowledgeMode(ProfileMode.Mobile))
+        assertEquals(SmartJournalFailure.SettingsChanged, rig.log.last().failure)
+        assertEquals(ProfileMode.Auto, rig.log.last().mode)
+    }
+
+    @Test
+    fun `queued LTE launch is cancelled when the saved mode changes before startup`() = runBlocking {
+        val rig = Rig(lockdown = false, protected = false)
+        rig.connect(ProfileNetwork.Wifi)
+        rig.modeDuringShutdown = ProfileMode.Wifi
+        rig.connect(ProfileNetwork.Mobile)
+        assertTrue(rig.started.isEmpty())
+        assertEquals(SmartJournalFailure.SettingsChanged, rig.log.last().failure)
+    }
+
     private class Rig(
-        lockdown: Boolean, protected: Boolean, rejectMobilePrimary: Boolean = false, persisted: String? = null,
+        lockdown: Boolean, protected: Boolean, rejectMobilePrimary: Boolean = false, persisted: String? = null, unknownMobilePrimary: Boolean = false,
     ) {
         private val monitor = PhysicalUpstreams<Network, Unit> { clock }
         private val wifi = mock(Network::class.java)
         private val mobile = mock(Network::class.java)
+        private val secondWifi = mock(Network::class.java)
+        val choice get() = monitor.choice
+        val returnDeadline get() = monitor.reconsiderAt
+        private var boundAuditWait = false
         private val transition = CoreTransition()
         var savedProfiles = persisted
             ?: """{"version":1,"requireLockdown":$protected,"wifi":{"primary":"wifi"},"mobile":{"primary":"mobile","reserves":["reserve"]}}"""
@@ -172,6 +329,9 @@ class SmartHandoverIntegrationTest {
             "wifi" to ProfileServer("wifi", "Wi-Fi", "SE", subscriptionId = "first"),
             "mobile" to ProfileServer("mobile", "Mobile", "SE", subscriptionId = "second"),
             "reserve" to ProfileServer("reserve", "Reserve", "DE", subscriptionId = "third"),
+            "reserve2" to ProfileServer("reserve2", "Reserve 2", "DE"),
+            "reserve3" to ProfileServer("reserve3", "Reserve 3", "DE"),
+            "reserve4" to ProfileServer("reserve4", "Reserve 4", "DE"),
         )
         // Android/native doubles. The actual service transaction receives the existing tunnel.
         val excludedApplications = setOf("example.excluded")
@@ -184,6 +344,7 @@ class SmartHandoverIntegrationTest {
         private var waits = 0
         var restarting = false
         var protectDuringShutdown = false
+        var modeDuringShutdown: ProfileMode? = null
         var held = false
         var pauseDuringShutdown = false
         private var paused = false
@@ -202,27 +363,31 @@ class SmartHandoverIntegrationTest {
             override fun paused() = paused
             override fun powerSave() = false
             override fun elapsed() = clock
-            override suspend fun wait(millis: Long) { clock += millis; if (boundedWifiProbe) waits++ }
+            override suspend fun wait(millis: Long) { if (!boundAuditWait) clock += millis; if (boundedWifiProbe || boundAuditWait) waits++ }
             override fun pinCountry(profile: ProfileMode, rules: ProfileRules, country: String) = false
             override suspend fun record(entry: SmartJournalEntry) { log += entry }
-            override fun publish(phase: SmartPhase?) = Unit
+            override fun publish(phase: SmartPhase?, verified: Boolean?) = Unit
             override fun notify(event: SmartEvent) = Unit
             override fun trace(message: String) = Unit
         }
         private val engine = SmartConnectEngine(platform, false, { active }, { running }, { protection },
-            plainHandover = { _, _ -> error("Different assigned servers must use the in-place switch") },
-            switch = { target, observed, protectedMode, current ->
+            plainHandover = { _, _ -> if (!boundAuditWait) error("Unexpected plain handover") else true },
+            switch = { target, observed, protectedMode, expectedMode, current ->
                 transition.handover(
                     blocked = {
                         smartSwitchBlock(held, paused, protectedMode, protection,
                             current() && isCurrentHandover(observed.upstreamRevision, revision, monitor.selected == observed.physicalNetwork),
-                            restarting = restarting, savedProtectionMode = platform.settings().requireLockdown)
+                            restarting = restarting, savedProtectionMode = platform.settings().requireLockdown,
+                            expectedMode = expectedMode, savedMode = platform.settings().mode)
                     },
                     tunnel = { tunnel },
                     stopOldCore = {
                         running = false
                         if (pauseDuringShutdown) paused = true
                         if (protectDuringShutdown) persistProtection(true)
+                        modeDuringShutdown?.let {
+                            savedProfiles = ConnectionProfilesStorage.encode(platform.settings().copy(mode = it))
+                        }
                     },
                     launch = { originalTunnel, canStart ->
                         assertTrue(originalTunnel === tunnel)
@@ -240,7 +405,8 @@ class SmartHandoverIntegrationTest {
                 )
             },
             health = { scripted.removeFirstOrNull()
-                ?: if (rejectMobilePrimary && active == "mobile") SmartProbe.Server else SmartProbe.Healthy },
+                ?: if (unknownMobilePrimary && active == "mobile") null
+                else if (rejectMobilePrimary && active == "mobile") SmartProbe.Server else SmartProbe.Healthy },
             confirmWifiFailure = { observed ->
                 val wifiNetwork = requireNotNull(observed.physicalNetwork)
                 monitor.confirmWifiFailure(wifiNetwork).also { switched ->
@@ -256,6 +422,64 @@ class SmartHandoverIntegrationTest {
             monitor.update(current, PhysicalCandidate(network, false, Unit))
             publishLink()
             reevaluate()
+        }
+
+        suspend fun repeatValidatedWifiWithNewRevision() {
+            revision++
+            link = link.copy(validated = true, upstreamRevision = revision)
+            reevaluate()
+        }
+
+        suspend fun startWithValidatedWifi() {
+            monitor.update(wifi, PhysicalCandidate(ProfileNetwork.Wifi, true, Unit, -62))
+            monitor.update(mobile, PhysicalCandidate(ProfileNetwork.Mobile, true, Unit))
+            publishLink()
+            auditEvaluate()
+        }
+
+        suspend fun loseWifi() {
+            monitor.remove(wifi)
+            publishLink()
+            auditEvaluate()
+        }
+
+        suspend fun announceReturningWifi(different: Boolean, suspended: Boolean = false) {
+            monitor.update(if (different) secondWifi else wifi, PhysicalCandidate(ProfileNetwork.Wifi, true, Unit, -62, suspended = suspended))
+            publishLink()
+            auditEvaluate()
+        }
+
+        suspend fun reportLosingWifiWithoutNetworkLoss() {
+            monitor.losing(wifi)
+            publishLink(wifiSuspect = monitor.wifiSuspect)
+            scripted.addAll(listOf(SmartProbe.Request, SmartProbe.Request))
+            boundedWifiProbe = true
+            waits = 0
+            reevaluate()
+            boundedWifiProbe = false
+            auditEvaluate()
+        }
+
+        fun reportPhysicalDefaultWifi() {
+            monitor.defaultWifiRecovered(wifi)
+            publishLink()
+        }
+
+        suspend fun advanceReturn(ms: Long) {
+            clock += ms
+            monitor.reconsider()
+            publishLink()
+            auditEvaluate()
+        }
+
+        private suspend fun auditEvaluate() {
+            boundAuditWait = true
+            waits = 0
+            try {
+                reevaluate()
+            } finally {
+                boundAuditWait = false
+            }
         }
 
         private fun publishLink(wifiSuspect: Boolean = false) {
@@ -289,6 +513,9 @@ class SmartHandoverIntegrationTest {
             savedProfiles = ConnectionProfilesStorage.encode(current.applyEditor(current, current, choice))
         }
 
+        suspend fun acknowledgeMode(mode: ProfileMode): Boolean =
+            engine.settingsSaved(platform.settings().requireLockdown, link, mode) { true }
+
         suspend fun saveProtection(choice: Boolean): Boolean {
             persistProtection(choice)
             return engine.settingsSaved(choice, link) {
@@ -300,7 +527,7 @@ class SmartHandoverIntegrationTest {
         suspend fun reevaluate() {
             val savedRevision = settingsRevision
             val observed = link
-            engine.evaluate(observed) { observed.upstreamRevision == revision && savedRevision == settingsRevision && (!boundedWifiProbe || waits < 2) }
+            engine.evaluate(observed) { observed.upstreamRevision == revision && savedRevision == settingsRevision && (!boundedWifiProbe || waits < 2) && (!boundAuditWait || waits < 1) }
         }
     }
 }

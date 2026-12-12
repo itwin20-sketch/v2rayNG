@@ -35,6 +35,7 @@ internal data class PhysicalCandidate<T>(
 internal enum class PhysicalChoice {
     NoNetwork, PreferredWifi, PhysicalLoss, HoldingWifi, WaitingMobile, WaitingWifiRecovery,
     StabilizingWifi, ConfirmedWifiFailure, StableWifiReturn, AndroidDefaultsToMobile,
+    WifiRejected, WifiLosing, WifiUnvalidated, WifiWeak, WifiSuspended, ForcedMobile,
 }
 
 internal class PhysicalUpstreams<K : Any, T>(private val now: () -> Long = { 0L }) {
@@ -58,6 +59,7 @@ internal class PhysicalUpstreams<K : Any, T>(private val now: () -> Long = { 0L 
     var alternative: ProfileNetwork? = null
         private set
     private var mobileSince: Long? = null
+    private var validatedDefaultWifi: K? = null
     var reconsiderAt: Long? = null
         private set
 
@@ -77,19 +79,25 @@ internal class PhysicalUpstreams<K : Any, T>(private val now: () -> Long = { 0L 
         val stableSince = if (next.validated && !weakSignal && !next.losing && !next.suspended) old?.stableSince ?: now() else null
         val rejected = old?.rejected == true && !recovered
         known[key] = Observation(next, stableSince, rejected, weakSignal)
+        applyDefaultWifiRecovery(key)
         reconsider()
         return previous
     }
 
     fun losing(key: K): PhysicalCandidate<T>? = known[key]?.candidate?.let {
+        if (validatedDefaultWifi == key) validatedDefaultWifi = null
         update(key, it.copy(losing = true))
     }
 
-    fun remove(key: K): PhysicalCandidate<T>? = known.remove(key)?.candidate.also { reconsider() }
+    fun remove(key: K): PhysicalCandidate<T>? {
+        if (validatedDefaultWifi == key) validatedDefaultWifi = null
+        return known.remove(key)?.candidate.also { reconsider() }
+    }
 
     fun confirmWifiFailure(key: K): Boolean {
         val observation = known[key] ?: return false
         if (key != selected || observation.candidate.network != ProfileNetwork.Wifi) return false
+        if (validatedDefaultWifi == key) validatedDefaultWifi = null
         known[key] = observation.copy(rejected = true, stableSince = null)
         reconsider()
         return selected != key
@@ -97,22 +105,32 @@ internal class PhysicalUpstreams<K : Any, T>(private val now: () -> Long = { 0L 
 
     fun confirmWifiHealth(key: K) {
         val observation = known[key] ?: return
-        if (key != selected || !observation.rejected) return
-        known[key] = observation.copy(rejected = false)
+        val candidate = observation.candidate
+        if (key != selected || candidate.network != ProfileNetwork.Wifi ||
+            (!observation.rejected && !candidate.losing)) return
+        val stable = now().takeIf { candidate.validated && !observation.weakSignal && !candidate.suspended }
+        known[key] = observation.copy(candidate = candidate.copy(losing = false), rejected = false, stableSince = stable)
         reconsider()
     }
 
-    fun defaultWifiRecovered(key: K) {
+    fun defaultWifiRecovered(key: K?) {
+        validatedDefaultWifi = key
+        if (key != null) applyDefaultWifiRecovery(key)
+        reconsider()
+    }
+
+    private fun applyDefaultWifiRecovery(key: K) {
+        if (validatedDefaultWifi != key || current?.network != ProfileNetwork.Mobile) return
         val observation = known[key] ?: return
         val candidate = observation.candidate
-        if (current?.network != ProfileNetwork.Mobile || !observation.rejected ||
-            !candidate.validated || observation.weakSignal || candidate.suspended) return
+        if (candidate.network != ProfileNetwork.Wifi || !candidate.validated ||
+            observation.weakSignal || candidate.suspended || (!observation.rejected && !candidate.losing)) return
         known[key] = observation.copy(candidate = candidate.copy(losing = false), rejected = false, stableSince = now())
-        reconsider()
     }
 
     fun clear() {
         known.clear()
+        validatedDefaultWifi = null
         selected = null
         mobileSince = null
         reconsider()
@@ -142,7 +160,15 @@ internal class PhysicalUpstreams<K : Any, T>(private val now: () -> Long = { 0L 
                 alternative = ProfileNetwork.Wifi
                 val stable = wifi.value.stableSince
                 val returnAt = stable?.let { maxOf(it, mobileSince ?: it) + WIFI_STABLE_MS }
-                if (wifi.value.rejected || returnAt == null) choice = PhysicalChoice.WaitingWifiRecovery
+                choice = when {
+                    !wifi.value.candidate.validated -> PhysicalChoice.WifiUnvalidated
+                    wifi.value.candidate.suspended -> PhysicalChoice.WifiSuspended
+                    wifi.value.weakSignal -> PhysicalChoice.WifiWeak
+                    wifi.value.rejected -> PhysicalChoice.WifiRejected
+                    wifi.value.candidate.losing -> PhysicalChoice.WifiLosing
+                    else -> PhysicalChoice.WaitingWifiRecovery
+                }
+                if (wifi.value.rejected || returnAt == null) Unit
                 else if (now() < returnAt) {
                     choice = PhysicalChoice.StabilizingWifi
                     reconsiderAt = returnAt
@@ -179,6 +205,8 @@ internal data class PhysicalNetworkEvent(
     val validated: Boolean?,
     val time: Long = System.currentTimeMillis(),
     val choice: PhysicalChoice? = null,
+    val selectedCapabilities: NetworkCapabilities? = null,
+    val selectedSsid: String? = null,
 )
 
 /**
@@ -214,6 +242,7 @@ internal class NetworkMonitor(
     private var reconsiderAt: Long? = null
     private var appDefault: Network? = null
     private var defaultMobile: Network? = null
+    private var defaultValidatedWifi: Network? = null
     private var defaultCallback: ConnectivityManager.NetworkCallback? = null
     private var lastSelectedTransport: ProfileNetwork? = null
     private var lastChoice: Triple<Network?, PhysicalChoice, ProfileNetwork?>? = null
@@ -275,6 +304,7 @@ internal class NetworkMonitor(
     @Synchronized
     fun confirmWifiFailure(network: Network?, expectedRevision: Long): Boolean {
         if (network == null || !matchesUpstream(network, expectedRevision)) return false
+        if (defaultValidatedWifi == network) defaultValidatedWifi = null
         val switched = physicalNetworks.confirmWifiFailure(network)
         publishPhysicalSelection()
         return switched
@@ -311,6 +341,7 @@ internal class NetworkMonitor(
     private fun physicalLosing(network: Network) {
         val before = physicalNetworks.current?.network ?: ProfileNetwork.Offline
         val losing = physicalNetworks.losing(network) ?: return
+        if (defaultValidatedWifi == network) defaultValidatedWifi = null
         onPhysicalEvent(PhysicalNetworkEvent(SmartEvent.NetworkLosing, before,
             physicalNetworks.current?.network ?: ProfileNetwork.Offline, losing.network, losing.validated))
         publishPhysicalSelection()
@@ -320,6 +351,7 @@ internal class NetworkMonitor(
         announcedPhysicalNetworks.remove(network)
         val before = physicalNetworks.current?.network ?: ProfileNetwork.Offline
         val lost = physicalNetworks.remove(network)
+        if (defaultValidatedWifi == network) defaultValidatedWifi = null
         onPhysicalEvent(PhysicalNetworkEvent(SmartEvent.NetworkLost, before,
             physicalNetworks.current?.network ?: ProfileNetwork.Offline, lost?.network, lost?.validated))
         publishPhysicalSelection()
@@ -332,7 +364,7 @@ internal class NetworkMonitor(
         if (lastChoice != decision) {
             onPhysicalEvent(PhysicalNetworkEvent(SmartEvent.NetworkChoice, lastSelectedTransport ?: ProfileNetwork.Offline,
                 current?.network ?: ProfileNetwork.Offline, physicalNetworks.alternative, current?.validated,
-                choice = physicalNetworks.choice))
+                choice = physicalNetworks.choice, selectedCapabilities = current?.details))
             lastChoice = decision
         }
         lastSelectedTransport = current?.network
@@ -407,7 +439,11 @@ internal class NetworkMonitor(
                     val next = network.takeIf { caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN) }
                     val mobile = next?.takeIf { caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) }
                     val oldMobile = defaultMobile
-                    if (appDefault == next && oldMobile == mobile) return
+                    val wifi = next?.takeIf { caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) &&
+                        caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) }
+                    if (appDefault == next && oldMobile == mobile && defaultValidatedWifi == wifi) return
+                    defaultValidatedWifi = wifi
+                    physicalNetworks.defaultWifiRecovered(wifi)
                     appDefault = next
                     defaultMobile = mobile
                     if (mobile != null && physicalNetworks.current?.network == ProfileNetwork.Wifi) {
@@ -415,10 +451,6 @@ internal class NetworkMonitor(
                             ProfileNetwork.Wifi, ProfileNetwork.Mobile,
                             caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED),
                             choice = PhysicalChoice.AndroidDefaultsToMobile))
-                    }
-                    if (next != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) &&
-                        caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) {
-                        physicalNetworks.defaultWifiRecovered(next)
                     }
                     publishPhysicalSelection()
                 }
@@ -429,6 +461,8 @@ internal class NetworkMonitor(
                     if (defaultCallback === this && appDefault == network) {
                         appDefault = null
                         defaultMobile = null
+                        defaultValidatedWifi = null
+                        physicalNetworks.defaultWifiRecovered(null)
                         publishPhysicalSelection()
                     }
                 }
@@ -475,6 +509,7 @@ internal class NetworkMonitor(
             if (registered && listener != null) connectivity.unregisterNetworkCallback(listener)
             registered = false
             physicalNetworks.clear()
+            physicalNetworks.defaultWifiRecovered(defaultValidatedWifi)
             scheduleReconsideration(null)
             lastChoice = null
             lastSelectedTransport = null
@@ -502,6 +537,7 @@ internal class NetworkMonitor(
         defaultCallback = null
         appDefault = null
         defaultMobile = null
+        defaultValidatedWifi = null
         if (hint != null) {
             try {
                 connectivity.unregisterNetworkCallback(hint)
