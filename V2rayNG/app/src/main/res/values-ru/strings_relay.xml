@@ -498,4 +498,6 @@
     <string name="relay_sc_reserve_count">Назначено: %1$d</string>
     <string name="relay_sc_geography">Исключения по географии</string>
     <string name="relay_sc_battery_profiles">Экономия батареи Smart Connect</string>
+    <string name="relay_ota_preview_channel">Канал Preview</string>
+    <string name="relay_ota_preview_channel_summary">Выключено — только Stable. Включено — Stable и Preview.</string>
 </resources>

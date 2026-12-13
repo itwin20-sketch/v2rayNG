@@ -11,4 +11,8 @@ data class CheckUpdateResult(
     val sha256: String? = null,
     val checksumUrl: String? = null,
     val releaseTitle: String? = null,
+    val versionCode: Long? = null,
 )
+
+internal val CheckUpdateResult.offerKey: String?
+    get() = latestVersion?.let { version -> versionCode?.let { "$version@$it" } ?: version }

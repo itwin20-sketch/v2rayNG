@@ -496,4 +496,6 @@
     <string name="relay_sc_reserve_count">%1$d assigned</string>
     <string name="relay_sc_geography">Geographic exclusions</string>
     <string name="relay_sc_battery_profiles">Smart Connect battery saving</string>
+    <string name="relay_ota_preview_channel">Preview channel</string>
+    <string name="relay_ota_preview_channel_summary">Off: Stable releases only. On: Stable and Preview releases.</string>
 </resources>

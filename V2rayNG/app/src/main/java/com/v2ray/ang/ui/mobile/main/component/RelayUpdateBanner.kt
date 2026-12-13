@@ -1,5 +1,7 @@
 package com.v2ray.ang.ui.mobile.main.component
 
+import com.v2ray.ang.dto.offerKey
+
 import android.text.format.Formatter
 import android.text.format.DateUtils
 import java.text.NumberFormat
@@ -68,10 +70,11 @@ internal fun RelayUpdateBanner(palette: GlassPalette, model: CheckUpdateViewMode
     }
     val update = offer ?: return
     val version = update.latestVersion ?: return
-    if (version == dismissed) return
+    val key = update.offerKey ?: return
+    if (key == dismissed) return
     val download by model.download.collectAsStateWithLifecycle()
-    val state = download?.takeIf { it.version == version }
-    val phase = relayDownloadPhase(state, version)
+    val state = download?.takeIf { it.version == key }
+    val phase = relayDownloadPhase(state, key)
     val description = remember(update.releaseNotes) {
         val lines = update.releaseNotes.orEmpty().lineSequence().map(String::trim)
         lines.firstOrNull { it.startsWith("- ") }?.drop(2)?.take(220)
@@ -102,8 +105,8 @@ internal fun RelayUpdateBanner(palette: GlassPalette, model: CheckUpdateViewMode
                 }
                 IconButton(onClick = {
                     model.cancelDownload()
-                    dismissed = version
-                    scope.launch(Dispatchers.IO) { RelayUpdateSchedule.dismissBanner(version) }
+                    dismissed = key
+                    scope.launch(Dispatchers.IO) { RelayUpdateSchedule.dismissBanner(key) }
                 }) {
                     Icon(painterResource(android.R.drawable.ic_menu_close_clear_cancel),
                         stringResource(R.string.relay_banner_dismiss), tint = palette.secondary)

@@ -1,5 +1,7 @@
 package com.v2ray.ang.ui.mobile
 
+import com.v2ray.ang.dto.offerKey
+
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
@@ -65,6 +67,7 @@ class CheckUpdateActivity : BaseComponentActivity() {
     override fun ScreenContent() {
         val snapshot by viewModel.snapshot.collectAsStateWithLifecycle()
         val automatic by viewModel.automatic.collectAsStateWithLifecycle()
+        val preview by viewModel.preview.collectAsStateWithLifecycle()
         val loading by viewModel.isLoading.collectAsStateWithLifecycle()
         val download by viewModel.download.collectAsStateWithLifecycle()
         val result = snapshot?.result
@@ -98,6 +101,11 @@ class CheckUpdateActivity : BaseComponentActivity() {
                     Surface(color = palette.surfaceTop, shape = GlassCardShape) {
                         SettingsSwitchItem(title = stringResource(R.string.relay_ota_auto), checked = automatic,
                             onCheckedChange = viewModel::setAutomatic)
+                    }
+                    Surface(color = palette.surfaceTop, shape = GlassCardShape) {
+                        SettingsSwitchItem(title = stringResource(R.string.relay_ota_preview_channel),
+                            summary = stringResource(R.string.relay_ota_preview_channel_summary),
+                            checked = preview, enabled = !loading && !busy, onCheckedChange = viewModel::setPreview)
                     }
                     Button(onClick = viewModel::checkForUpdates, enabled = !loading && !busy) {
                         Text(stringResource(R.string.update_check_for_update))
@@ -133,7 +141,7 @@ class CheckUpdateActivity : BaseComponentActivity() {
                                 if (download?.file != null) Button(onClick = install) { Text(stringResource(R.string.relay_ota_install)) }
                                 else if (!busy) Button(onClick = { viewModel.download(result) }) { Text(stringResource(R.string.update_now)) }
                                 if (busy) TextButton(onClick = viewModel::cancelDownload) { Text(stringResource(android.R.string.cancel)) }
-                                else TextButton(onClick = { result.latestVersion?.let(viewModel::skip) }) { Text(stringResource(R.string.relay_ota_skip)) }
+                                else TextButton(onClick = { result.offerKey?.let(viewModel::skip) }) { Text(stringResource(R.string.relay_ota_skip)) }
                             }
                         }
                     }

@@ -8,6 +8,7 @@ import android.os.Build
 import androidx.core.content.pm.PackageInfoCompat
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.dto.CheckUpdateResult
+import com.v2ray.ang.dto.offerKey
 import com.v2ray.ang.dto.GitHubRelease
 import com.v2ray.ang.util.JsonUtil
 import kotlinx.coroutines.currentCoroutineContext
@@ -47,11 +48,19 @@ object UpdateCheckerManager {
         return false
     }
 
-    internal fun relayDownload(body: String, version: String, abi: String): String? {
-        val filename = Regex.escape("RELAY-$version-$abi.apk")
-        return Regex("""https://raw\.githubusercontent\.com/itwin20-sketch/v2rayNG/[0-9a-f]{40}/$filename(?=\)|\s|$)""")
+    internal fun relayDownload(body: String, version: String, abi: String): String? =
+        rawDownload(body, Regex.escape("RELAY-$version-$abi.apk"))
+
+    private fun rawDownload(body: String, filename: String): String? =
+        Regex("""https://raw\.githubusercontent\.com/itwin20-sketch/v2rayNG/[0-9a-f]{40}/$filename(?=\)|\s|$)""")
             .find(body)?.value
-    }
+
+    private val previewTag = Regex("""relay-v(\d+\.\d+\.\d+(?:\.\d+)?)-preview-([1-9]\d{0,3})""")
+    private val publishedCode = Regex("(?i)(?:versionCode|Код версии)\\s+`?(\\d{1,10})`?(?![\\d.])")
+
+    internal fun eligibleUpgrade(version: String, code: Long?, installed: String, installedCode: Long): Boolean =
+        if (code == null) newerVersion(version, installed)
+        else code > installedCode && !newerVersion(installed, version)
 
     internal fun isTrustedTransport(url: String): Boolean {
         val parsed = url.toHttpUrlOrNull() ?: return false
@@ -62,47 +71,68 @@ object UpdateCheckerManager {
 
     internal fun selectRelease(
         releases: List<GitHubRelease>, installed: String, abis: List<String>, skipped: String?,
+        preview: Boolean = false, installedCode: Long = Long.MAX_VALUE,
     ): CheckUpdateResult {
         val eligible = releases.mapNotNull { release ->
-            val version = relayVersion(release.tagName) ?: return@mapNotNull null
-            if (release.draft || release.prerelease) null else version to release
+            if (release.draft) return@mapNotNull null
+            val previewMatch = previewTag.matchEntire(release.tagName).takeIf { preview && release.prerelease }
+            val version = if (release.prerelease) previewMatch?.groupValues?.get(1) else relayVersion(release.tagName)
+            version ?: return@mapNotNull null
+            val code = publishedCode.find(release.body.orEmpty())?.groupValues?.get(1)?.toLongOrNull()
+                ?.takeIf { it in 1..Int.MAX_VALUE.toLong() }
+            if (release.prerelease && code == null) return@mapNotNull null
+            ReleaseCandidate(version, code, previewMatch?.groupValues?.get(2), release)
         }.sortedWith { a, b ->
             when {
-                newerVersion(a.first, b.first) -> -1
-                newerVersion(b.first, a.first) -> 1
-                else -> 0
+                newerVersion(a.version, b.version) -> -1
+                newerVersion(b.version, a.version) -> 1
+                else -> compareValues(b.code, a.code)
             }
         }
-        val latest = eligible.firstOrNull()?.first ?: return CheckUpdateResult(false, error = "no_releases")
-        val newer = eligible.filter { newerVersion(it.first, installed) }
-        for ((version, release) in newer) {
-            if (version == skipped) continue
+        val latest = eligible.firstOrNull() ?: return CheckUpdateResult(false, error = "no_releases")
+        val newer = eligible.filter { eligibleUpgrade(it.version, it.code, installed, installedCode) }
+        var compatibleSkipped = false
+        for ((version, code, previewNumber, release) in newer) {
             val body = release.body.orEmpty()
             for (abi in abis) {
-                val filename = "RELAY-$version-$abi.apk"
-                val expected = "$REPOSITORY/releases/download/relay-v$version/$filename"
+                val filename = if (previewNumber == null) "RELAY-$version-$abi.apk" else "RELAY-$version-Preview-$previewNumber-$abi.apk"
+                val expected = "$REPOSITORY/releases/download/${release.tagName}/$filename"
                 val asset = release.assets.orEmpty().firstOrNull {
                     it.name == filename && it.browserDownloadUrl == expected && it.size <= MAX_APK
                 }
-                val url = asset?.browserDownloadUrl ?: relayDownload(body, version, abi) ?: continue
+                val url = asset?.browserDownloadUrl ?: if (previewNumber == null) relayDownload(body, version, abi)
+                    else rawDownload(body, Regex.escape("RELAY-$version-Preview-$previewNumber") +
+                        "(?:-[0-9a-f]{7,40})?-" + Regex.escape("$abi.apk"))
+                if (url == null) continue
                 val checksum = release.assets.orEmpty().firstOrNull {
                     it.name == "$filename.sha256" && it.browserDownloadUrl == "$expected.sha256"
                 }?.browserDownloadUrl
-                val digest = asset?.digest?.takeIf(String::isNotBlank)?.removePrefix("sha256:")
-                    ?: Regex("""(?im)^SHA-256(?: APK)?\s+`?([a-f0-9]{64})`?""").find(body)?.groupValues?.get(1)
-                        ?.takeIf { asset == null || release.assets.orEmpty().count { it.name.endsWith(".apk") } == 1 }
-                return CheckUpdateResult(true, version, releaseNotes(body), url, abi = abi,
+                val digest = (asset?.digest?.takeIf(String::isNotBlank)?.removePrefix("sha256:")
+                    ?: Regex("""(?im)^(?:\*\*)?SHA-256(?: APK)?(?:\*\*)?\s+`?([a-f0-9]{64})`?""")
+                        .find(body)?.groupValues?.get(1)
+                        ?.takeIf { asset == null || release.assets.orEmpty().count { it.name.endsWith(".apk") } == 1 })
+                if (release.prerelease && checksum == null && (digest == null || !sha.matches(digest))) continue
+                val result = CheckUpdateResult(true, version, releaseNotes(body), url, abi = abi,
                     size = asset?.size ?: -1, sha256 = digest, checksumUrl = checksum,
-                    releaseTitle = release.name?.trim()?.take(120))
+                    releaseTitle = release.name?.trim()?.take(120), versionCode = code)
+                if (skipped != null && (skipped == result.offerKey || skipped == version && code == null)) {
+                    compatibleSkipped = true
+                    continue
+                }
+                return result
             }
         }
-        return CheckUpdateResult(false, latest, releaseNotes = releaseNotes(eligible.first().second.body.orEmpty()),
+        return CheckUpdateResult(false, latest.version, releaseNotes = releaseNotes(latest.release.body.orEmpty()),
             error = when {
-                newer.any { it.first != skipped } -> "incompatible"
-                newer.isNotEmpty() -> "skipped"
+                compatibleSkipped -> "skipped"
+                newer.isNotEmpty() -> "incompatible"
                 else -> null
             })
     }
+
+    private data class ReleaseCandidate(
+        val version: String, val code: Long?, val preview: String?, val release: GitHubRelease,
+    )
 
     private fun releaseNotes(body: String): String = body.lineSequence().filterNot {
         it.contains("raw.githubusercontent.com") || it.trimStart().startsWith("SHA-256", true)
@@ -111,20 +141,22 @@ object UpdateCheckerManager {
     internal fun discoverRelease(
         installed: String, abis: List<String>, skipped: String?, manual: Boolean,
         list: () -> List<GitHubRelease>, latest: () -> GitHubRelease?,
+        preview: Boolean = false, installedCode: Long = Long.MAX_VALUE,
     ): CheckUpdateResult {
         val primary = try { list() } catch (_: IOException) { null }
-        if (!manual && primary != null) {
-            val result = selectRelease(primary, installed, abis, skipped)
+        if (!manual && !preview && primary != null) {
+            val result = selectRelease(primary, installed, abis, skipped, preview, installedCode)
             if (result.hasUpdate) return result
         }
         val fallback = try { latest() } catch (_: IOException) { null }
         if (primary == null && fallback == null) throw IOException("Release sources unavailable")
-        return selectRelease(primary.orEmpty() + listOfNotNull(fallback), installed, abis, skipped)
+        return selectRelease(primary.orEmpty() + listOfNotNull(fallback), installed, abis, skipped, preview, installedCode)
     }
 
-    internal fun findUpdate(context: Context, skipped: String?, manual: Boolean = false): CheckUpdateResult {
+    internal fun findUpdate(context: Context, skipped: String?, manual: Boolean = false, preview: Boolean = false): CheckUpdateResult {
         if (context.packageName != "com.v2ray.ang.glass") return CheckUpdateResult(false, error = "incompatible")
-        val result = discoverRelease(installedPackage(context).versionName.orEmpty(),
+        val installed = installedPackage(context)
+        val result = discoverRelease(installed.versionName.orEmpty(),
             Build.SUPPORTED_ABIS.toList(), skipped, manual,
             list = {
                 val json = open(AppConfig.APP_API_URL + "?per_page=100").use { readText(it, 4_000_000) }
@@ -134,7 +166,7 @@ object UpdateCheckerManager {
             latest = {
                 val json = open(AppConfig.APP_API_URL + "/latest").use { readText(it, 4_000_000) }
                 JsonUtil.fromJsonSafe(json, GitHubRelease::class.java)
-            })
+            }, preview = preview, installedCode = PackageInfoCompat.getLongVersionCode(installed))
         if (result.downloadUrl == null || result.size > 0) return result
         val size = try {
             open(result.downloadUrl, head = true).use { it.header("Content-Length")?.toLongOrNull() ?: -1 }
@@ -253,15 +285,16 @@ object UpdateCheckerManager {
         if (!isUpgrade(info.packageName, info.versionName, PackageInfoCompat.getLongVersionCode(info),
                 installed.packageName, installed.versionName.orEmpty(), PackageInfoCompat.getLongVersionCode(installed),
                 update.latestVersion, app.minSdkVersion, Build.VERSION.SDK_INT,
-                app.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0, compatible) ||
+                app.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0, compatible, update.versionCode) ||
             signers(installed).isEmpty() || signers(installed) != signers(info)
         ) throw Rejected()
     }
 
     internal fun isUpgrade(
         pkg: String?, version: String?, code: Long, installedPkg: String, installedVersion: String, installedCode: Long,
-        expected: String?, minSdk: Int, sdk: Int, debug: Boolean, compatibleAbi: Boolean,
-    ) = pkg == installedPkg && version != null && version == expected && newerVersion(version, installedVersion) &&
+        expected: String?, minSdk: Int, sdk: Int, debug: Boolean, compatibleAbi: Boolean, publishedCode: Long? = null,
+    ) = pkg == installedPkg && version != null && version == expected && eligibleUpgrade(version, publishedCode, installedVersion, installedCode) &&
+        (publishedCode == null || code == publishedCode) &&
         code > installedCode && minSdk <= sdk && !debug && compatibleAbi
 
     @Suppress("DEPRECATION") // GET_SIGNATURES is required on API 24–27.

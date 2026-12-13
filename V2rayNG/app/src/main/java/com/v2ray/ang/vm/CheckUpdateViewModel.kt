@@ -6,6 +6,7 @@ import com.v2ray.ang.handler.RelayDownloadEstimate
 import com.v2ray.ang.handler.RelayDownloadRate
 import androidx.lifecycle.viewModelScope
 import com.v2ray.ang.BuildConfig
+import com.v2ray.ang.dto.offerKey
 import com.v2ray.ang.dto.CheckUpdateResult
 import com.v2ray.ang.handler.RelayUpdateSchedule
 import com.v2ray.ang.handler.RelayUpdateSnapshot
@@ -43,6 +44,8 @@ internal data class RelayDownload(
 class CheckUpdateViewModel(application: Application) : BaseViewModel(application) {
     private val _snapshot = MutableStateFlow<RelayUpdateSnapshot?>(null)
     internal val snapshot: StateFlow<RelayUpdateSnapshot?> = _snapshot.asStateFlow()
+    private val _preview = MutableStateFlow(RelayUpdateSchedule.preview())
+    internal val preview: StateFlow<Boolean> = _preview.asStateFlow()
     private val _automatic = MutableStateFlow<Boolean>(RelayUpdateSchedule.automatic())
     internal val automatic: StateFlow<Boolean> = _automatic.asStateFlow()
     private val _download = MutableStateFlow<RelayDownload?>(null)
@@ -67,6 +70,14 @@ class CheckUpdateViewModel(application: Application) : BaseViewModel(application
         viewModelScope.launch { RelayUpdateSchedule.sync(app, enabled) }
     }
 
+    fun setPreview(enabled: Boolean) {
+        if (isLoading.value || transfer?.isActive == true || enabled == _preview.value) return
+        cancelDownload()
+        RelayUpdateSchedule.setPreview(enabled)
+        _preview.value = enabled
+        _snapshot.value = RelayUpdateSchedule.snapshot()
+    }
+
     fun checkForUpdates() {
         if (isLoading.value || transfer?.isActive == true) return
         cancelDownload()
@@ -85,7 +96,7 @@ class CheckUpdateViewModel(application: Application) : BaseViewModel(application
     internal fun download(update: CheckUpdateResult) {
         if (transfer?.isActive == true) return
         val old = _download.value?.file
-        _download.value = RelayDownload(total = update.size, version = update.latestVersion)
+        _download.value = RelayDownload(total = update.size, version = update.offerKey)
         transfer = viewModelScope.launch {
             try {
                 val file = withContext(Dispatchers.IO) {
@@ -94,7 +105,7 @@ class CheckUpdateViewModel(application: Application) : BaseViewModel(application
                     val rate = RelayDownloadRate()
                     UpdateCheckerManager.download(app, update) { loaded, total ->
                         transferContext.ensureActive()
-                        _download.value = RelayDownload(loaded, total, version = update.latestVersion,
+                        _download.value = RelayDownload(loaded, total, version = update.offerKey,
                             estimate = rate.sample(loaded, total, SystemClock.elapsedRealtime()))
                     }
                 }
@@ -107,7 +118,7 @@ class CheckUpdateViewModel(application: Application) : BaseViewModel(application
                     is UpdateCheckerManager.NoSpace -> "space"
                     is UpdateCheckerManager.Rejected -> "rejected"
                     else -> "download"
-                }, version = update.latestVersion)
+                }, version = update.offerKey)
             }
         }
     }
@@ -121,13 +132,15 @@ class CheckUpdateViewModel(application: Application) : BaseViewModel(application
 
     internal suspend fun verifiedFile(): File? = withContext(Dispatchers.IO) {
         val file = _download.value?.file ?: return@withContext null
-        val release = _snapshot.value?.result ?: return@withContext null
+        val release = RelayUpdateSchedule.snapshot()?.result?.takeIf {
+            it.hasUpdate && it.offerKey == _download.value?.version
+        } ?: return@withContext null
         try {
             UpdateCheckerManager.verifyArtifact(app, file, release)
             file
         } catch (error: Exception) {
             file.delete()
-            _download.value = RelayDownload(error = "rejected", version = release.latestVersion)
+            _download.value = RelayDownload(error = "rejected", version = release.offerKey)
             null
         }
     }
