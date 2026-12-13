@@ -1055,9 +1055,13 @@ class MainViewModel(
         }
     }
 
+    private fun invalidateSelectedServerTest() {
+        if (testRequests.invalidateCurrent() && testRequests.bulk == null) resetTestStatus()
+    }
+
     fun updateSelectedGuid(guid: String) {
         setSelectServer(guid)
-        if (guid != uiState.value.selectedGuid) testRequests.invalidateCurrent()
+        if (guid != uiState.value.selectedGuid) invalidateSelectedServerTest()
         _uiState.update { state ->
             state.copy(
                 selectedGuid = guid,
@@ -1068,7 +1072,7 @@ class MainViewModel(
 
     fun refreshSelectedGuid() {
         val guid = getSelectServer()
-        if (guid != uiState.value.selectedGuid) testRequests.invalidateCurrent()
+        if (guid != uiState.value.selectedGuid) invalidateSelectedServerTest()
         _uiState.update { state ->
             state.copy(
                 selectedGuid = guid,
@@ -1127,12 +1131,12 @@ class MainViewModel(
     fun cancelAllPing() {
         bulkTestJob?.cancel()
         bulkTestJob = null
-        val hadBulk = testRequests.bulk != null
+        val bulk = testRequests.bulk
         testRequests.cancelBulk()
         testRequests.invalidateCurrent()
         resetTestStatus()
         cancelAllPingService()
-        if (hadBulk) reloadMeasuredGroups()
+        if (bulk != null) reloadMeasuredGroups(bulk.groupId)
     }
 
     private fun resetTestStatus() {
@@ -1167,18 +1171,19 @@ class MainViewModel(
         if (serverGuids.isEmpty() || (rejectIfRunning && testRequests.isTesting)) return
         if (testRequests.isTesting) cancelAllPing()
         val request = testRequests.beginBulk(groupId)
+        val targets = serverGuids.distinct()
         bulkHadMeasurement = false
-        _pingRows.update { it.copy(waiting = serverGuids.toSet(), active = emptySet()) }
+        _pingRows.update { it.copy(waiting = targets.toSet(), active = emptySet(), results = emptyMap()) }
         val message = TestServiceMessage(
             key = AppConfig.MSG_MEASURE_CONFIG_START,
             subscriptionId = groupId,
-            serverGuids = if (limitToGuids) serverGuids else emptyList(),
+            serverGuids = if (limitToGuids) targets else emptyList(),
             onlyTcp = onlyTcp
         )
         _uiState.update {
             it.copy(
                 isTesting = true,
-                bulkPingProgress = "0/${serverGuids.distinct().size}",
+                bulkPingProgress = "0/${targets.size}",
                 status = MainStatus.Testing
             )
         }
@@ -1195,22 +1200,23 @@ class MainViewModel(
     }
 
     private fun onTestsFinished(requestId: String) {
-        if (testRequests.completeBulk(requestId) == null) return
+        val request = testRequests.completeBulk(requestId) ?: return
         if (bulkHadMeasurement) showCheckCompleted()
         resetTestStatus()
-        reloadMeasuredGroups()
+        reloadMeasuredGroups(request.groupId)
     }
 
     private fun showCheckCompleted() {
         AppNotificationManager.show(getString(R.string.relay_check_completed), AppNotificationType.SUCCESS, haptic = true)
     }
 
-    private fun reloadMeasuredGroups() {
-        viewModelScope.launch(ioDispatcher) {
-            cacheMutex.withLock { groupDataCache.clear() }
-            val groups = _uiState.value.groups.map { it.id }
-            val loadedGroups = if (groupUiFlows.containsKey("") && "" !in groups) groups + "" else groups
-            reloadAllGroups(loadedGroups)
+    private fun reloadMeasuredGroups(measuredGroup: String) {
+        viewModelScope.launch(preloadDispatcher) {
+            val groups = measuredCatalogRefreshGroups(measuredGroup, groupUiFlows.keys)
+            for (group in groups) {
+                ensureActive()
+                updateGroupUi(group, loadGroup(group, forceRefresh = true))
+            }
         }
     }
 
@@ -1244,6 +1250,7 @@ class MainViewModel(
     // ---------- Running state ----------
     private suspend fun readRunningProfile() {
         val guid = withContext(ioDispatcher) { getSelectServer() }
+        if (guid != uiState.value.selectedGuid) invalidateSelectedServerTest()
         _uiState.update {
             if (it.selectedGuid == guid) it else it.copy(selectedGuid = guid, connectionTest = null)
         }
@@ -1286,7 +1293,7 @@ class MainViewModel(
             getSelectServer()
         }
         if (stored != guid) return false
-        if (_uiState.value.selectedGuid != guid) testRequests.invalidateCurrent()
+        if (_uiState.value.selectedGuid != guid) invalidateSelectedServerTest()
         _uiState.update { it.copy(selectedGuid = guid, connectionTest = null) }
         return true
     }
@@ -1483,3 +1490,7 @@ class MainViewModel(
         const val SEARCH_QUERY_KEY = "main_search_query"
     }
 }
+
+internal fun measuredCatalogRefreshGroups(group: String, loadedGroups: Set<String>): List<String> =
+    if (group.isEmpty()) loadedGroups.toList()
+    else listOf(group) + listOf("").filter(loadedGroups::contains)

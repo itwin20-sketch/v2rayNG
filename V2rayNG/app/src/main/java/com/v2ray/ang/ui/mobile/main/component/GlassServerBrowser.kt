@@ -32,6 +32,13 @@ import java.util.Date
 
 import androidx.compose.ui.platform.LocalContext
 import com.v2ray.ang.dto.PingMeasurement
+import com.v2ray.ang.dto.RealPingResult
+import com.v2ray.ang.ui.mobile.main.withLivePing
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import kotlinx.coroutines.flow.collectLatest
 import com.v2ray.ang.dto.PingMethod
 import com.v2ray.ang.dto.PingVerificationIssue
 import com.v2ray.ang.dto.CatalogPingStatus
@@ -252,7 +259,9 @@ internal fun GlassServerBrowser(
     val tcpKey = PingMeasurement.key(physicalLink.network.name, PingMethod.Tcp)
     val realKey = PingMeasurement.key(physicalLink.network.name, PingMethod.Real)
     val pingRows = viewModel.pingRows.collectAsStateWithLifecycle()
-    val completedPings = if (uiState.isTesting) emptyMap() else pingRows.value.results
+    val completedPings by remember(pingRows, uiState.isTesting) {
+        derivedStateOf { if (uiState.isTesting) emptyMap() else pingRows.value.results }
+    }
     val currentPolicy = policy ?: ServerBrowserPolicy()
     val favorites = remember(currentPolicy.favorites) { currentPolicy.favorites.toHashSet() }
     val disabledGroups = remember(uiState.groups) { uiState.groups.filterNot { it.enabled }.map { it.id }.toSet() }
@@ -294,7 +303,6 @@ internal fun GlassServerBrowser(
     }
     val index by produceState(BrowserIndex(), rows, currentPolicy.countries, currentPolicy.networks, locale,
         catalogGroup, uiState.isTesting, measurementKey, realKey, timeRevision, aliases, completedPings) {
-        if (uiState.isTesting && value.group == catalogGroup && value.rows.isNotEmpty()) return@produceState
         val countries = currentPolicy.countries
         value = withContext(Dispatchers.Default) {
             val displayNames = mutableMapOf<String, String>()
@@ -329,8 +337,8 @@ internal fun GlassServerBrowser(
             )
         }
     }
-    LaunchedEffect(lifecycle, index.evaluatedAt, index.nextChangeAt, uiState.isTesting) {
-        if (uiState.isTesting || index.evaluatedAt == 0L) return@LaunchedEffect
+    LaunchedEffect(lifecycle, index.evaluatedAt, index.nextChangeAt) {
+        if (index.evaluatedAt == 0L) return@LaunchedEffect
         val evaluatedAt = index.evaluatedAt
         val nextChangeAt = index.nextChangeAt
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -344,13 +352,40 @@ internal fun GlassServerBrowser(
             }
         }
     }
+    val listState = key(catalogGroup, groupCountries) { rememberLazyListState() }
+    var touchingList by remember(listState) { mutableStateOf(false) }
+    val interacting = touchingList || listState.isScrollInProgress
+    val liveSort = currentPolicy.sortByDelay && !(favoritesOnly && currentPolicy.manualFavorites)
+    var livePings by remember(catalogGroup, measurementKey, liveSort) { mutableStateOf(emptyMap<String, RealPingResult>()) }
+    LaunchedEffect(lifecycle, listState, liveSort, uiState.bulkPingProgress != null, measurementKey) {
+        if (!liveSort || uiState.bulkPingProgress == null) {
+            livePings = emptyMap()
+            return@LaunchedEffect
+        }
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            snapshotFlow { touchingList || listState.isScrollInProgress }.collectLatest { busy ->
+                if (!busy) snapshotFlow { pingRows.value.results }.collect {
+                    delay(700)
+                    if (!touchingList && !listState.isScrollInProgress) livePings = pingRows.value.results
+                }
+            }
+        }
+    }
     val filterKey = BrowserFilterKey(catalogGroup, query, region, favoritesOnly, profileFilter)
-    val filtered by produceState<BrowserResults?>(null, index.group, index.rows, index.candidates, currentPolicy, filterKey, unavailableLast) {
-        if (index.group != catalogGroup) return@produceState
+    val filtered by produceState<BrowserResults?>(null, index.group, index.rows, index.candidates, currentPolicy, filterKey, unavailableLast, livePings, liveSort && interacting) {
+        if (index.group != catalogGroup || liveSort && interacting && value?.key == filterKey) return@produceState
         val requestedIndex = index
         if (query.isNotBlank()) delay(180)
         value = withContext(Dispatchers.Default) {
-            val relevant = requestedIndex.candidates.filter { it.network?.matches(profileFilter) == true }
+            val relevant = requestedIndex.candidates.filter { it.network?.matches(profileFilter) == true }.map { candidate ->
+                val row = requestedIndex.rows[candidate.guid]
+                val attempt = livePings[candidate.guid]
+                if (row == null || attempt == null) candidate else {
+                    val supportsTcp = row.profile.supportsTcpPing()
+                    val key = catalogPingMeasurementKey(measurementKey, tcpKey, row.pingMeasurements, attempt, supportsTcp)
+                    candidate.withLivePing(attempt, key, row.pingMeasurements[key], tcpKey)
+                }
+            }
             BrowserResults(filterKey, requestedIndex,
                 currentPolicy.filtered(relevant, favoritesOnly, region, query, unavailableLast))
         }
@@ -375,7 +410,6 @@ internal fun GlassServerBrowser(
             }
         }
     }
-    val listState = key(catalogGroup, groupCountries) { rememberLazyListState() }
     val visibleEntries by rememberUpdatedState(entries)
     LaunchedEffect(catalogGroup, groupCountries, catalogReady, storedCatalog, currentResults) {
         val saved = storedCatalog
@@ -600,7 +634,19 @@ internal fun GlassServerBrowser(
             onRefresh = { refreshTarget?.let(viewModel::refreshCatalogSubscription) },
         )) {
             LazyColumn(
-                Modifier.fillMaxSize(),
+                Modifier.fillMaxSize().pointerInput(listState) {
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        touchingList = true
+                        try {
+                            do {
+                                val event = awaitPointerEvent(PointerEventPass.Final)
+                            } while (event.changes.any { it.pressed })
+                        } finally {
+                            touchingList = false
+                        }
+                    }
+                },
                 state = listState,
                 contentPadding = listPadding,
                 verticalArrangement = Arrangement.spacedBy(if (compactDensity) 2.dp else 4.dp),
@@ -970,8 +1016,13 @@ private fun GlassBrowserServerRow(
     val unsupported = tcp && !row.profile.supportsTcpPing()
     val previous = row.pingMeasurements[displayKey]
     val update = ping.third?.takeIf { it.measurementKey == displayKey && it.measuredAt >= (previous?.measuredAt ?: 0) }
-    val sample = update?.takeIf { it.delayMillis > 0 && !it.unverified }?.let {
-        PingMeasurement(it.delayMillis, it.measuredAt)
+    val sample = update?.takeUnless { it.unverified }?.let {
+        when {
+            it.delayMillis > 0 -> PingMeasurement(it.delayMillis, it.measuredAt)
+            it.delayMillis < 0 -> PingMeasurement(it.delayMillis, it.measuredAt,
+                lastValidDelay = previous?.lastValidDelay ?: previous?.delayMillis?.takeIf { delay -> delay > 0 })
+            else -> previous?.copy(failedOnce = true)
+        }
     } ?: previous
     val legacyDelay = row.testDelayMillis.takeIf { !tcp && row.pingMeasurements.isEmpty() } ?: 0
     val status = catalogPingStatus(sample, maxOf(now, update?.measuredAt ?: 0, sample?.measuredAt ?: 0),

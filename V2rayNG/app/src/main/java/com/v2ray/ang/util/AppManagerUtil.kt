@@ -7,6 +7,7 @@ import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import com.v2ray.ang.dto.AppInfo
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 object AppManagerUtil {
@@ -36,6 +37,7 @@ object AppManagerUtil {
                 .filter { it.packageName != context.packageName }
             val apps = ArrayList<AppInfo>(applications.size)
             for (info in applications) {
+                ensureActive()
                 val label = runCatching { info.loadLabel(packageManager).toString() }.getOrElse { error ->
                     LogUtil.w(AppConfig.TAG, "Application label unavailable for ${info.packageName}: ${error.javaClass.simpleName}")
                     info.packageName

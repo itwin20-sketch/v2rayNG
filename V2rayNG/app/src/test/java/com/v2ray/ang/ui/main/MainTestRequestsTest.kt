@@ -75,4 +75,16 @@ class MainTestRequestsTest {
         assertEquals(bulk, requests.completeBulk(bulk.id))
         assertFalse(requests.isTesting)
     }
+    @Test
+    fun selectingAnotherServerInvalidatesConnectionCheckButKeepsBulkRequest() {
+        val requests = MainTestRequests()
+        val bulk = requests.beginBulk("sub")
+        val current = requests.beginCurrent()
+        assertTrue(requests.invalidateCurrent())
+        assertFalse(requests.acceptCurrentResult(current))
+        assertTrue(requests.isTesting)
+        assertFalse(requests.invalidateCurrent())
+        assertEquals(bulk, requests.completeBulk(bulk.id))
+        assertFalse(requests.isTesting)
+    }
 }
