@@ -1,6 +1,8 @@
 package com.v2ray.ang.vm
 
 import android.app.Application
+import android.net.Uri
+import com.v2ray.ang.handler.RelayOtaTrace
 import android.os.SystemClock
 import com.v2ray.ang.handler.RelayDownloadEstimate
 import com.v2ray.ang.handler.RelayDownloadRate
@@ -51,6 +53,7 @@ class CheckUpdateViewModel(application: Application) : BaseViewModel(application
     private val _download = MutableStateFlow<RelayDownload?>(null)
     internal val download = _download.asStateFlow()
     private var transfer: Job? = null
+    @Volatile private var otaTrace: RelayOtaTrace? = null
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
@@ -98,12 +101,16 @@ class CheckUpdateViewModel(application: Application) : BaseViewModel(application
         val old = _download.value?.file
         _download.value = RelayDownload(total = update.size, version = update.offerKey)
         transfer = viewModelScope.launch {
+            var trace: RelayOtaTrace? = null
             try {
                 val file = withContext(Dispatchers.IO) {
+                    val attempt = RelayOtaTrace.begin(app)
+                    otaTrace = attempt
+                    trace = attempt
                     old?.delete()
                     val transferContext = currentCoroutineContext()
                     val rate = RelayDownloadRate()
-                    UpdateCheckerManager.download(app, update) { loaded, total ->
+                    UpdateCheckerManager.download(app, update, attempt) { loaded, total ->
                         transferContext.ensureActive()
                         _download.value = RelayDownload(loaded, total, version = update.offerKey,
                             estimate = rate.sample(loaded, total, SystemClock.elapsedRealtime()))
@@ -111,9 +118,16 @@ class CheckUpdateViewModel(application: Application) : BaseViewModel(application
                 }
                 _download.value = _download.value?.copy(file = file)
             } catch (cancelled: CancellationException) {
+                withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) {
+                    trace?.exception(RelayOtaTrace.Stage.Download, cancelled)
+                }
                 _download.value = null
                 throw cancelled
             } catch (error: Exception) {
+                withContext(Dispatchers.IO) {
+                    if (error is UpdateCheckerManager.Rejected) trace?.rejected(error.reason)
+                    else trace?.exception(RelayOtaTrace.Stage.Download, error)
+                }
                 _download.value = RelayDownload(error = when (error) {
                     is UpdateCheckerManager.NoSpace -> "space"
                     is UpdateCheckerManager.Rejected -> error.reason.name
@@ -134,17 +148,40 @@ class CheckUpdateViewModel(application: Application) : BaseViewModel(application
         val file = _download.value?.file ?: return@withContext null
         val release = RelayUpdateSchedule.snapshot()?.result?.takeIf {
             it.hasUpdate && it.offerKey == _download.value?.version
-        } ?: return@withContext null
+        } ?: run {
+            otaTrace?.stage(RelayOtaTrace.Stage.InstallerVerification, false)
+            return@withContext null
+        }
         try {
-            UpdateCheckerManager.verifyArtifact(app, file, release)
+            UpdateCheckerManager.verifyArtifact(app, file, release, otaTrace)
+            otaTrace?.stage(RelayOtaTrace.Stage.InstallerVerification, true)
             file
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
             file.delete()
+            otaTrace?.stage(RelayOtaTrace.Stage.InstallerVerification, false)
+            if (error is UpdateCheckerManager.Rejected) otaTrace?.rejected(error.reason)
+            else otaTrace?.exception(RelayOtaTrace.Stage.InstallerVerification, error)
             val reason = (error as? UpdateCheckerManager.Rejected)?.reason?.name ?: "rejected"
             _download.value = RelayDownload(error = reason, version = release.offerKey)
             null
+        }
+    }
+
+    internal suspend fun traceInstaller(stage: RelayOtaTrace.Stage, passed: Boolean, error: Throwable? = null) =
+        withContext(Dispatchers.IO) {
+            otaTrace?.stage(stage, passed)
+            if (error != null) otaTrace?.exception(stage, error)
+        }
+
+    internal suspend fun exportOtaTrace(destination: Uri): Boolean = withContext(Dispatchers.IO) {
+        try {
+            RelayOtaTrace.export(app, destination)
+        } catch (_: java.io.IOException) {
+            false
+        } catch (_: SecurityException) {
+            false
         }
     }
 

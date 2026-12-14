@@ -521,4 +521,7 @@
     <string name="relay_ota_failure_version">The APK version does not match the update or is not newer.</string>
     <string name="relay_ota_failure_android_version">The APK requires a newer Android version.</string>
     <string name="relay_ota_failure_debug">The APK is a debuggable build.</string>
+    <string name="relay_ota_export_trace">Save OTA diagnostic journal</string>
+    <string name="relay_ota_export_ok">OTA diagnostic journal saved.</string>
+    <string name="relay_ota_export_failed">No OTA journal is available or the file could not be saved.</string>
 </resources>

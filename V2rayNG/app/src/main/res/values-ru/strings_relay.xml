@@ -523,4 +523,7 @@
     <string name="relay_ota_failure_version">Версия APK не соответствует обновлению или не новее установленной.</string>
     <string name="relay_ota_failure_android_version">Для APK требуется более новая версия Android.</string>
     <string name="relay_ota_failure_debug">APK собран в отладочном режиме.</string>
+    <string name="relay_ota_export_trace">Сохранить журнал диагностики OTA</string>
+    <string name="relay_ota_export_ok">Журнал диагностики OTA сохранён.</string>
+    <string name="relay_ota_export_failed">Журнал OTA отсутствует или файл не удалось сохранить.</string>
 </resources>

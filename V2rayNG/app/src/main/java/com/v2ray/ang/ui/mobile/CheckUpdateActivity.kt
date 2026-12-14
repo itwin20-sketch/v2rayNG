@@ -2,7 +2,6 @@ package com.v2ray.ang.ui.mobile
 
 import com.v2ray.ang.dto.offerKey
 
-import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -48,6 +47,7 @@ import com.v2ray.ang.BuildConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.dto.CheckUpdateResult
 import com.v2ray.ang.handler.UpdateCheckerManager
+import com.v2ray.ang.handler.RelayOtaTrace
 import com.v2ray.ang.ui.mobile.base.BaseComponentActivity
 import com.v2ray.ang.ui.mobile.compose.AppTopBar
 import com.v2ray.ang.ui.mobile.compose.GlassCardShape
@@ -74,6 +74,11 @@ class CheckUpdateActivity : BaseComponentActivity() {
         val busy = download?.let { it.file == null && it.error == null } == true
         val palette = glassPalette(LocalDarkTheme.current)
         val context = LocalContext.current
+        val scope = rememberCoroutineScope()
+        var exportResult by rememberSaveable { mutableStateOf<Boolean?>(null) }
+        val exportTrace = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+            if (uri != null) scope.launch { exportResult = viewModel.exportOtaTrace(uri) }
+        }
         RelayInstallAction(viewModel) { install, installError ->
             Scaffold(contentWindowInsets = WindowInsets(0),
                 topBar = {
@@ -109,6 +114,12 @@ class CheckUpdateActivity : BaseComponentActivity() {
                     }
                     Button(onClick = viewModel::checkForUpdates, enabled = !loading && !busy) {
                         Text(stringResource(R.string.update_check_for_update))
+                    }
+                    TextButton(onClick = { exportTrace.launch("RELAY-OTA.txt") }) {
+                        Text(stringResource(R.string.relay_ota_export_trace))
+                    }
+                    exportResult?.let {
+                        Text(stringResource(if (it) R.string.relay_ota_export_ok else R.string.relay_ota_export_failed))
                     }
                     if (result?.hasUpdate == true) {
                         Surface(color = palette.surfaceTop, shape = GlassCardShape) {
@@ -203,26 +214,37 @@ internal fun RelayInstallAction(viewModel: CheckUpdateViewModel, content: @Compo
     var installError by rememberSaveable { mutableStateOf(false) }
     fun canInstall() = Build.VERSION.SDK_INT < 26 || context.packageManager.canRequestPackageInstalls()
     fun install() {
-        if (!canInstall()) {
-            needsPermission = true
-            return
-        }
         scope.launch {
+            val allowed = try {
+                canInstall()
+            } catch (error: RuntimeException) {
+                viewModel.traceInstaller(RelayOtaTrace.Stage.InstallerPermission, false, error)
+                installError = true
+                return@launch
+            }
+            viewModel.traceInstaller(RelayOtaTrace.Stage.InstallerPermission, allowed)
+            if (!allowed) {
+                needsPermission = true
+                return@launch
+            }
             val file = viewModel.verifiedFile() ?: return@launch
             installError = try {
                 val uri = FileProvider.getUriForFile(context, "${context.packageName}.cache", file)
                 context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+                viewModel.traceInstaller(RelayOtaTrace.Stage.InstallerLaunch, true)
                 false
-            } catch (_: ActivityNotFoundException) {
-                true
-            } catch (_: SecurityException) {
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (error: RuntimeException) {
+                viewModel.traceInstaller(RelayOtaTrace.Stage.InstallerLaunch, false, error)
                 true
             }
         }
     }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         if (canInstall()) install()
+        else scope.launch { viewModel.traceInstaller(RelayOtaTrace.Stage.InstallerPermission, false) }
     }
     content(::install, installError)
     if (needsPermission) AlertDialog(onDismissRequest = { needsPermission = false },
@@ -234,7 +256,11 @@ internal fun RelayInstallAction(viewModel: CheckUpdateViewModel, content: @Compo
                 if (Build.VERSION.SDK_INT >= 26) {
                     try {
                         permission.launch(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}")))
-                    } catch (_: ActivityNotFoundException) { installError = true }
+                        scope.launch { viewModel.traceInstaller(RelayOtaTrace.Stage.InstallerSettings, true) }
+                    } catch (error: RuntimeException) {
+                        scope.launch { viewModel.traceInstaller(RelayOtaTrace.Stage.InstallerSettings, false, error) }
+                        installError = true
+                    }
                 }
             }) { Text(stringResource(R.string.relay_ota_settings)) }
         },
