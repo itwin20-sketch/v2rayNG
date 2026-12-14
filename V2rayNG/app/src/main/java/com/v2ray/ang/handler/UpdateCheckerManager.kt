@@ -135,8 +135,19 @@ object UpdateCheckerManager {
     )
 
     private fun releaseNotes(body: String): String = body.lineSequence().filterNot {
-        it.contains("raw.githubusercontent.com") || it.trimStart().startsWith("SHA-256", true)
+        it.contains("raw.githubusercontent.com") ||
+            it.trimStart().trimStart('*').startsWith("SHA-256", true)
     }.joinToString("\n").trim().take(6000)
+
+    internal fun plainReleaseNotes(notes: String): String = notes.lineSequence().joinToString("\n") { line ->
+        line.replace(Regex("""^\s*#{1,6}\s+"""), "")
+            .replace(Regex("""\[([^\]]+)]\(https?://[^\s)]+\)"""), "$1")
+            .replace(Regex("""\*\*([^*]+)\*\*|__([^_]+)__""")) { match ->
+                match.groupValues[1].ifEmpty { match.groupValues[2] }
+            }
+            .replace(Regex("`([^`]+)`"), "$1")
+            .replace(Regex("""^\s*[-*]\s+"""), "• ")
+    }
 
     internal fun discoverRelease(
         installed: String, abis: List<String>, skipped: String?, manual: Boolean,
@@ -181,7 +192,7 @@ object UpdateCheckerManager {
         val expected = update.checksumUrl?.let {
             val declared = open(it).use { response -> readText(response, 4096) }
                 .trim().substringBefore(' ').substringBefore('\t')
-            check(sha.matches(declared) && checksumMatches(update.sha256, declared)) { "Invalid published checksum" }
+            if (!sha.matches(declared) || !checksumMatches(update.sha256, declared)) throw Rejected(Failure.ChecksumMetadata)
             declared
         } ?: update.sha256
         val destination = File(context.cacheDir, "relay-ota")
@@ -199,7 +210,7 @@ object UpdateCheckerManager {
                 val body = response.body
                 val total = body.contentLength().takeIf { it > 0 } ?: update.size
                 val expectedSize = update.size.takeIf { it > 0 } ?: total
-                if (total > MAX_APK || expectedSize > MAX_APK) throw IOException("APK too large")
+                if (total > MAX_APK || expectedSize > MAX_APK) throw Rejected(Failure.Size)
                 if (total > 0 && destination.usableSpace < total) throw NoSpace()
                 body.byteStream().use { input ->
                     candidate.outputStream().use { output ->
@@ -212,7 +223,7 @@ object UpdateCheckerManager {
                             val count = input.read(bytes)
                             if (count < 0) break
                             loaded += count
-                            if (loaded > MAX_APK || (expectedSize > 0 && loaded > expectedSize)) throw IOException("APK size mismatch")
+                            if (loaded > MAX_APK || (expectedSize > 0 && loaded > expectedSize)) throw Rejected(Failure.Size)
                             try {
                                 output.write(bytes, 0, count)
                             } catch (error: IOException) {
@@ -226,13 +237,13 @@ object UpdateCheckerManager {
                                 lastUpdate = now
                             }
                         }
-                        check(expectedSize <= 0 || loaded == expectedSize) { "Incomplete download" }
+                        if (expectedSize > 0 && loaded != expectedSize) throw Rejected(Failure.Size)
                         progress(loaded, if (total > 0) total else loaded)
                     }
                 }
             }
             val actual = digest.digest().joinToString("") { "%02x".format(it) }
-            if (!checksumMatches(expected, actual)) throw Rejected()
+            if (!checksumMatches(expected, actual)) throw Rejected(Failure.Checksum)
             verifyArtifact(context, candidate, update)
             currentCoroutineContext().ensureActive()
             verified = true
@@ -248,7 +259,7 @@ object UpdateCheckerManager {
     private fun open(address: String, head: Boolean = false): Response {
         var url = address
         repeat(6) {
-            if (!isTrustedTransport(url)) throw IOException("Untrusted release host")
+            if (!isTrustedTransport(url)) throw Rejected(Failure.Source)
             val request = Request.Builder().url(url).apply { if (head) head() }.build()
             val response = client.newCall(request).execute()
             if (response.isSuccessful) return response
@@ -257,7 +268,7 @@ object UpdateCheckerManager {
             }
             url = location ?: throw IOException("GitHub HTTP ${response.code}")
         }
-        throw IOException("Too many release redirects")
+        throw Rejected(Failure.Source)
     }
 
     private fun readText(response: Response, limit: Int): String {
@@ -273,29 +284,46 @@ object UpdateCheckerManager {
     @Suppress("DEPRECATION") // This overload supports every RELAY Android version.
     internal fun verifyArtifact(context: Context, apk: File, update: CheckUpdateResult) {
         val installed = installedPackage(context)
-        val info = context.packageManager.getPackageArchiveInfo(apk.absolutePath, signerFlags()) ?: throw Rejected()
-        val app = info.applicationInfo ?: throw Rejected()
-        val abi = update.abi ?: throw Rejected()
-        val compatible = ZipFile(apk).use { zip ->
-            val packaged = zip.entries().asSequence().mapNotNull {
-                it.name.split('/').takeIf { parts -> parts.size == 3 && parts[0] == "lib" && parts[2].endsWith(".so") }?.get(1)
-            }.toSet()
-            abi in packaged && abi in Build.SUPPORTED_ABIS
+        val info = context.packageManager.getPackageArchiveInfo(apk.absolutePath, signerFlags())
+            ?: throw Rejected(Failure.Archive)
+        val app = info.applicationInfo ?: throw Rejected(Failure.Archive)
+        val abi = update.abi ?: throw Rejected(Failure.Architecture)
+        val compatible = try {
+            ZipFile(apk).use { zip ->
+                val packaged = zip.entries().asSequence().mapNotNull {
+                    it.name.split('/').takeIf { parts -> parts.size == 3 && parts[0] == "lib" && parts[2].endsWith(".so") }?.get(1)
+                }.toSet()
+                abi in packaged && abi in Build.SUPPORTED_ABIS
+            }
+        } catch (_: IOException) {
+            throw Rejected(Failure.Archive)
         }
-        if (!isUpgrade(info.packageName, info.versionName, PackageInfoCompat.getLongVersionCode(info),
-                installed.packageName, installed.versionName.orEmpty(), PackageInfoCompat.getLongVersionCode(installed),
-                update.latestVersion, app.minSdkVersion, Build.VERSION.SDK_INT,
-                app.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0, compatible, update.versionCode) ||
-            signers(installed).isEmpty() || signers(installed) != signers(info)
-        ) throw Rejected()
+        upgradeFailure(info.packageName, info.versionName, PackageInfoCompat.getLongVersionCode(info),
+            installed.packageName, installed.versionName.orEmpty(), PackageInfoCompat.getLongVersionCode(installed),
+            update.latestVersion, app.minSdkVersion, Build.VERSION.SDK_INT,
+            app.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0, compatible, update.versionCode)?.let { throw Rejected(it) }
+        val installedSigners = signers(installed)
+        if (installedSigners.isEmpty() || installedSigners != signers(info)) throw Rejected(Failure.Signature)
     }
 
     internal fun isUpgrade(
         pkg: String?, version: String?, code: Long, installedPkg: String, installedVersion: String, installedCode: Long,
         expected: String?, minSdk: Int, sdk: Int, debug: Boolean, compatibleAbi: Boolean, publishedCode: Long? = null,
-    ) = pkg == installedPkg && version != null && version == expected && eligibleUpgrade(version, publishedCode, installedVersion, installedCode) &&
-        (publishedCode == null || code == publishedCode) &&
-        code > installedCode && minSdk <= sdk && !debug && compatibleAbi
+    ) = upgradeFailure(pkg, version, code, installedPkg, installedVersion, installedCode,
+        expected, minSdk, sdk, debug, compatibleAbi, publishedCode) == null
+
+    internal fun upgradeFailure(
+        pkg: String?, version: String?, code: Long, installedPkg: String, installedVersion: String, installedCode: Long,
+        expected: String?, minSdk: Int, sdk: Int, debug: Boolean, compatibleAbi: Boolean, publishedCode: Long? = null,
+    ): Failure? = when {
+        pkg != installedPkg -> Failure.Package
+        version == null || version != expected || !eligibleUpgrade(version, publishedCode, installedVersion, installedCode) ||
+            (publishedCode != null && code != publishedCode) || code <= installedCode -> Failure.Version
+        minSdk > sdk -> Failure.AndroidVersion
+        debug -> Failure.Debug
+        !compatibleAbi -> Failure.Architecture
+        else -> null
+    }
 
     @Suppress("DEPRECATION") // GET_SIGNATURES is required on API 24–27.
     private fun signerFlags() = if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES
@@ -307,5 +335,9 @@ object UpdateCheckerManager {
     } else info.signatures.orEmpty().toSet()
 
     internal class NoSpace : IOException()
-    internal class Rejected : IOException()
+    internal enum class Failure {
+        Source, Size, ChecksumMetadata, Checksum, Archive, Architecture, Signature, Package, Version, AndroidVersion, Debug,
+    }
+
+    internal class Rejected(val reason: Failure) : IOException(reason.name)
 }

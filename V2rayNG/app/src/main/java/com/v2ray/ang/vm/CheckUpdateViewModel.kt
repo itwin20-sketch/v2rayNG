@@ -116,7 +116,7 @@ class CheckUpdateViewModel(application: Application) : BaseViewModel(application
             } catch (error: Exception) {
                 _download.value = RelayDownload(error = when (error) {
                     is UpdateCheckerManager.NoSpace -> "space"
-                    is UpdateCheckerManager.Rejected -> "rejected"
+                    is UpdateCheckerManager.Rejected -> error.reason.name
                     else -> "download"
                 }, version = update.offerKey)
             }
@@ -138,9 +138,12 @@ class CheckUpdateViewModel(application: Application) : BaseViewModel(application
         try {
             UpdateCheckerManager.verifyArtifact(app, file, release)
             file
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (error: Exception) {
             file.delete()
-            _download.value = RelayDownload(error = "rejected", version = release.offerKey)
+            val reason = (error as? UpdateCheckerManager.Rejected)?.reason?.name ?: "rejected"
+            _download.value = RelayDownload(error = reason, version = release.offerKey)
             null
         }
     }

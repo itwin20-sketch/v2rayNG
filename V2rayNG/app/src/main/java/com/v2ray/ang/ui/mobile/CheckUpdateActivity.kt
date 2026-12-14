@@ -113,7 +113,7 @@ class CheckUpdateActivity : BaseComponentActivity() {
                     if (result?.hasUpdate == true) {
                         Surface(color = palette.surfaceTop, shape = GlassCardShape) {
                             Column(Modifier.fillMaxWidth().padding(14.dp)) {
-                                val notes = result.releaseNotes.orEmpty()
+                                val notes = UpdateCheckerManager.plainReleaseNotes(result.releaseNotes.orEmpty())
                                 if (notes.isNotBlank()) {
                                     Text(stringResource(R.string.relay_ota_changes), style = MaterialTheme.typography.titleSmall)
                                     Text(notes, Modifier.padding(vertical = 6.dp), style = MaterialTheme.typography.bodySmall)
@@ -121,11 +121,8 @@ class CheckUpdateActivity : BaseComponentActivity() {
                                 download?.let { state ->
                                     val error = state.error
                                     when {
-                                        error != null -> Text(stringResource(when (error) {
-                                            "space" -> R.string.relay_ota_space
-                                            "rejected" -> R.string.relay_ota_rejected
-                                            else -> R.string.relay_ota_download_error
-                                        }), color = MaterialTheme.colorScheme.error)
+                                        error != null -> Text(stringResource(otaDownloadErrorMessage(error)),
+                                            color = MaterialTheme.colorScheme.error)
                                         state.file != null -> Text(stringResource(R.string.relay_ota_verified))
                                         else -> {
                                             val fraction = if (state.total > 0) (state.loaded.toFloat() / state.total).coerceIn(0f, 1f) else null
@@ -149,7 +146,7 @@ class CheckUpdateActivity : BaseComponentActivity() {
                         Surface(color = palette.surfaceTop, shape = GlassCardShape) {
                             Column(Modifier.fillMaxWidth().padding(14.dp)) {
                                 Text(stringResource(R.string.relay_ota_changes), style = MaterialTheme.typography.titleSmall)
-                                Text(result?.releaseNotes.orEmpty(), style = MaterialTheme.typography.bodySmall)
+                                Text(UpdateCheckerManager.plainReleaseNotes(result?.releaseNotes.orEmpty()), style = MaterialTheme.typography.bodySmall)
                             }
                         }
                     }
@@ -179,6 +176,23 @@ private fun RelayVersion(result: CheckUpdateResult?) {
             }
         }
     }
+}
+
+internal fun otaDownloadErrorMessage(error: String): Int = when (error) {
+    "space" -> R.string.relay_ota_space
+    "rejected" -> R.string.relay_ota_rejected
+    UpdateCheckerManager.Failure.Source.name -> R.string.relay_ota_failure_source
+    UpdateCheckerManager.Failure.Size.name -> R.string.relay_ota_failure_file_size
+    UpdateCheckerManager.Failure.ChecksumMetadata.name -> R.string.relay_ota_failure_checksum_metadata
+    UpdateCheckerManager.Failure.Checksum.name -> R.string.relay_ota_failure_checksum
+    UpdateCheckerManager.Failure.Archive.name -> R.string.relay_ota_failure_archive
+    UpdateCheckerManager.Failure.Architecture.name -> R.string.relay_ota_failure_architecture
+    UpdateCheckerManager.Failure.Signature.name -> R.string.relay_ota_failure_signature
+    UpdateCheckerManager.Failure.Package.name -> R.string.relay_ota_failure_package
+    UpdateCheckerManager.Failure.Version.name -> R.string.relay_ota_failure_version
+    UpdateCheckerManager.Failure.AndroidVersion.name -> R.string.relay_ota_failure_android_version
+    UpdateCheckerManager.Failure.Debug.name -> R.string.relay_ota_failure_debug
+    else -> R.string.relay_ota_download_error
 }
 
 @Composable

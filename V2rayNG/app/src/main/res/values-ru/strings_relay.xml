@@ -512,4 +512,15 @@
     <string name="relay_icon_titanium">Titanium</string>
     <string name="relay_icon_mono_white">Mono White</string>
     <string name="relay_icon_mono_silver">Mono Silver</string>
+    <string name="relay_ota_failure_source">Адрес обновления или перенаправление ведёт за пределы доверенных источников.</string>
+    <string name="relay_ota_failure_file_size">Размер скачанного APK отличается от заявленного или превышает допустимый предел.</string>
+    <string name="relay_ota_failure_checksum_metadata">Опубликованная контрольная сумма APK недействительна или расходится с метаданными релиза.</string>
+    <string name="relay_ota_failure_checksum">SHA-256 скачанного файла отличается от опубликованной.</string>
+    <string name="relay_ota_failure_archive">Android не смог прочитать файл как действительный APK.</string>
+    <string name="relay_ota_failure_architecture">APK несовместим с выбранной архитектурой устройства.</string>
+    <string name="relay_ota_failure_signature">Сертификат APK не совпадает с сертификатом установленного приложения.</string>
+    <string name="relay_ota_failure_package">APK предназначен для другого приложения.</string>
+    <string name="relay_ota_failure_version">Версия APK не соответствует обновлению или не новее установленной.</string>
+    <string name="relay_ota_failure_android_version">Для APK требуется более новая версия Android.</string>
+    <string name="relay_ota_failure_debug">APK собран в отладочном режиме.</string>
 </resources>
