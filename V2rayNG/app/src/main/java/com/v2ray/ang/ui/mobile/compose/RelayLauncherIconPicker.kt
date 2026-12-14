@@ -2,6 +2,7 @@ package com.v2ray.ang.ui.mobile.compose
 
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.compose.foundation.Image
@@ -38,49 +39,85 @@ internal enum class RelayLauncherIcon(val label: Int, val artwork: Int) {
     MonoWhite(R.string.relay_icon_mono_white, R.mipmap.relay_icon_mono_white),
     MonoSilver(R.string.relay_icon_mono_silver, R.mipmap.relay_icon_mono_silver);
 
-    fun component(packageName: String) = ComponentName(packageName, "com.v2ray.ang.ui.mobile.main.Launcher$name")
+    val alias: String get() = "com.v2ray.ang.ui.mobile.main.Launcher$name"
+
+    fun component(packageName: String) = ComponentName(packageName, alias)
 }
 
 internal fun <T> launcherActivationOrder(choices: List<T>, selected: T): List<T> =
     listOf(selected) + choices.filterNot { it == selected }
 
+internal data class LauncherResolution(val packageName: String, val alias: String, val icon: Int)
+
+internal fun verifiedLauncherIcon(
+    packageName: String, enabled: List<RelayLauncherIcon>, resolved: List<LauncherResolution>,
+): RelayLauncherIcon? {
+    val icon = enabled.singleOrNull() ?: return null
+    return icon.takeIf { resolved.singleOrNull() == LauncherResolution(packageName, icon.alias, icon.artwork) }
+}
+
 private class LauncherIconSettings(private val context: Context) {
     private val manager = context.packageManager
 
-    fun current(): RelayLauncherIcon =
-        RelayLauncherIcon.entries.firstOrNull {
+    @Suppress("DEPRECATION")
+    fun current(): RelayLauncherIcon? = synchronized(lock) {
+        val enabled = RelayLauncherIcon.entries.filter {
             val state = manager.getComponentEnabledSetting(it.component(context.packageName))
             state == PackageManager.COMPONENT_ENABLED_STATE_ENABLED ||
                 (it == RelayLauncherIcon.Original && state == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT)
-        } ?: RelayLauncherIcon.Original
+        }
+        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(context.packageName)
+        val resolved = manager.queryIntentActivities(intent, 0).mapNotNull { result ->
+            result.activityInfo?.let { LauncherResolution(it.packageName, it.name, it.icon) }
+        }
+        verifiedLauncherIcon(context.packageName, enabled, resolved).also {
+            if (it == null) {
+                val visible = resolved.map { result ->
+                    RelayLauncherIcon.entries.firstOrNull { it.alias == result.alias }?.name to result.icon
+                }
+                LogUtil.w(AppConfig.TAG, "Launcher icon state mismatch: enabled=$enabled; resolved=$visible")
+            }
+        }
+    }
 
-    fun apply(selected: RelayLauncherIcon) {
+    fun apply(selected: RelayLauncherIcon): RelayLauncherIcon = synchronized(lock) {
         val choices = launcherActivationOrder(RelayLauncherIcon.entries, selected)
         val states = choices.associate { icon ->
             icon.component(context.packageName) to if (icon == selected) PackageManager.COMPONENT_ENABLED_STATE_ENABLED
             else PackageManager.COMPONENT_ENABLED_STATE_DISABLED
         }
-        val flags = PackageManager.DONT_KILL_APP
+        val flags = PackageManager.DONT_KILL_APP or
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) PackageManager.SYNCHRONOUS else 0
+        val previous = states.keys.associateWith(manager::getComponentEnabledSetting)
+        try {
+            writeStates(states, flags)
+            val actual = current()
+            check(actual == selected) { "Android did not resolve the selected alias and icon" }
+            selected
+        } catch (error: RuntimeException) {
+            // Restore the previous states on a partial write or when Android rejects the new resolution.
+            val restore = previous.entries.sortedBy { it.value == PackageManager.COMPONENT_ENABLED_STATE_DISABLED }
+                .associate { it.key to it.value }
+            runCatching { writeStates(restore, flags) }.onFailure(error::addSuppressed)
+            throw error
+        }
+    }
+
+    private fun writeStates(states: Map<ComponentName, Int>, flags: Int) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             manager.setComponentEnabledSettings(states.map { (component, state) ->
                 PackageManager.ComponentEnabledSetting(component, state, flags)
             })
         } else {
-            // Keep at least one entry available if interrupted. Restore the original states on error.
-            val previous = states.keys.associateWith(manager::getComponentEnabledSetting)
-            try {
-                states.forEach { (component, state) ->
-                    manager.setComponentEnabledSetting(component, state, flags)
-                }
-            } catch (error: RuntimeException) {
-                val restore = previous.entries.sortedBy { it.value == PackageManager.COMPONENT_ENABLED_STATE_DISABLED }
-                restore.forEach { (component, state) ->
-                    runCatching { manager.setComponentEnabledSetting(component, state, flags) }
-                        .onFailure(error::addSuppressed)
-                }
-                throw error
+            // Activate the replacement first. Older Android APIs cannot update multiple aliases atomically.
+            states.forEach { (component, state) ->
+                manager.setComponentEnabledSetting(component, state, flags)
             }
         }
+    }
+
+    private companion object {
+        val lock = Any()
     }
 }
 
@@ -94,11 +131,20 @@ internal fun RelayLauncherIconPreference() {
     var saving by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(settings) { applied = withContext(Dispatchers.IO) { settings.current() } }
+    LaunchedEffect(settings) {
+        applied = withContext(Dispatchers.IO) {
+            try {
+                settings.current()
+            } catch (error: RuntimeException) {
+                LogUtil.w(AppConfig.TAG, "Unable to read launcher component state", error)
+                null
+            }
+        }
+    }
 
     SettingsMenuItem(
         title = stringResource(R.string.relay_app_icon),
-        subtitle = applied?.let { stringResource(it.label) },
+        subtitle = stringResource(applied?.label ?: R.string.relay_icon_state_unverified),
         onClick = {
             selected = applied ?: RelayLauncherIcon.Original
             failed = false
@@ -130,12 +176,12 @@ internal fun RelayLauncherIconPreference() {
                 failed = false
                 scope.launch {
                     try {
-                        withContext(Dispatchers.IO) { settings.apply(icon) }
-                        applied = icon
+                        applied = withContext(Dispatchers.IO) { settings.apply(icon) }
                         open = false
                     } catch (error: RuntimeException) {
                         if (error is kotlinx.coroutines.CancellationException) throw error
                         LogUtil.w(AppConfig.TAG, "Unable to apply launcher icon ${icon.name}", error)
+                        applied = withContext(Dispatchers.IO) { runCatching { settings.current() }.getOrNull() }
                         failed = true
                     } finally {
                         saving = false

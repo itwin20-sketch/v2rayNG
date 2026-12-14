@@ -524,4 +524,5 @@
     <string name="relay_ota_export_trace">Save OTA diagnostic journal</string>
     <string name="relay_ota_export_ok">OTA diagnostic journal saved.</string>
     <string name="relay_ota_export_failed">No OTA journal is available or the file could not be saved.</string>
+    <string name="relay_icon_state_unverified">Android has not confirmed the active launcher icon.</string>
 </resources>
