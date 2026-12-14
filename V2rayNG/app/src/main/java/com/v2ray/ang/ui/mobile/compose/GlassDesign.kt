@@ -64,23 +64,36 @@ private val darkGlass = GlassPalette(
     navigationSurface = Color(0xFF191B21),
 )
 
-internal enum class RelayAccent(val label: Int, val light: Long, val dark: Long) {
-    Standard(R.string.relay_accent_standard, 0xFF346E64, 0xFFA9A6D0),
-    Teal(R.string.relay_accent_teal, 0xFF2D6B65, 0xFF84BEB4),
-    Blue(R.string.relay_accent_blue, 0xFF375E96, 0xFFA4B9E4),
-    Green(R.string.relay_accent_green, 0xFF4F6A42, 0xFFA1BB92),
-    Purple(R.string.relay_accent_purple, 0xFF754B87, 0xFFC9A7D8),
-    Graphite(R.string.relay_accent_graphite, 0xFF515A64, 0xFFADB8C2),
-    Amber(R.string.relay_accent_amber, 0xFF80591D, 0xFFD9B478);
+internal enum class RelayAccent(val label: Int, val light: Long, val dark: Long, val storageKey: String) {
+    Lavender(R.string.relay_accent_lavender, 0xFF346E64, 0xFFA9A6D0, "Standard"),
+    Silver(R.string.relay_accent_silver, 0xFF515A64, 0xFFADB8C2, "Graphite"),
+    Amber(R.string.relay_accent_amber, 0xFF80591D, 0xFFD9B478, "Amber"),
+    Emerald(R.string.relay_accent_emerald, 0xFF23674D, 0xFF42B883, "Green"),
+    SteelBlue(R.string.relay_accent_steel_blue, 0xFF36578B, 0xFF628FD4, "Blue"),
+    Terracotta(R.string.relay_accent_terracotta, 0xFF894833, 0xFFD47B60, "Terracotta"),
+    Raspberry(R.string.relay_accent_raspberry, 0xFF893D58, 0xFFC65D82, "Purple"),
+    Pearl(R.string.relay_accent_pearl, 0xFF555555, 0xFFE5E5E5, "Pearl"),
+    Lime(R.string.relay_accent_lime, 0xFF536522, 0xFFB0CB68, "Lime");
 
     fun color(darkTheme: Boolean) = Color(if (darkTheme) dark else light)
+
+    fun readableColor(darkTheme: Boolean) = when {
+        darkTheme && this == SteelBlue -> Color(0xFF719DE2)
+        darkTheme && this == Raspberry -> Color(0xFFDC7A9B)
+        else -> color(darkTheme)
+    }
+
+    companion object {
+        fun fromStored(key: String?): RelayAccent =
+            if (key == "Teal") Emerald else entries.firstOrNull { it.storageKey == key } ?: Lavender
+    }
 }
 
-internal val LocalRelayAccent = androidx.compose.runtime.compositionLocalOf { RelayAccent.Standard }
+internal val LocalRelayAccent = androidx.compose.runtime.compositionLocalOf { RelayAccent.Lavender }
 
 @Composable
 internal fun glassPalette(dark: Boolean): GlassPalette =
-    baseGlassPalette(dark).copy(accent = LocalRelayAccent.current.color(dark))
+    baseGlassPalette(dark).copy(accent = LocalRelayAccent.current.readableColor(dark))
 
 internal fun baseGlassPalette(dark: Boolean): GlassPalette = if (dark) darkGlass else lightGlass
 

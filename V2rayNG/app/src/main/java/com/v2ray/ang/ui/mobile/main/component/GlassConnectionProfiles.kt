@@ -203,6 +203,10 @@ private fun ProfileModes(current: ProfileMode?, palette: GlassPalette, onSelect:
     }
 }
 
+private fun smartProfileTint(mode: ProfileMode, dark: Boolean) =
+    if (mode == ProfileMode.Wifi) androidx.compose.ui.graphics.Color(if (dark) 0xFFA4B9E4 else 0xFF375E96)
+    else RelayAccent.Amber.color(dark)
+
 private val profilesSaver = Saver<ConnectionProfiles, String>(
     save = { ConnectionProfilesStorage.encode(it) },
     restore = ConnectionProfilesStorage::decode,
@@ -229,8 +233,8 @@ private fun ProfileEditor(
     val serverNames = remember(state.servers) { state.servers.associateBy(ProfileServer::guid) }
     val rules = draft.rules(editing)
     val dark = LocalDarkTheme.current
-    val profileAccent = if (editing == ProfileMode.Wifi) RelayAccent.Blue else RelayAccent.Amber
-    val profilePalette = palette.copy(surfaceTop = lerp(palette.surfaceTop, profileAccent.color(dark), 0.18f))
+    val profileAccent = smartProfileTint(editing, dark)
+    val profilePalette = palette.copy(surfaceTop = lerp(palette.surfaceTop, profileAccent, 0.18f))
     val measurementNetwork = requireNotNull(profileMeasurementNetwork(editing))
     val canPing = state.link.network == measurementNetwork && state.pingProgress == null
     val assignedServers = (listOfNotNull(rules.primary) + rules.reserves).filter(serverNames::containsKey)
@@ -246,8 +250,8 @@ private fun ProfileEditor(
                     for (option in listOf(ProfileMode.Wifi, ProfileMode.Mobile)) {
                         val selectedProfile = editing == option
                         val tabPalette = if (selectedProfile) {
-                            val accent = if (option == ProfileMode.Wifi) RelayAccent.Blue else RelayAccent.Amber
-                            palette.copy(surfaceTop = lerp(palette.surfaceTop, accent.color(dark), 0.24f))
+                            val accent = smartProfileTint(option, dark)
+                            palette.copy(surfaceTop = lerp(palette.surfaceTop, accent, 0.24f))
                         } else palette
                         TextButton(
                             onClick = { editing = option }, enabled = !saving,

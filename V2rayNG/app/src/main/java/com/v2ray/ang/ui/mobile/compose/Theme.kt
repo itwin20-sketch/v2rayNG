@@ -101,14 +101,14 @@ object ThemeManager {
 
     internal fun readAccent(): RelayAccent {
         val saved = MmkvManager.decodeSettingsString(AppConfig.PREF_RELAY_ACCENT)
-        return RelayAccent.entries.firstOrNull { it.name == saved } ?: RelayAccent.Standard
+        return RelayAccent.fromStored(saved)
     }
 
     private val accentState = MutableStateFlow(readAccent())
     internal val accent = accentState.asStateFlow()
 
     internal fun setAccent(accent: RelayAccent) {
-        if (MmkvManager.encodeSettings(AppConfig.PREF_RELAY_ACCENT, accent.name)) {
+        if (MmkvManager.encodeSettings(AppConfig.PREF_RELAY_ACCENT, accent.storageKey)) {
             accentState.value = accent
             com.v2ray.ang.receiver.WidgetProvider.refresh(com.v2ray.ang.AngApplication.application)
         }
@@ -159,7 +159,7 @@ fun AppTheme(
     val typographyDensity = remember(systemDensity, fontSize) { systemDensity.withRelayFontSize(fontSize) }
     val colorScheme = remember(darkTheme, accent) {
         val base = if (darkTheme) DarkColor else LightColor
-        base.copy(primary = accent.color(darkTheme), surfaceTint = accent.color(darkTheme))
+        base.copy(primary = accent.readableColor(darkTheme), surfaceTint = accent.color(darkTheme))
     }
     val view = LocalView.current
     if (!view.isInEditMode) {

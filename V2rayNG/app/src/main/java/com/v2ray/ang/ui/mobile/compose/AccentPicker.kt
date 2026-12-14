@@ -4,7 +4,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
@@ -31,19 +34,29 @@ internal fun AccentPicker() {
     val palette = glassPalette(dark)
     Text(stringResource(R.string.relay_interface_accent), Modifier.padding(horizontal = 12.dp),
         color = palette.foreground, style = MaterialTheme.typography.titleSmall)
-    FlowRow(Modifier.padding(horizontal = 8.dp).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-        RelayAccent.entries.forEach { accent ->
-            val label = stringResource(accent.label)
-            Box(
-                Modifier.size(48.dp).selectable(accent == selected, role = Role.RadioButton) { ThemeManager.setAccent(accent) }
-                    .semantics { contentDescription = label },
-                contentAlignment = Alignment.Center,
-            ) {
-                val swatch = Modifier.size(28.dp).background(accent.color(dark), CircleShape)
-                Box(if (accent == selected) swatch.border(2.dp, palette.foreground, CircleShape) else swatch)
+    Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp).selectableGroup()) {
+        RelayAccent.entries.chunked(3).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                row.forEach { accent ->
+                    val label = stringResource(accent.label)
+                    Box(
+                        Modifier.weight(1f).heightIn(min = 48.dp)
+                            .selectable(accent == selected, role = Role.RadioButton) { ThemeManager.setAccent(accent) }
+                            .semantics { contentDescription = label },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        val outline = Modifier.size(36.dp)
+                        Box(
+                            if (accent == selected) outline.border(2.dp, palette.foreground, CircleShape) else outline,
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Box(Modifier.size(28.dp).background(accent.color(dark), CircleShape))
+                        }
+                    }
+                }
             }
         }
     }
-    Text(stringResource(selected.label), Modifier.padding(horizontal = 12.dp), color = palette.accent,
+    Text(stringResource(selected.label), Modifier.padding(horizontal = 12.dp), color = palette.foreground,
         style = MaterialTheme.typography.bodySmall)
 }
