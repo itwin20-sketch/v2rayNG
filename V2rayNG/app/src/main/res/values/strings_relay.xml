@@ -498,4 +498,14 @@
     <string name="relay_sc_battery_profiles">Smart Connect battery saving</string>
     <string name="relay_ota_preview_channel">Preview channel</string>
     <string name="relay_ota_preview_channel_summary">Off: Stable releases only. On: Stable and Preview releases.</string>
+    <string name="relay_app_icon">App icon</string>
+    <string name="relay_icon_apply">Apply</string>
+    <string name="relay_icon_apply_failed">Unable to change the app icon.</string>
+    <string name="relay_icon_original">Original</string>
+    <string name="relay_icon_aqua_glass">Aqua Glass</string>
+    <string name="relay_icon_orbit">Orbit</string>
+    <string name="relay_icon_neon">Neon</string>
+    <string name="relay_icon_titanium">Titanium</string>
+    <string name="relay_icon_mono_white">Mono White</string>
+    <string name="relay_icon_mono_silver">Mono Silver</string>
 </resources>

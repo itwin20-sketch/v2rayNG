@@ -500,4 +500,14 @@
     <string name="relay_sc_battery_profiles">Экономия батареи Smart Connect</string>
     <string name="relay_ota_preview_channel">Канал Preview</string>
     <string name="relay_ota_preview_channel_summary">Выключено — только Stable. Включено — Stable и Preview.</string>
+    <string name="relay_app_icon">Иконка приложения</string>
+    <string name="relay_icon_apply">Применить</string>
+    <string name="relay_icon_apply_failed">Не удалось изменить иконку приложения.</string>
+    <string name="relay_icon_original">Original</string>
+    <string name="relay_icon_aqua_glass">Aqua Glass</string>
+    <string name="relay_icon_orbit">Orbit</string>
+    <string name="relay_icon_neon">Neon</string>
+    <string name="relay_icon_titanium">Titanium</string>
+    <string name="relay_icon_mono_white">Mono White</string>
+    <string name="relay_icon_mono_silver">Mono Silver</string>
 </resources>

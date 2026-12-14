@@ -80,18 +80,102 @@
             android:exported="true"
             android:launchMode="singleTask">
             <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-            <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE_PREFERENCES" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
 
-            <meta-data
-                android:name="android.app.shortcuts"
-                android:resource="@xml/shortcuts" />
         </activity>
+        <activity-alias
+            android:name="com.v2ray.ang.ui.mobile.main.LauncherOriginal"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@mipmap/relay_launcher"
+            android:roundIcon="@mipmap/relay_launcher"
+            android:targetActivity=".ui.mobile.main.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+        </activity-alias>
+        <activity-alias
+            android:name="com.v2ray.ang.ui.mobile.main.LauncherAquaGlass"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/relay_icon_aqua_glass"
+            android:roundIcon="@mipmap/relay_icon_aqua_glass"
+            android:targetActivity=".ui.mobile.main.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+        </activity-alias>
+        <activity-alias
+            android:name="com.v2ray.ang.ui.mobile.main.LauncherOrbit"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/relay_icon_orbit"
+            android:roundIcon="@mipmap/relay_icon_orbit"
+            android:targetActivity=".ui.mobile.main.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+        </activity-alias>
+        <activity-alias
+            android:name="com.v2ray.ang.ui.mobile.main.LauncherNeon"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/relay_icon_neon"
+            android:roundIcon="@mipmap/relay_icon_neon"
+            android:targetActivity=".ui.mobile.main.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+        </activity-alias>
+        <activity-alias
+            android:name="com.v2ray.ang.ui.mobile.main.LauncherTitanium"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/relay_icon_titanium"
+            android:roundIcon="@mipmap/relay_icon_titanium"
+            android:targetActivity=".ui.mobile.main.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+        </activity-alias>
+        <activity-alias
+            android:name="com.v2ray.ang.ui.mobile.main.LauncherMonoWhite"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/relay_icon_mono_white"
+            android:roundIcon="@mipmap/relay_icon_mono_white"
+            android:targetActivity=".ui.mobile.main.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+        </activity-alias>
+        <activity-alias
+            android:name="com.v2ray.ang.ui.mobile.main.LauncherMonoSilver"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/relay_icon_mono_silver"
+            android:roundIcon="@mipmap/relay_icon_mono_silver"
+            android:targetActivity=".ui.mobile.main.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+        </activity-alias>
         <activity
             android:name=".ui.tv.main.TvMainActivity"
             android:exported="true"
