@@ -1,10 +1,16 @@
 package com.v2ray.ang.handler
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import androidx.core.content.ContextCompat
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkerParameters
 import androidx.work.multiprocess.RemoteWorkManager
@@ -17,11 +23,19 @@ import com.v2ray.ang.util.LogUtil
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.conflate
+import androidx.work.BackoffPolicy
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.concurrent.TimeUnit
 
-internal data class RelayUpdateSnapshot(val checkedAt: Long, val result: CheckUpdateResult)
+internal data class RelayUpdateSnapshot(
+    val checkedAt: Long,
+    val result: CheckUpdateResult,
+    val installedCode: Int = BuildConfig.VERSION_CODE,
+)
 
 internal object RelayUpdateSchedule {
     private const val WORK = "relay_release_check"
@@ -31,7 +45,29 @@ internal object RelayUpdateSchedule {
     private const val LATER = "relay_ota_later"
     private const val BANNER_DISMISSED = "relay_ota_banner_dismissed"
     internal const val INTERVAL = 86_400_000L
-    private const val NO_UPDATE_INTERVAL = 21_600_000L
+    private const val RECOVERY_WORK = "relay_release_check_recovery"
+    private const val INTERVAL_HOURS = 6L
+    private const val RETRY_MINUTES = 5L
+    private const val FOREGROUND_CACHE_INTERVAL = 30 * 60_000L
+    private const val UPDATE_CACHE_INTERVAL = INTERVAL_HOURS * 3_600_000L
+    private const val FAILED_CACHE_INTERVAL = RETRY_MINUTES * 60_000L
+
+    private fun changesAction(context: Context) = "${context.packageName}.OTA_RESULT_CHANGED"
+
+    fun changes(context: Context) = callbackFlow {
+        val action = changesAction(context)
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                if (intent.action == action) trySend(Unit)
+            }
+        }
+        ContextCompat.registerReceiver(context, receiver, IntentFilter(action), ContextCompat.RECEIVER_NOT_EXPORTED)
+        trySend(Unit)
+        awaitClose { context.unregisterReceiver(receiver) }
+    }.conflate()
+
+    private fun connected() = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+
 
     fun automatic(): Boolean = MmkvManager.decodeSettingsBool(AUTOMATIC, true)
 
@@ -47,9 +83,15 @@ internal object RelayUpdateSchedule {
 
     fun canCheck(last: Long, now: Long): Boolean = last <= 0 || now < last || now - last >= INTERVAL
 
-    internal fun shouldRefresh(previous: RelayUpdateSnapshot?, now: Long, manual: Boolean): Boolean {
-        if (manual || previous == null) return true
-        val interval = if (previous.result.hasUpdate) INTERVAL else NO_UPDATE_INTERVAL
+    internal fun shouldRefresh(
+        previous: RelayUpdateSnapshot?, now: Long, manual: Boolean, foreground: Boolean = false,
+    ): Boolean {
+        if (manual || previous == null || previous.installedCode != BuildConfig.VERSION_CODE) return true
+        val interval = when {
+            previous.result.error == "failed" -> FAILED_CACHE_INTERVAL
+            foreground -> FOREGROUND_CACHE_INTERVAL
+            else -> UPDATE_CACHE_INTERVAL
+        }
         val age = now - previous.checkedAt
         return previous.checkedAt <= 0 || age < 0 || age >= interval
     }
@@ -87,22 +129,41 @@ internal object RelayUpdateSchedule {
         if (enabled != null) MmkvManager.encodeSettings(AUTOMATIC, enabled)
         val manager = RemoteWorkManager.getInstance(context)
         if (automatic()) {
-            val request = PeriodicWorkRequestBuilder<CheckTask>(24, TimeUnit.HOURS)
-                .setInitialDelay(24, TimeUnit.HOURS)
-                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).build()
-            manager.enqueueUniquePeriodicWork(WORK, ExistingPeriodicWorkPolicy.KEEP, request)
-        } else manager.cancelUniqueWork(WORK)
+            val request = PeriodicWorkRequestBuilder<CheckTask>(INTERVAL_HOURS, TimeUnit.HOURS)
+                .setInitialDelay(INTERVAL_HOURS, TimeUnit.HOURS)
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, RETRY_MINUTES, TimeUnit.MINUTES)
+                .setConstraints(connected()).build()
+            manager.enqueueUniquePeriodicWork(WORK, ExistingPeriodicWorkPolicy.UPDATE, request)
+        } else {
+            manager.cancelUniqueWork(WORK)
+            manager.cancelUniqueWork(RECOVERY_WORK)
+        }
         Unit
     }
 
-    suspend fun check(context: Context, manual: Boolean): RelayUpdateSnapshot? = withContext(Dispatchers.IO) {
+    suspend fun checkOnForeground(context: Context) {
+        val result = check(context, manual = false, foreground = true)
+        if (result?.result?.error != "failed") return
+        withContext(Dispatchers.IO) {
+            if (!automatic()) return@withContext
+            val recovery = OneTimeWorkRequestBuilder<CheckTask>()
+                .setInitialDelay(RETRY_MINUTES, TimeUnit.MINUTES)
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, RETRY_MINUTES, TimeUnit.MINUTES)
+                .setConstraints(connected()).build()
+            RemoteWorkManager.getInstance(context).enqueueUniqueWork(RECOVERY_WORK, ExistingWorkPolicy.KEEP, recovery)
+        }
+    }
+
+    suspend fun check(
+        context: Context, manual: Boolean, foreground: Boolean = false,
+    ): RelayUpdateSnapshot? = withContext(Dispatchers.IO) {
         val directory = File(context.filesDir, "relay-update-check")
         val checked = runCheckWhenAvailable(manual) {
             SubscriptionRefreshLock.tryRun(directory, WORK) {
                 val preview = preview()
                 val previous = snapshot(preview)
                 val now = System.currentTimeMillis()
-                if (!manual && (!automatic() || !shouldRefresh(previous, now, manual))) {
+                if (!manual && (!automatic() || !shouldRefresh(previous, now, manual, foreground))) {
                     return@tryRun previous ?: RelayUpdateSnapshot(0, CheckUpdateResult(false))
                 }
                 val result = try {
@@ -115,6 +176,7 @@ internal object RelayUpdateSchedule {
                 }
                 RelayUpdateSnapshot(now, result).also {
                     MmkvManager.encodeSettings(channelKey(SNAPSHOT, preview), JsonUtil.toJson(it))
+                    context.sendBroadcast(Intent(changesAction(context)).setPackage(context.packageName))
                 }.takeIf { preview == preview() } ?: RelayUpdateSnapshot(0, CheckUpdateResult(false))
             }
         }
@@ -141,8 +203,10 @@ internal object RelayUpdateSchedule {
 
     class CheckTask(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
         override suspend fun doWork(): Result {
-            check(applicationContext, manual = false)
-            return Result.success()
+            val checked = check(applicationContext, manual = false)
+            return if (automatic() && checked?.result?.error == "failed" && runAttemptCount < 2) {
+                Result.retry()
+            } else Result.success()
         }
     }
 }

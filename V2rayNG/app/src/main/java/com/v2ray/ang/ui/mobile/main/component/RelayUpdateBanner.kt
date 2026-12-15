@@ -67,7 +67,10 @@ internal fun RelayUpdateBanner(palette: GlassPalette, model: CheckUpdateViewMode
         delay(600)
         RelayUpdateSchedule.sync(context)
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            offer = model.checkForBanner()
+            launch {
+                RelayUpdateSchedule.changes(context).collect { offer = model.readBanner() }
+            }
+            RelayUpdateSchedule.checkOnForeground(context)
         }
     }
     val update = offer ?: return

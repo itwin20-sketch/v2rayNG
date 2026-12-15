@@ -28,12 +28,12 @@ RELAY — личный бесплатный некоммерческий open-so
 ## Техническая информация
 
 - [Релизы RELAY](https://github.com/itwin20-sketch/v2rayNG/releases)
-- [Релиз 2.0.5, примечания и контрольная сумма SHA-256](https://github.com/itwin20-sketch/v2rayNG/releases/tag/relay-v2.0.5)
-- [Исходники версии 2.0.5](https://github.com/itwin20-sketch/v2rayNG/tree/relay-v2.0.5)
+- [Релиз 2.0.6, примечания и контрольная сумма SHA-256](https://github.com/itwin20-sketch/v2rayNG/releases/tag/relay-v2.0.6)
+- [Исходники версии 2.0.6](https://github.com/itwin20-sketch/v2rayNG/tree/relay-v2.0.6)
 
-Последний проверенный опубликованный релиз: **2.0.5 — Performance & Personalization**, ARM64, пакет `com.v2ray.ang.glass`, код версии `4000828`.
+Последний проверенный опубликованный релиз: **2.0.6 — автоматическое обновление**, ARM64, пакет `com.v2ray.ang.glass`, код версии `4000832`.
 
-Ветка `master` содержит актуальный код RELAY на базе стабильной версии 2.0.5. Каждый опубликованный APK связан с соответствующим тегом релиза.
+Ветка `master` содержит актуальный код RELAY на базе стабильной версии 2.0.6. Каждый опубликованный APK связан с соответствующим тегом релиза.
 
 [Скриншоты приложения](docs/screenshots/README.md) · [Сопровождение веток, релизов и OTA](docs/repository-maintenance.md)
 
@@ -65,6 +65,7 @@ Smart Update Fix проверяет дополнительный источни�
 | 2.0.3 | Smart Ping Performance |
 | 2.0.4 | Smart Efficiency |
 | 2.0.5 | Performance & Personalization |
+| 2.0.6 | Automatic OTA |
 
 VPN Doctor и Smart Lock отложены до отдельного согласования. Quick Profiles, Smart History, отдельный Smart DNS и Delta Update исключены из обязательного плана.
 
@@ -83,11 +84,11 @@ RELAY is an independent, free, non-commercial, open-source Android client derive
 Features include network-specific Wi-Fi and mobile profiles, Smart Connect, Smart Backup, connection diagnostics, routing, customizable appearance, widgets and connection controls. Smart Ping 2.0 separates TCP and proxy results, keeps Wi-Fi and cellular history separate, and adds Connection Score and reliability sorting. The update banner reports download progress, speed, and estimated time remaining. VPN Doctor 2.0 labels probe routes and provides an anonymized report.
 
 - [Release notes and published versions](https://github.com/itwin20-sketch/v2rayNG/releases)
-- [Source for version 2.0.5](https://github.com/itwin20-sketch/v2rayNG/tree/relay-v2.0.5)
+- [Source for version 2.0.6](https://github.com/itwin20-sketch/v2rayNG/tree/relay-v2.0.6)
 - [Changelog](CHANGELOG.md)
 - [Screenshots](docs/screenshots/README.md) · [Repository and OTA maintenance](docs/repository-maintenance.md)
 
-The current stable release is 2.0.5 Performance & Personalization (ARM64, version code 4000828). OTA is available from 2.0.4 Stable and 2.0.5 Preview. Battery testing is ongoing.
+The current stable release is 2.0.6 (ARM64, version code 4000832). OTA is available from 2.0.5 Stable and the 2.0.6 previews.
 
 VPN Doctor remains unverified on some configurations. New Smart Lock activation is unavailable. Cross-device backup restoration is not yet fully verified.
 
