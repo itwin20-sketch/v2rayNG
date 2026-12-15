@@ -1,5 +1,9 @@
 package com.v2ray.ang.ui.mobile.main.component
 
+import com.v2ray.ang.dto.offerKey
+import com.v2ray.ang.handler.UpdateCheckerManager
+import com.v2ray.ang.ui.mobile.otaDownloadErrorMessage
+
 import android.text.format.Formatter
 import android.text.format.DateUtils
 import java.text.NumberFormat
@@ -68,13 +72,14 @@ internal fun RelayUpdateBanner(palette: GlassPalette, model: CheckUpdateViewMode
     }
     val update = offer ?: return
     val version = update.latestVersion ?: return
-    if (version == dismissed) return
+    val key = update.offerKey ?: return
+    if (key == dismissed) return
     val download by model.download.collectAsStateWithLifecycle()
-    val state = download?.takeIf { it.version == version }
-    val phase = relayDownloadPhase(state, version)
+    val state = download?.takeIf { it.version == key }
+    val phase = relayDownloadPhase(state, key)
     val description = remember(update.releaseNotes) {
         val lines = update.releaseNotes.orEmpty().lineSequence().map(String::trim)
-        lines.firstOrNull { it.startsWith("- ") }?.drop(2)?.take(220)
+        lines.firstOrNull { it.startsWith("- ") }?.drop(2)?.let(UpdateCheckerManager::plainReleaseNotes)?.take(220)
     }
     val glow = lerp(palette.surfaceTop, palette.connected, 0.14f)
     RelayInstallAction(model) { install, installError ->
@@ -102,8 +107,8 @@ internal fun RelayUpdateBanner(palette: GlassPalette, model: CheckUpdateViewMode
                 }
                 IconButton(onClick = {
                     model.cancelDownload()
-                    dismissed = version
-                    scope.launch(Dispatchers.IO) { RelayUpdateSchedule.dismissBanner(version) }
+                    dismissed = key
+                    scope.launch(Dispatchers.IO) { RelayUpdateSchedule.dismissBanner(key) }
                 }) {
                     Icon(painterResource(android.R.drawable.ic_menu_close_clear_cancel),
                         stringResource(R.string.relay_banner_dismiss), tint = palette.secondary)
@@ -138,9 +143,7 @@ internal fun RelayUpdateBanner(palette: GlassPalette, model: CheckUpdateViewMode
                 if (total > 0) Text(stringResource(R.string.relay_ota_size, Formatter.formatShortFileSize(context, total)),
                     color = palette.secondary, style = MaterialTheme.typography.labelSmall)
                 val error = when {
-                    state?.error == "space" -> R.string.relay_ota_space
-                    state?.error == "rejected" -> R.string.relay_ota_rejected
-                    state?.error != null -> R.string.relay_ota_download_error
+                    state?.error != null -> otaDownloadErrorMessage(state.error)
                     installError -> R.string.relay_ota_install_error
                     else -> null
                 }

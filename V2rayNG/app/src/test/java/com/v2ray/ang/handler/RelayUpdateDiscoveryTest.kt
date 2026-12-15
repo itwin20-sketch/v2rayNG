@@ -3,6 +3,7 @@ package com.v2ray.ang.handler
 import com.v2ray.ang.dto.CheckUpdateResult
 import com.v2ray.ang.dto.GitHubRelease
 import java.io.IOException
+import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 
@@ -56,5 +57,29 @@ class RelayUpdateDiscoveryTest {
         assertFalse(RelayUpdateSchedule.shouldRefresh(saved.copy(result = CheckUpdateResult(true)), 1000 + sixHours, false))
         assertTrue(UpdateCheckerManager.discoverRelease("1.9.2", listOf(abi), null, false,
             { listOf(release("1.9.2")) }, { release("1.9.2.1") }).hasUpdate)
+    }
+
+    @Test
+    fun manualCheckWaitsForTheWorkerWithoutStartingASecondConcurrentCheck() = runBlocking {
+        var locked = true
+        var waits = 0
+        var networkChecks = 0
+        val check = {
+            if (locked) null else ++networkChecks
+        }
+        assertNull(RelayUpdateSchedule.runCheckWhenAvailable(manual = false, wait = { waits++ }, check = check))
+        assertEquals(0, waits)
+        assertEquals(1, RelayUpdateSchedule.runCheckWhenAvailable(manual = true, wait = {
+            waits++
+            locked = false
+        }, check = check))
+        assertEquals(1, networkChecks)
+    }
+
+    @Test
+    fun manualCheckStopsWaitingIfTheWorkerDoesNotReleaseTheLock() = runBlocking {
+        var waits = 0
+        assertNull(RelayUpdateSchedule.runCheckWhenAvailable(manual = true, wait = { waits++ }) { null as Int? })
+        assertEquals(40, waits)
     }
 }

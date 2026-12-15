@@ -1,6 +1,7 @@
 package com.v2ray.ang.ui.mobile
 
-import android.content.ActivityNotFoundException
+import com.v2ray.ang.dto.offerKey
+
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -46,6 +47,7 @@ import com.v2ray.ang.BuildConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.dto.CheckUpdateResult
 import com.v2ray.ang.handler.UpdateCheckerManager
+import com.v2ray.ang.handler.RelayOtaTrace
 import com.v2ray.ang.ui.mobile.base.BaseComponentActivity
 import com.v2ray.ang.ui.mobile.compose.AppTopBar
 import com.v2ray.ang.ui.mobile.compose.GlassCardShape
@@ -65,12 +67,19 @@ class CheckUpdateActivity : BaseComponentActivity() {
     override fun ScreenContent() {
         val snapshot by viewModel.snapshot.collectAsStateWithLifecycle()
         val automatic by viewModel.automatic.collectAsStateWithLifecycle()
+        val preview by viewModel.preview.collectAsStateWithLifecycle()
         val loading by viewModel.isLoading.collectAsStateWithLifecycle()
-        val download by viewModel.download.collectAsStateWithLifecycle()
+        val transfer by viewModel.download.collectAsStateWithLifecycle()
         val result = snapshot?.result
+        val download = transfer?.takeIf { it.version != null && it.version == result?.offerKey }
         val busy = download?.let { it.file == null && it.error == null } == true
         val palette = glassPalette(LocalDarkTheme.current)
         val context = LocalContext.current
+        val scope = rememberCoroutineScope()
+        var exportResult by rememberSaveable { mutableStateOf<Boolean?>(null) }
+        val exportTrace = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+            if (uri != null) scope.launch { exportResult = viewModel.exportOtaTrace(uri) }
+        }
         RelayInstallAction(viewModel) { install, installError ->
             Scaffold(contentWindowInsets = WindowInsets(0),
                 topBar = {
@@ -81,7 +90,7 @@ class CheckUpdateActivity : BaseComponentActivity() {
                     Surface(color = palette.surfaceTop, shape = GlassCardShape) {
                         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             RelayVersion(result)
-                            val date = snapshot?.checkedAt?.let { DateFormat.getDateTimeInstance().format(Date(it)) }
+                            val date = snapshot?.checkedAt?.takeIf { it > 0 }?.let { DateFormat.getDateTimeInstance().format(Date(it)) }
                                 ?: stringResource(R.string.relay_ota_unchecked)
                             Text(stringResource(R.string.relay_ota_last_check, date), style = MaterialTheme.typography.bodySmall)
                             Text(stringResource(when {
@@ -90,6 +99,7 @@ class CheckUpdateActivity : BaseComponentActivity() {
                                 result.error == "no_releases" -> R.string.relay_update_no_releases
                                 result.error == "incompatible" -> R.string.relay_ota_incompatible
                                 result.error == "skipped" -> R.string.relay_ota_skipped
+                                result.error == "busy" -> R.string.relay_ota_check_busy
                                 result.error != null -> R.string.relay_update_failed
                                 else -> R.string.update_already_latest_version
                             }))
@@ -99,25 +109,28 @@ class CheckUpdateActivity : BaseComponentActivity() {
                         SettingsSwitchItem(title = stringResource(R.string.relay_ota_auto), checked = automatic,
                             onCheckedChange = viewModel::setAutomatic)
                     }
+                    Surface(color = palette.surfaceTop, shape = GlassCardShape) {
+                        SettingsSwitchItem(title = stringResource(R.string.relay_ota_preview_channel),
+                            summary = stringResource(R.string.relay_ota_preview_channel_summary),
+                            checked = preview, enabled = !loading && !busy, onCheckedChange = viewModel::setPreview)
+                    }
                     Button(onClick = viewModel::checkForUpdates, enabled = !loading && !busy) {
                         Text(stringResource(R.string.update_check_for_update))
+                    }
+                    TextButton(onClick = { exportTrace.launch("RELAY-OTA.txt") }) {
+                        Text(stringResource(R.string.relay_ota_export_trace))
+                    }
+                    exportResult?.let {
+                        Text(stringResource(if (it) R.string.relay_ota_export_ok else R.string.relay_ota_export_failed))
                     }
                     if (result?.hasUpdate == true) {
                         Surface(color = palette.surfaceTop, shape = GlassCardShape) {
                             Column(Modifier.fillMaxWidth().padding(14.dp)) {
-                                val notes = result.releaseNotes.orEmpty()
-                                if (notes.isNotBlank()) {
-                                    Text(stringResource(R.string.relay_ota_changes), style = MaterialTheme.typography.titleSmall)
-                                    Text(notes, Modifier.padding(vertical = 6.dp), style = MaterialTheme.typography.bodySmall)
-                                }
                                 download?.let { state ->
                                     val error = state.error
                                     when {
-                                        error != null -> Text(stringResource(when (error) {
-                                            "space" -> R.string.relay_ota_space
-                                            "rejected" -> R.string.relay_ota_rejected
-                                            else -> R.string.relay_ota_download_error
-                                        }), color = MaterialTheme.colorScheme.error)
+                                        error != null -> Text(stringResource(otaDownloadErrorMessage(error)),
+                                            color = MaterialTheme.colorScheme.error)
                                         state.file != null -> Text(stringResource(R.string.relay_ota_verified))
                                         else -> {
                                             val fraction = if (state.total > 0) (state.loaded.toFloat() / state.total).coerceIn(0f, 1f) else null
@@ -133,7 +146,12 @@ class CheckUpdateActivity : BaseComponentActivity() {
                                 if (download?.file != null) Button(onClick = install) { Text(stringResource(R.string.relay_ota_install)) }
                                 else if (!busy) Button(onClick = { viewModel.download(result) }) { Text(stringResource(R.string.update_now)) }
                                 if (busy) TextButton(onClick = viewModel::cancelDownload) { Text(stringResource(android.R.string.cancel)) }
-                                else TextButton(onClick = { result.latestVersion?.let(viewModel::skip) }) { Text(stringResource(R.string.relay_ota_skip)) }
+                                else TextButton(onClick = { result.offerKey?.let(viewModel::skip) }) { Text(stringResource(R.string.relay_ota_skip)) }
+                                val notes = UpdateCheckerManager.plainReleaseNotes(result.releaseNotes.orEmpty())
+                                if (notes.isNotBlank()) {
+                                    Text(stringResource(R.string.relay_ota_changes), style = MaterialTheme.typography.titleSmall)
+                                    Text(notes, Modifier.padding(vertical = 6.dp), style = MaterialTheme.typography.bodySmall)
+                                }
                             }
                         }
                     }
@@ -141,7 +159,7 @@ class CheckUpdateActivity : BaseComponentActivity() {
                         Surface(color = palette.surfaceTop, shape = GlassCardShape) {
                             Column(Modifier.fillMaxWidth().padding(14.dp)) {
                                 Text(stringResource(R.string.relay_ota_changes), style = MaterialTheme.typography.titleSmall)
-                                Text(result?.releaseNotes.orEmpty(), style = MaterialTheme.typography.bodySmall)
+                                Text(UpdateCheckerManager.plainReleaseNotes(result?.releaseNotes.orEmpty()), style = MaterialTheme.typography.bodySmall)
                             }
                         }
                     }
@@ -173,6 +191,23 @@ private fun RelayVersion(result: CheckUpdateResult?) {
     }
 }
 
+internal fun otaDownloadErrorMessage(error: String): Int = when (error) {
+    "space" -> R.string.relay_ota_space
+    "rejected" -> R.string.relay_ota_rejected
+    UpdateCheckerManager.Failure.Source.name -> R.string.relay_ota_failure_source
+    UpdateCheckerManager.Failure.Size.name -> R.string.relay_ota_failure_file_size
+    UpdateCheckerManager.Failure.ChecksumMetadata.name -> R.string.relay_ota_failure_checksum_metadata
+    UpdateCheckerManager.Failure.Checksum.name -> R.string.relay_ota_failure_checksum
+    UpdateCheckerManager.Failure.Archive.name -> R.string.relay_ota_failure_archive
+    UpdateCheckerManager.Failure.Architecture.name -> R.string.relay_ota_failure_architecture
+    UpdateCheckerManager.Failure.Signature.name -> R.string.relay_ota_failure_signature
+    UpdateCheckerManager.Failure.Package.name -> R.string.relay_ota_failure_package
+    UpdateCheckerManager.Failure.Version.name -> R.string.relay_ota_failure_version
+    UpdateCheckerManager.Failure.AndroidVersion.name -> R.string.relay_ota_failure_android_version
+    UpdateCheckerManager.Failure.Debug.name -> R.string.relay_ota_failure_debug
+    else -> R.string.relay_ota_download_error
+}
+
 @Composable
 internal fun RelayInstallAction(viewModel: CheckUpdateViewModel, content: @Composable (() -> Unit, Boolean) -> Unit) {
     val context = LocalContext.current
@@ -181,26 +216,37 @@ internal fun RelayInstallAction(viewModel: CheckUpdateViewModel, content: @Compo
     var installError by rememberSaveable { mutableStateOf(false) }
     fun canInstall() = Build.VERSION.SDK_INT < 26 || context.packageManager.canRequestPackageInstalls()
     fun install() {
-        if (!canInstall()) {
-            needsPermission = true
-            return
-        }
         scope.launch {
+            val allowed = try {
+                canInstall()
+            } catch (error: RuntimeException) {
+                viewModel.traceInstaller(RelayOtaTrace.Stage.InstallerPermission, false, error)
+                installError = true
+                return@launch
+            }
+            viewModel.traceInstaller(RelayOtaTrace.Stage.InstallerPermission, allowed)
+            if (!allowed) {
+                needsPermission = true
+                return@launch
+            }
             val file = viewModel.verifiedFile() ?: return@launch
             installError = try {
                 val uri = FileProvider.getUriForFile(context, "${context.packageName}.cache", file)
                 context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+                viewModel.traceInstaller(RelayOtaTrace.Stage.InstallerLaunch, true)
                 false
-            } catch (_: ActivityNotFoundException) {
-                true
-            } catch (_: SecurityException) {
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (error: RuntimeException) {
+                viewModel.traceInstaller(RelayOtaTrace.Stage.InstallerLaunch, false, error)
                 true
             }
         }
     }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         if (canInstall()) install()
+        else scope.launch { viewModel.traceInstaller(RelayOtaTrace.Stage.InstallerPermission, false) }
     }
     content(::install, installError)
     if (needsPermission) AlertDialog(onDismissRequest = { needsPermission = false },
@@ -212,7 +258,11 @@ internal fun RelayInstallAction(viewModel: CheckUpdateViewModel, content: @Compo
                 if (Build.VERSION.SDK_INT >= 26) {
                     try {
                         permission.launch(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}")))
-                    } catch (_: ActivityNotFoundException) { installError = true }
+                        scope.launch { viewModel.traceInstaller(RelayOtaTrace.Stage.InstallerSettings, true) }
+                    } catch (error: RuntimeException) {
+                        scope.launch { viewModel.traceInstaller(RelayOtaTrace.Stage.InstallerSettings, false, error) }
+                        installError = true
+                    }
                 }
             }) { Text(stringResource(R.string.relay_ota_settings)) }
         },

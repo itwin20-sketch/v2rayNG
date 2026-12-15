@@ -661,6 +661,9 @@ internal fun SettingsScreen(
                     }
                 )
             }
+            if (category == RelaySettingsCategory.Personalization) {
+                com.v2ray.ang.ui.mobile.compose.RelayLauncherIconPreference()
+            }
             if (category == RelaySettingsCategory.Personalization) GlassPreferenceGroup(
                 stringResource(R.string.relay_appearance_theme_colors)
             ) {

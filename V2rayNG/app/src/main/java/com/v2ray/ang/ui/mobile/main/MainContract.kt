@@ -144,9 +144,11 @@ internal class MainTestRequests {
         return true
     }
 
-    fun invalidateCurrent() {
+    fun invalidateCurrent(): Boolean {
+        val wasPending = currentPending
         current = null
         currentPending = false
+        return wasPending
     }
 
     fun beginBulk(groupId: String): Bulk = Bulk(UUID.randomUUID().toString(), groupId).also { bulk = it }
