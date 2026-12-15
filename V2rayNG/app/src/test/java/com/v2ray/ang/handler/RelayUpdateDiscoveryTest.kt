@@ -54,9 +54,17 @@ class RelayUpdateDiscoveryTest {
         assertFalse(RelayUpdateSchedule.shouldRefresh(saved, 999 + sixHours, false))
         assertTrue(RelayUpdateSchedule.shouldRefresh(saved, 1000 + sixHours, false))
         assertTrue(RelayUpdateSchedule.shouldRefresh(saved, 1000, true))
-        assertFalse(RelayUpdateSchedule.shouldRefresh(saved.copy(result = CheckUpdateResult(true)), 1000 + sixHours, false))
+        assertTrue(RelayUpdateSchedule.shouldRefresh(saved.copy(result = CheckUpdateResult(true)), 1000 + sixHours, false))
         assertTrue(UpdateCheckerManager.discoverRelease("1.9.2", listOf(abi), null, false,
             { listOf(release("1.9.2")) }, { release("1.9.2.1") }).hasUpdate)
+    }
+
+    @Test
+    fun failedCheckExpiresEarlyAndPreviousInstallationDoesNotBlockStartup() {
+        val failed = RelayUpdateSnapshot(1000, CheckUpdateResult(false, error = "failed"))
+        assertFalse(RelayUpdateSchedule.shouldRefresh(failed, 300_999, false))
+        assertTrue(RelayUpdateSchedule.shouldRefresh(failed, 301_000, false))
+        assertTrue(RelayUpdateSchedule.shouldRefresh(failed.copy(installedCode = 0), 1000, false))
     }
 
     @Test

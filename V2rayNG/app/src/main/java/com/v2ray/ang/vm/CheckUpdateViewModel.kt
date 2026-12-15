@@ -61,12 +61,9 @@ class CheckUpdateViewModel(application: Application) : BaseViewModel(application
         }
     }
 
-    internal suspend fun checkForBanner(): CheckUpdateResult? {
-        val current = RelayUpdateSchedule.check(app, manual = false)
-        _snapshot.value = current
-        return withContext(Dispatchers.IO) { RelayUpdateSchedule.banner(current, version) }
+    internal suspend fun readBanner(): CheckUpdateResult? = withContext(Dispatchers.IO) {
+        RelayUpdateSchedule.banner(RelayUpdateSchedule.snapshot(), version)
     }
-
 
     fun setAutomatic(enabled: Boolean) {
         _automatic.value = enabled
