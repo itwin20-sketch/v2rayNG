@@ -69,8 +69,9 @@ class CheckUpdateActivity : BaseComponentActivity() {
         val automatic by viewModel.automatic.collectAsStateWithLifecycle()
         val preview by viewModel.preview.collectAsStateWithLifecycle()
         val loading by viewModel.isLoading.collectAsStateWithLifecycle()
-        val download by viewModel.download.collectAsStateWithLifecycle()
+        val transfer by viewModel.download.collectAsStateWithLifecycle()
         val result = snapshot?.result
+        val download = transfer?.takeIf { it.version != null && it.version == result?.offerKey }
         val busy = download?.let { it.file == null && it.error == null } == true
         val palette = glassPalette(LocalDarkTheme.current)
         val context = LocalContext.current
@@ -89,7 +90,7 @@ class CheckUpdateActivity : BaseComponentActivity() {
                     Surface(color = palette.surfaceTop, shape = GlassCardShape) {
                         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             RelayVersion(result)
-                            val date = snapshot?.checkedAt?.let { DateFormat.getDateTimeInstance().format(Date(it)) }
+                            val date = snapshot?.checkedAt?.takeIf { it > 0 }?.let { DateFormat.getDateTimeInstance().format(Date(it)) }
                                 ?: stringResource(R.string.relay_ota_unchecked)
                             Text(stringResource(R.string.relay_ota_last_check, date), style = MaterialTheme.typography.bodySmall)
                             Text(stringResource(when {
@@ -98,6 +99,7 @@ class CheckUpdateActivity : BaseComponentActivity() {
                                 result.error == "no_releases" -> R.string.relay_update_no_releases
                                 result.error == "incompatible" -> R.string.relay_ota_incompatible
                                 result.error == "skipped" -> R.string.relay_ota_skipped
+                                result.error == "busy" -> R.string.relay_ota_check_busy
                                 result.error != null -> R.string.relay_update_failed
                                 else -> R.string.update_already_latest_version
                             }))
@@ -124,11 +126,6 @@ class CheckUpdateActivity : BaseComponentActivity() {
                     if (result?.hasUpdate == true) {
                         Surface(color = palette.surfaceTop, shape = GlassCardShape) {
                             Column(Modifier.fillMaxWidth().padding(14.dp)) {
-                                val notes = UpdateCheckerManager.plainReleaseNotes(result.releaseNotes.orEmpty())
-                                if (notes.isNotBlank()) {
-                                    Text(stringResource(R.string.relay_ota_changes), style = MaterialTheme.typography.titleSmall)
-                                    Text(notes, Modifier.padding(vertical = 6.dp), style = MaterialTheme.typography.bodySmall)
-                                }
                                 download?.let { state ->
                                     val error = state.error
                                     when {
@@ -150,6 +147,11 @@ class CheckUpdateActivity : BaseComponentActivity() {
                                 else if (!busy) Button(onClick = { viewModel.download(result) }) { Text(stringResource(R.string.update_now)) }
                                 if (busy) TextButton(onClick = viewModel::cancelDownload) { Text(stringResource(android.R.string.cancel)) }
                                 else TextButton(onClick = { result.offerKey?.let(viewModel::skip) }) { Text(stringResource(R.string.relay_ota_skip)) }
+                                val notes = UpdateCheckerManager.plainReleaseNotes(result.releaseNotes.orEmpty())
+                                if (notes.isNotBlank()) {
+                                    Text(stringResource(R.string.relay_ota_changes), style = MaterialTheme.typography.titleSmall)
+                                    Text(notes, Modifier.padding(vertical = 6.dp), style = MaterialTheme.typography.bodySmall)
+                                }
                             }
                         }
                     }

@@ -16,6 +16,7 @@ import com.v2ray.ang.util.JsonUtil
 import com.v2ray.ang.util.LogUtil
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -95,23 +96,47 @@ internal object RelayUpdateSchedule {
     }
 
     suspend fun check(context: Context, manual: Boolean): RelayUpdateSnapshot? = withContext(Dispatchers.IO) {
-        SubscriptionRefreshLock.tryRun(File(context.filesDir, "relay-update-check"), WORK) {
-            val preview = preview()
-            val previous = snapshot(preview)
-            val now = System.currentTimeMillis()
-            if (!manual && (!automatic() || !shouldRefresh(previous, now, manual))) return@tryRun previous ?: RelayUpdateSnapshot(0, CheckUpdateResult(false))
-            val result = try {
-                UpdateCheckerManager.findUpdate(context, skipped(preview), manual, preview)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                LogUtil.w(AppConfig.TAG, "RELAY release check failed (${error.javaClass.simpleName})")
-                CheckUpdateResult(false, error = "failed")
+        val directory = File(context.filesDir, "relay-update-check")
+        val checked = runCheckWhenAvailable(manual) {
+            SubscriptionRefreshLock.tryRun(directory, WORK) {
+                val preview = preview()
+                val previous = snapshot(preview)
+                val now = System.currentTimeMillis()
+                if (!manual && (!automatic() || !shouldRefresh(previous, now, manual))) {
+                    return@tryRun previous ?: RelayUpdateSnapshot(0, CheckUpdateResult(false))
+                }
+                val result = try {
+                    UpdateCheckerManager.findUpdate(context, skipped(preview), manual, preview)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    LogUtil.w(AppConfig.TAG, "RELAY release check failed (${error.javaClass.simpleName})")
+                    CheckUpdateResult(false, error = "failed")
+                }
+                RelayUpdateSnapshot(now, result).also {
+                    MmkvManager.encodeSettings(channelKey(SNAPSHOT, preview), JsonUtil.toJson(it))
+                }.takeIf { preview == preview() } ?: RelayUpdateSnapshot(0, CheckUpdateResult(false))
             }
-            RelayUpdateSnapshot(now, result).also {
-                MmkvManager.encodeSettings(channelKey(SNAPSHOT, preview), JsonUtil.toJson(it))
-            }.takeIf { preview == preview() } ?: RelayUpdateSnapshot(0, CheckUpdateResult(false))
-        }?.takeIf { it.checkedAt > 0 } ?: snapshot()
+        }
+        val cached = checked?.takeIf { it.checkedAt > 0 } ?: snapshot()
+        if (checked == null && manual) {
+            cached?.takeIf { it.result.hasUpdate }
+                ?: RelayUpdateSnapshot(cached?.checkedAt ?: 0, CheckUpdateResult(false, error = "busy"))
+        } else cached
+    }
+
+    internal suspend fun <T : Any> runCheckWhenAvailable(
+        manual: Boolean,
+        wait: suspend () -> Unit = { delay(250) },
+        check: () -> T?,
+    ): T? {
+        check()?.let { return it }
+        if (!manual) return null
+        repeat(40) {
+            wait()
+            check()?.let { return it }
+        }
+        return null
     }
 
     class CheckTask(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {

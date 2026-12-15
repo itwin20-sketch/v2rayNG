@@ -112,6 +112,7 @@
     <string name="relay_ota_later">Later</string>
     <string name="relay_ota_skip">Skip this version</string>
     <string name="relay_ota_skipped">Version skipped</string>
+    <string name="relay_ota_check_busy">An update check is already running. Try again shortly.</string>
     <string name="relay_ota_space">Not enough free storage</string>
     <string name="relay_ota_rejected">The APK failed verification</string>
     <string name="relay_ota_download_error">Download failed. Check the connection and try again.</string>

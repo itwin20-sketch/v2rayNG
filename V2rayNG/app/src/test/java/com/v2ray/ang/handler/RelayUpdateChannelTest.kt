@@ -61,4 +61,38 @@ class RelayUpdateChannelTest {
         assertFalse(accepted(4000818, 4000818))
         assertFalse(accepted(4000820, null))
     }
+
+    @Test
+    fun explicitCheckCanRecoverASkippedPreviewWithoutRelaxingChannelOrVersionRules() {
+        val candidate = preview.copy(tagName = "relay-v2.0.5-preview-5",
+            body = preview.body.replace("4000819", "4000826").replace("2.0.4-Preview-8", "2.0.5-Preview-5"))
+        fun find(manual: Boolean, previewChannel: Boolean, installedCode: Long) =
+            UpdateCheckerManager.discoverRelease("2.0.5", listOf(abi), "2.0.5@4000826", manual,
+                { listOf(candidate) }, { null }, preview = previewChannel, installedCode = installedCode)
+
+        val automatic = find(false, true, 4000825)
+        assertFalse(automatic.hasUpdate)
+        assertEquals("skipped", automatic.error)
+        assertEquals(4000826L, find(true, true, 4000825).versionCode)
+        assertTrue(find(true, true, 4000825).hasUpdate)
+        assertFalse(find(true, false, 4000825).hasUpdate)
+        assertFalse(find(true, true, 4000826).hasUpdate)
+    }
+
+    @Test
+    fun stable205IsANewerBuildForTheSameVersionOnBothChannels() {
+        val candidate = stable.copy(tagName = "relay-v2.0.5",
+            body = stable.body.replace("4000820", "4000827").replace("2.0.4-", "2.0.5-"))
+        for (manual in listOf(false, true)) {
+            for (previewChannel in listOf(false, true)) {
+                val result = UpdateCheckerManager.discoverRelease("2.0.5", listOf(abi), null, manual,
+                    { emptyList() }, { candidate }, preview = previewChannel, installedCode = 4000826)
+                assertTrue(result.hasUpdate)
+                assertEquals(4000827L, result.versionCode)
+                assertEquals(sha, result.sha256)
+            }
+        }
+        assertTrue(UpdateCheckerManager.selectRelease(listOf(candidate), "2.0.4", listOf(abi), null,
+            installedCode = 4000820).hasUpdate)
+    }
 }

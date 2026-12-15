@@ -161,7 +161,9 @@ object UpdateCheckerManager {
         }
         val fallback = try { latest() } catch (_: IOException) { null }
         if (primary == null && fallback == null) throw IOException("Release sources unavailable")
-        return selectRelease(primary.orEmpty() + listOfNotNull(fallback), installed, abis, skipped, preview, installedCode)
+        val releases = primary.orEmpty() + listOfNotNull(fallback)
+        // An explicit check can recover an offer hidden by "Skip version".
+        return selectRelease(releases, installed, abis, skipped.takeUnless { manual }, preview, installedCode)
     }
 
     internal fun findUpdate(context: Context, skipped: String?, manual: Boolean = false, preview: Boolean = false): CheckUpdateResult {

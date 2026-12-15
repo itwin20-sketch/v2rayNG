@@ -112,6 +112,7 @@
     <string name="relay_ota_later">Позже</string>
     <string name="relay_ota_skip">Пропустить эту версию</string>
     <string name="relay_ota_skipped">Версия пропущена</string>
+    <string name="relay_ota_check_busy">Проверка обновлений уже выполняется. Повторите попытку чуть позже.</string>
     <string name="relay_ota_space">Недостаточно свободного места</string>
     <string name="relay_ota_rejected">APK не прошёл проверку</string>
     <string name="relay_ota_download_error">Загрузка не удалась. Проверьте соединение и повторите попытку.</string>
