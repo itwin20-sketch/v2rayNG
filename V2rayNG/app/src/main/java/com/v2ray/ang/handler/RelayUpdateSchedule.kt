@@ -48,6 +48,7 @@ internal object RelayUpdateSchedule {
     private const val RECOVERY_WORK = "relay_release_check_recovery"
     private const val INTERVAL_HOURS = 6L
     private const val RETRY_MINUTES = 5L
+    private const val FOREGROUND_CACHE_INTERVAL = 30 * 60_000L
     private const val UPDATE_CACHE_INTERVAL = INTERVAL_HOURS * 3_600_000L
     private const val FAILED_CACHE_INTERVAL = RETRY_MINUTES * 60_000L
 
@@ -82,9 +83,15 @@ internal object RelayUpdateSchedule {
 
     fun canCheck(last: Long, now: Long): Boolean = last <= 0 || now < last || now - last >= INTERVAL
 
-    internal fun shouldRefresh(previous: RelayUpdateSnapshot?, now: Long, manual: Boolean): Boolean {
+    internal fun shouldRefresh(
+        previous: RelayUpdateSnapshot?, now: Long, manual: Boolean, foreground: Boolean = false,
+    ): Boolean {
         if (manual || previous == null || previous.installedCode != BuildConfig.VERSION_CODE) return true
-        val interval = if (previous.result.error == "failed") FAILED_CACHE_INTERVAL else UPDATE_CACHE_INTERVAL
+        val interval = when {
+            previous.result.error == "failed" -> FAILED_CACHE_INTERVAL
+            foreground -> FOREGROUND_CACHE_INTERVAL
+            else -> UPDATE_CACHE_INTERVAL
+        }
         val age = now - previous.checkedAt
         return previous.checkedAt <= 0 || age < 0 || age >= interval
     }
@@ -135,7 +142,7 @@ internal object RelayUpdateSchedule {
     }
 
     suspend fun checkOnForeground(context: Context) {
-        val result = check(context, manual = false)
+        val result = check(context, manual = false, foreground = true)
         if (result?.result?.error != "failed") return
         withContext(Dispatchers.IO) {
             if (!automatic()) return@withContext
@@ -147,14 +154,16 @@ internal object RelayUpdateSchedule {
         }
     }
 
-    suspend fun check(context: Context, manual: Boolean): RelayUpdateSnapshot? = withContext(Dispatchers.IO) {
+    suspend fun check(
+        context: Context, manual: Boolean, foreground: Boolean = false,
+    ): RelayUpdateSnapshot? = withContext(Dispatchers.IO) {
         val directory = File(context.filesDir, "relay-update-check")
         val checked = runCheckWhenAvailable(manual) {
             SubscriptionRefreshLock.tryRun(directory, WORK) {
                 val preview = preview()
                 val previous = snapshot(preview)
                 val now = System.currentTimeMillis()
-                if (!manual && (!automatic() || !shouldRefresh(previous, now, manual))) {
+                if (!manual && (!automatic() || !shouldRefresh(previous, now, manual, foreground))) {
                     return@tryRun previous ?: RelayUpdateSnapshot(0, CheckUpdateResult(false))
                 }
                 val result = try {

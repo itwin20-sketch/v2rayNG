@@ -60,10 +60,41 @@ class RelayUpdateDiscoveryTest {
     }
 
     @Test
+    fun foregroundRechecksAfterThirtyMinutesWithoutAdvancingTheWorker() {
+        val checkedAt = 1000L
+        val thirtyMinutes = 30 * 60_000L
+        for (hasUpdate in listOf(false, true)) {
+            val cached = RelayUpdateSnapshot(checkedAt, CheckUpdateResult(hasUpdate))
+            assertFalse(RelayUpdateSchedule.shouldRefresh(cached, checkedAt + thirtyMinutes - 1, false, foreground = true))
+            assertTrue(RelayUpdateSchedule.shouldRefresh(cached, checkedAt + thirtyMinutes, false, foreground = true))
+            assertFalse(RelayUpdateSchedule.shouldRefresh(cached, checkedAt + thirtyMinutes, false))
+            assertTrue(RelayUpdateSchedule.shouldRefresh(cached, checkedAt, true, foreground = true))
+            val refreshed = cached.copy(checkedAt = checkedAt + thirtyMinutes)
+            assertFalse(RelayUpdateSchedule.shouldRefresh(refreshed, refreshed.checkedAt, false, foreground = true))
+        }
+    }
+
+    @Test
+    fun unavailableSourceCannotBeCachedAsNoUpdate() {
+        val failed: () -> Nothing = { throw IOException() }
+        val installed = release("2.0.6")
+        assertThrows(IOException::class.java) {
+            UpdateCheckerManager.discoverRelease("2.0.6", listOf(abi), null, false,
+                failed, { installed }, preview = true, installedCode = 4000830)
+        }
+        assertThrows(IOException::class.java) {
+            UpdateCheckerManager.discoverRelease("2.0.6", listOf(abi), null, false,
+                { listOf(installed) }, failed, preview = true, installedCode = 4000830)
+        }
+    }
+
+    @Test
     fun failedCheckExpiresEarlyAndPreviousInstallationDoesNotBlockStartup() {
         val failed = RelayUpdateSnapshot(1000, CheckUpdateResult(false, error = "failed"))
         assertFalse(RelayUpdateSchedule.shouldRefresh(failed, 300_999, false))
         assertTrue(RelayUpdateSchedule.shouldRefresh(failed, 301_000, false))
+        assertFalse(RelayUpdateSchedule.shouldRefresh(failed, 300_999, false, foreground = true))
+        assertTrue(RelayUpdateSchedule.shouldRefresh(failed, 301_000, false, foreground = true))
         assertTrue(RelayUpdateSchedule.shouldRefresh(failed.copy(installedCode = 0), 1000, false))
     }
 
