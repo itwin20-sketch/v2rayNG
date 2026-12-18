@@ -12,7 +12,7 @@ class RelayLauncherIconTest {
     @Test
     fun activatesTheSelectedAliasFirstForEveryChoiceIncludingOriginal() {
         val choices = RelayLauncherIcon.entries
-        assertEquals(7, choices.size)
+        assertEquals(listOf("Original", "AquaGlass", "MonoWhite", "AmoledR", "GlassR"), choices.map { it.name })
         for (selected in choices) {
             val ordered = launcherActivationOrder(choices, selected)
             assertEquals(selected, ordered.first())
