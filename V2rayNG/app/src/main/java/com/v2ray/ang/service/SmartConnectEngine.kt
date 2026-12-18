@@ -585,7 +585,9 @@ internal class SmartConnectEngine(
             if (event in setOf(SmartEvent.SwitchedWifi, SmartEvent.SwitchedMobile, SmartEvent.ReserveConnected, SmartEvent.Restored)) {
                 notified.removeAll { it.first == SmartEvent.Outage }
             }
-            if (notified.add(event to to)) platform.notify(event)
+            if (event != SmartEvent.ReserveConnected || verified == true) {
+                if (notified.add(event to to)) platform.notify(event)
+            }
         }
     }
 
@@ -627,7 +629,9 @@ internal class SmartConnectEngine(
             val notification = NotificationCompat.Builder(context, EVENT_CHANNEL)
                 .setSmallIcon(R.drawable.ic_relay_status)
                 .setContentTitle(context.getString(R.string.smart_title))
-                .setContentText(context.getString(event.label()))
+                .setContentText(context.getString(
+                    if (event == SmartEvent.ReserveConnected) R.string.smart_notification_reserve_recovered else event.label(),
+                ))
                 .setAutoCancel(true)
             if (event == SmartEvent.Protection) {
                 val intent = Intent(Settings.ACTION_VPN_SETTINGS)
