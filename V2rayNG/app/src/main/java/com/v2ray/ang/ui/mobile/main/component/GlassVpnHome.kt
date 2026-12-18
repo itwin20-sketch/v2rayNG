@@ -182,6 +182,7 @@ internal fun GlassConnectionStatistics(
     connectedAt: Long?,
     speedEnabled: Boolean,
     testText: String?,
+    verifiedHttps: Boolean,
     dark: Boolean,
     onClose: () -> Unit,
     onSettings: () -> Unit,
@@ -201,6 +202,8 @@ internal fun GlassConnectionStatistics(
                         style = MaterialTheme.typography.titleMedium)
                     if (serverName != null) Text(serverName, color = palette.foreground)
                     if (connectedAt != null) ConnectionDuration(connectedAt, palette)
+                    if (verifiedHttps) Text(stringResource(R.string.relay_journal_verified),
+                        color = palette.secondary, style = MaterialTheme.typography.labelSmall)
                 }
                 IconButton(onClick = onClose) {
                     Icon(painterResource(android.R.drawable.ic_menu_close_clear_cancel),

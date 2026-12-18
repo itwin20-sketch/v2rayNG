@@ -116,12 +116,17 @@ internal fun MainScreen(
         val traffic by mainViewModel.homeTraffic.collectAsStateWithLifecycle()
         val pause by mainViewModel.vpnPause.collectAsStateWithLifecycle()
         val stopDeadline by mainViewModel.vpnStopDeadline.collectAsStateWithLifecycle()
+        val smartPhase by com.v2ray.ang.vm.SmartConnectStatus.phase.collectAsStateWithLifecycle()
+        val smartUpdate by com.v2ray.ang.vm.SmartConnectStatus.update.collectAsStateWithLifecycle()
         GlassConnectionStatistics(
             traffic = traffic?.takeIf { it.sample.downloadedBytes > 0L || it.sample.uploadedBytes > 0L },
             serverName = selectedServer?.takeIf { it.guid == uiState.runningServerGuid }?.remarks,
             connectedAt = uiState.connectedAtElapsedMillis,
             speedEnabled = uiState.speedEnabled,
             testText = mainViewModel.connectionTestText(uiState),
+            verifiedHttps = vpnStatusLabel(uiState, smartPhase, smartUpdate?.verificationFor(
+                uiState.runningServerGuid, uiState.connectedAtElapsedMillis,
+            )) == com.v2ray.ang.R.string.relay_vpn_confirmed_connected,
             dark = dark,
             onClose = { showStatistics = false },
             onSettings = { showStatistics = false; onNavigate(MainDestination.Settings) },
