@@ -831,4 +831,5 @@
     <string name="smart_notification_reserve_recovered">Соединение восстановлено. Подключён резервный сервер.</string>
     <string name="relay_appearance_additional">Дополнительные параметры оформления</string>
     <string name="relay_glass_opacity">Непрозрачность стекла</string>
+    <string name="relay_vpn_confirmed_connected">Подключено</string>
 </resources>

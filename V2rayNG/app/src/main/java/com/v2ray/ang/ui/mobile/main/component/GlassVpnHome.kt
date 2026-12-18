@@ -105,7 +105,7 @@ internal fun vpnStatusLabel(state: MainUiState, smart: SmartPhase?, verified: Bo
     state.connectionError || smart == SmartPhase.Error -> R.string.smart_error
     state.isRunning && (verified == true || state.connectionTest?.let {
         it.routeVerified && it.delayMillis >= 0 && it.errorMessage.isBlank()
-    } == true) -> R.string.relay_journal_verified
+    } == true) -> R.string.relay_vpn_confirmed_connected
     state.isRunning -> R.string.relay_vpn_tunnel_running
     else -> R.string.connection_not_connected
 }
@@ -117,7 +117,7 @@ private fun vpnStatusColor(label: Int, palette: GlassPalette): Color =
         R.string.smart_unstable -> Color(0xFFB88C32)
         R.string.smart_error, R.string.relay_journal_check_failed -> MaterialTheme.colorScheme.error
         R.string.dock_connecting -> palette.accent
-        R.string.relay_journal_verified -> Color(0xFF44965D)
+        R.string.relay_vpn_confirmed_connected -> Color(0xFF44965D)
         else -> palette.secondary
     }
 

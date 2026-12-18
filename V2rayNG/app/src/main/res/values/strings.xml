@@ -831,4 +831,5 @@
     <string name="smart_notification_reserve_recovered">Connection restored. Connected to a reserve server.</string>
     <string name="relay_appearance_additional">Additional appearance settings</string>
     <string name="relay_glass_opacity">Glass opacity</string>
+    <string name="relay_vpn_confirmed_connected">Connected</string>
 </resources>
