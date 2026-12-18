@@ -112,11 +112,37 @@
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity-alias>
         <activity-alias
+            android:name="com.v2ray.ang.ui.mobile.main.LauncherAmoledR"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/relay_icon_amoled_r"
+            android:roundIcon="@mipmap/relay_icon_amoled_r"
+            android:targetActivity=".ui.mobile.main.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+        </activity-alias>
+        <activity-alias
+            android:name="com.v2ray.ang.ui.mobile.main.LauncherGlassR"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/relay_icon_glass_r"
+            android:roundIcon="@mipmap/relay_icon_glass_r"
+            android:targetActivity=".ui.mobile.main.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+        </activity-alias>
+        <activity-alias
             android:name="com.v2ray.ang.ui.mobile.main.LauncherOrbit"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/relay_icon_orbit"
-            android:roundIcon="@mipmap/relay_icon_orbit"
+            android:icon="@mipmap/relay_launcher"
+            android:roundIcon="@mipmap/relay_launcher"
             android:targetActivity=".ui.mobile.main.MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -128,8 +154,8 @@
             android:name="com.v2ray.ang.ui.mobile.main.LauncherNeon"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/relay_icon_neon"
-            android:roundIcon="@mipmap/relay_icon_neon"
+            android:icon="@mipmap/relay_launcher"
+            android:roundIcon="@mipmap/relay_launcher"
             android:targetActivity=".ui.mobile.main.MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -141,8 +167,8 @@
             android:name="com.v2ray.ang.ui.mobile.main.LauncherTitanium"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/relay_icon_titanium"
-            android:roundIcon="@mipmap/relay_icon_titanium"
+            android:icon="@mipmap/relay_launcher"
+            android:roundIcon="@mipmap/relay_launcher"
             android:targetActivity=".ui.mobile.main.MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -167,8 +193,8 @@
             android:name="com.v2ray.ang.ui.mobile.main.LauncherMonoSilver"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/relay_icon_mono_silver"
-            android:roundIcon="@mipmap/relay_icon_mono_silver"
+            android:icon="@mipmap/relay_launcher"
+            android:roundIcon="@mipmap/relay_launcher"
             android:targetActivity=".ui.mobile.main.MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

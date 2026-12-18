@@ -29,7 +29,11 @@ class BootReceiver : BroadcastReceiver() {
 
         when (action) {
             Intent.ACTION_BOOT_COMPLETED -> Unit
-            Intent.ACTION_MY_PACKAGE_REPLACED -> SmartConnectEngine.migrateActiveNotification(context)
+            Intent.ACTION_MY_PACKAGE_REPLACED -> {
+                runCatching { com.v2ray.ang.ui.mobile.compose.LauncherIconSettings(context).migrateRetired() }
+                    .onFailure { LogUtil.w(AppConfig.TAG, "Unable to migrate retired launcher icon", it) }
+                SmartConnectEngine.migrateActiveNotification(context)
+            }
 
             Intent.ACTION_LOCKED_BOOT_COMPLETED -> {
                 val userManager = context.getSystemService(Context.USER_SERVICE) as? UserManager

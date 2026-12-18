@@ -528,4 +528,6 @@
     <string name="relay_ota_export_ok">Журнал диагностики OTA сохранён.</string>
     <string name="relay_ota_export_failed">Журнал OTA отсутствует или файл не удалось сохранить.</string>
     <string name="relay_icon_state_unverified">Android не подтвердил активную иконку приложения.</string>
+    <string name="relay_icon_amoled_r">AMOLED R</string>
+    <string name="relay_icon_glass_r">Glass R</string>
 </resources>

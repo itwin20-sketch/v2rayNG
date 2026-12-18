@@ -33,11 +33,9 @@ import kotlinx.coroutines.withContext
 internal enum class RelayLauncherIcon(val label: Int, val artwork: Int) {
     Original(R.string.relay_icon_original, R.mipmap.relay_launcher),
     AquaGlass(R.string.relay_icon_aqua_glass, R.mipmap.relay_icon_aqua_glass),
-    Orbit(R.string.relay_icon_orbit, R.mipmap.relay_icon_orbit),
-    Neon(R.string.relay_icon_neon, R.mipmap.relay_icon_neon),
-    Titanium(R.string.relay_icon_titanium, R.mipmap.relay_icon_titanium),
     MonoWhite(R.string.relay_icon_mono_white, R.mipmap.relay_icon_mono_white),
-    MonoSilver(R.string.relay_icon_mono_silver, R.mipmap.relay_icon_mono_silver);
+    AmoledR(R.string.relay_icon_amoled_r, R.mipmap.relay_icon_amoled_r),
+    GlassR(R.string.relay_icon_glass_r, R.mipmap.relay_icon_glass_r);
 
     val alias: String get() = "com.v2ray.ang.ui.mobile.main.Launcher$name"
 
@@ -56,8 +54,18 @@ internal fun verifiedLauncherIcon(
     return icon.takeIf { resolved.singleOrNull() == LauncherResolution(packageName, icon.alias, icon.artwork) }
 }
 
-private class LauncherIconSettings(private val context: Context) {
+internal class LauncherIconSettings(private val context: Context) {
     private val manager = context.packageManager
+    // Keep retired aliases as migration bridges for Android's persisted component overrides.
+    private val retired = listOf("Orbit", "Neon", "Titanium", "MonoSilver").map {
+        ComponentName(context.packageName, "com.v2ray.ang.ui.mobile.main.Launcher$it")
+    }
+
+    fun migrateRetired() = synchronized(lock) {
+        if (retired.any { manager.getComponentEnabledSetting(it) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED }) {
+            apply(RelayLauncherIcon.Original)
+        }
+    }
 
     @Suppress("DEPRECATION")
     fun current(): RelayLauncherIcon? = synchronized(lock) {
@@ -85,7 +93,7 @@ private class LauncherIconSettings(private val context: Context) {
         val states = choices.associate { icon ->
             icon.component(context.packageName) to if (icon == selected) PackageManager.COMPONENT_ENABLED_STATE_ENABLED
             else PackageManager.COMPONENT_ENABLED_STATE_DISABLED
-        }
+        } + retired.associateWith { PackageManager.COMPONENT_ENABLED_STATE_DISABLED }
         val flags = PackageManager.DONT_KILL_APP or
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) PackageManager.SYNCHRONOUS else 0
         val previous = states.keys.associateWith(manager::getComponentEnabledSetting)
@@ -127,13 +135,13 @@ internal fun RelayLauncherIconPreference() {
     val settings = remember(context) { LauncherIconSettings(context.applicationContext) }
     var selected by rememberSaveable { mutableStateOf<RelayLauncherIcon?>(null) }
     var applied by remember { mutableStateOf<RelayLauncherIcon?>(null) }
-    var open by rememberSaveable { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(settings) {
         applied = withContext(Dispatchers.IO) {
             try {
+                settings.migrateRetired()
                 settings.current()
             } catch (error: RuntimeException) {
                 LogUtil.w(AppConfig.TAG, "Unable to read launcher component state", error)
@@ -142,34 +150,16 @@ internal fun RelayLauncherIconPreference() {
         }
     }
 
-    SettingsMenuItem(
-        title = stringResource(R.string.relay_app_icon),
-        subtitle = stringResource(applied?.label ?: R.string.relay_icon_state_unverified),
-        onClick = {
-            selected = applied ?: RelayLauncherIcon.Original
-            failed = false
-            open = true
-        },
-    )
-    if (!open) return
-
-    AlertDialog(
-        onDismissRequest = { if (!saving) open = false },
-        title = { Text(stringResource(R.string.relay_app_icon)) },
-        text = {
             Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                RelayLauncherIcon.entries.chunked(3).forEach { icons ->
+                RelayLauncherIcon.entries.chunked(5).forEach { icons ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         icons.forEach { icon ->
-                            LauncherIconOption(icon, selected == icon, !saving, Modifier.weight(1f)) { selected = icon }
+                            LauncherIconOption(icon, (selected ?: applied) == icon, !saving, Modifier.weight(1f)) { selected = icon }
                         }
-                        repeat(3 - icons.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
                 if (failed) Text(stringResource(R.string.relay_icon_apply_failed), color = MaterialTheme.colorScheme.error)
             }
-        },
-        confirmButton = {
             TextButton(enabled = selected != null && selected != applied && !saving, onClick = {
                 val icon = selected ?: return@TextButton
                 saving = true
@@ -177,7 +167,7 @@ internal fun RelayLauncherIconPreference() {
                 scope.launch {
                     try {
                         applied = withContext(Dispatchers.IO) { settings.apply(icon) }
-                        open = false
+                        selected = null
                     } catch (error: RuntimeException) {
                         if (error is kotlinx.coroutines.CancellationException) throw error
                         LogUtil.w(AppConfig.TAG, "Unable to apply launcher icon ${icon.name}", error)
@@ -188,11 +178,7 @@ internal fun RelayLauncherIconPreference() {
                     }
                 }
             }) { Text(stringResource(R.string.relay_icon_apply)) }
-        },
-        dismissButton = {
-            TextButton(enabled = !saving, onClick = { open = false }) { Text(stringResource(android.R.string.cancel)) }
-        },
-    )
+
 }
 
 @Composable
@@ -216,8 +202,8 @@ private fun LauncherIconOption(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             val bitmap = artwork
-            if (bitmap == null) Spacer(Modifier.size(44.dp))
-            else Image(bitmap, contentDescription = null, modifier = Modifier.size(44.dp))
+            if (bitmap == null) Spacer(Modifier.size(36.dp))
+            else Image(bitmap, contentDescription = null, modifier = Modifier.size(36.dp))
             Text(stringResource(icon.label), style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
         }
     }
