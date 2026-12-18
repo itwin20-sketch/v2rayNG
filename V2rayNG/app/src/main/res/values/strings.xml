@@ -824,4 +824,9 @@
     <string name="title_pref_promotion">Promotion</string>
     <string name="title_sub_setting">Subscriptions</string>
     <string name="glass_home_diagnostics">Diagnostics</string>
+    <string name="relay_style">Appearance style</string>
+    <string name="relay_style_classic">Classic</string>
+    <string name="relay_style_amoled">AMOLED Glass</string>
+    <string name="relay_style_liquid">Liquid Glass Lite</string>
+    <string name="relay_style_frosted">Frosted Glass</string>
 </resources>

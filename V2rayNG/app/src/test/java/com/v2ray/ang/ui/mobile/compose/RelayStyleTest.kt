@@ -1,0 +1,35 @@
+package com.v2ray.ang.ui.mobile.compose
+
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+
+class RelayStyleTest {
+    @Test
+    fun classicPreservesPaletteAndUnknownSettingsDefaultToClassic() {
+        assertEquals(RelayStyle.Classic, RelayStyle.read(null))
+        assertEquals(RelayStyle.Classic, RelayStyle.read("unknown"))
+        for (dark in listOf(false, true)) {
+            for (accent in RelayAccent.entries) {
+                assertEquals(baseGlassPalette(dark).copy(accent = accent.readableColor(dark)),
+                    styledGlassPalette(dark, RelayStyle.Classic, accent))
+            }
+        }
+        assertEquals(Color.Black, styledGlassPalette(true, RelayStyle.Amoled, RelayAccent.Amber).backdropBottom)
+    }
+
+    @Test
+    fun stylesKeepAccentAndReadableMainText() {
+        for (style in RelayStyle.entries) for (dark in listOf(false, true)) for (accent in RelayAccent.entries) {
+            assertEquals(style, RelayStyle.read(style.name))
+            val palette = styledGlassPalette(dark, style, accent)
+            assertEquals(accent.readableColor(dark), palette.accent)
+            for (background in listOf(palette.backdropTop, palette.backdropBottom, palette.surfaceTop, palette.surfaceBottom)) {
+                val levels = listOf(background.luminance(), palette.foreground.luminance()).sorted()
+                assertTrue((levels[1] + 0.05f) / (levels[0] + 0.05f) >= 4.5f, "$style $accent dark=$dark")
+            }
+        }
+    }
+}

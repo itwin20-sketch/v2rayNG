@@ -34,6 +34,7 @@ internal data class GlassPalette(
     val surfaceBottom: Color,
     val edgeShadow: Color,
     val navigationSurface: Color,
+    val styled: Boolean = false,
 )
 
 private val lightGlass = GlassPalette(
@@ -93,7 +94,42 @@ internal val LocalRelayAccent = androidx.compose.runtime.compositionLocalOf { Re
 
 @Composable
 internal fun glassPalette(dark: Boolean): GlassPalette =
-    baseGlassPalette(dark).copy(accent = LocalRelayAccent.current.readableColor(dark))
+    styledGlassPalette(dark, LocalRelayStyle.current, LocalRelayAccent.current)
+
+internal enum class RelayStyle(val label: Int) {
+    Classic(R.string.relay_style_classic),
+    Amoled(R.string.relay_style_amoled),
+    Liquid(R.string.relay_style_liquid),
+    Frosted(R.string.relay_style_frosted);
+
+    companion object {
+        fun read(value: String?) = entries.firstOrNull { it.name == value } ?: Classic
+    }
+}
+
+internal val LocalRelayStyle = androidx.compose.runtime.compositionLocalOf { RelayStyle.Classic }
+
+internal fun styledGlassPalette(dark: Boolean, style: RelayStyle, accent: RelayAccent): GlassPalette {
+    val base = baseGlassPalette(dark).copy(accent = accent.readableColor(dark))
+    if (style == RelayStyle.Classic) return base
+    fun tint(color: Color, amount: Float) = androidx.compose.ui.graphics.lerp(color, base.accent, amount)
+    val black = style == RelayStyle.Amoled && dark
+    val liquid = style == RelayStyle.Liquid
+    val top = when {
+        black -> Color.Black
+        liquid -> tint(base.backdropTop, 0.10f)
+        else -> tint(base.backdropTop, 0.03f)
+    }
+    return base.copy(
+        backdropTop = top,
+        backdropBottom = if (black) top else tint(base.backdropBottom, if (liquid) 0.16f else 0.05f),
+        surfaceTop = if (black) Color(0xFF101218) else tint(base.surfaceTop, if (liquid) 0.12f else 0.04f),
+        surfaceBottom = if (black) Color(0xFF08090C) else tint(base.surfaceBottom, if (liquid) 0.07f else 0.02f),
+        edgeShadow = tint(base.edgeShadow, if (liquid) 0.26f else 0.18f),
+        navigationSurface = tint(if (black) Color(0xFF0B0D11) else base.navigationSurface, 0.06f),
+        styled = true,
+    )
+}
 
 internal fun baseGlassPalette(dark: Boolean): GlassPalette = if (dark) darkGlass else lightGlass
 
@@ -113,7 +149,8 @@ internal fun Modifier.glassSurface(
     palette: GlassPalette,
     shape: Shape = CircleShape,
 ): Modifier = clip(shape)
-    .background(palette.surfaceTop)
+    .then(if (palette.styled) Modifier.background(Brush.verticalGradient(listOf(palette.surfaceTop, palette.surfaceBottom)))
+        else Modifier.background(palette.surfaceTop))
     .border(1.dp, palette.edgeShadow, shape)
 
 internal fun Modifier.softAccentSurface(palette: GlassPalette, shape: Shape = GlassCardShape): Modifier =

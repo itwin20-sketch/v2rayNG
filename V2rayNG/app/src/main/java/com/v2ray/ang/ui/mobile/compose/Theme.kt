@@ -31,8 +31,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-private fun relayScheme(dark: Boolean): androidx.compose.material3.ColorScheme {
-    val p = baseGlassPalette(dark)
+private fun relayScheme(dark: Boolean, p: GlassPalette = baseGlassPalette(dark)): androidx.compose.material3.ColorScheme {
     val base = if (dark) darkColorScheme() else lightColorScheme()
     return base.copy(
         primary = p.accent,
@@ -125,7 +124,16 @@ object ThemeManager {
         }
     }
 
+    private fun readStyle() = RelayStyle.read(MmkvManager.decodeSettingsString(AppConfig.PREF_RELAY_STYLE))
+    private val styleState = MutableStateFlow(readStyle())
+    internal val style = styleState.asStateFlow()
+
+    internal fun setStyle(style: RelayStyle) {
+        if (MmkvManager.encodeSettings(AppConfig.PREF_RELAY_STYLE, style.name)) styleState.value = style
+    }
+
     fun refresh() {
+        styleState.value = readStyle()
         fontSizeState.value = readFontSize()
         accentState.value = readAccent()
         _themeMode.value =
@@ -154,11 +162,14 @@ fun AppTheme(
     content: @Composable () -> Unit
 ) {
     val accent by ThemeManager.accent.collectAsState()
+    val style by ThemeManager.style.collectAsState()
     val fontSize by ThemeManager.fontSize.collectAsState()
     val systemDensity = LocalDensity.current
     val typographyDensity = remember(systemDensity, fontSize) { systemDensity.withRelayFontSize(fontSize) }
-    val colorScheme = remember(darkTheme, accent) {
-        val base = if (darkTheme) DarkColor else LightColor
+    val colorScheme = remember(darkTheme, accent, style) {
+        val base = if (style == RelayStyle.Classic) {
+            if (darkTheme) DarkColor else LightColor
+        } else relayScheme(darkTheme, styledGlassPalette(darkTheme, style, accent))
         base.copy(primary = accent.readableColor(darkTheme), surfaceTint = accent.color(darkTheme))
     }
     val view = LocalView.current
@@ -180,6 +191,7 @@ fun AppTheme(
         LocalRelaySystemDensity provides systemDensity,
         LocalDarkTheme provides darkTheme,
         LocalRelayAccent provides accent,
+        LocalRelayStyle provides style,
         LocalRelayNoticeClearance provides reserveNoticeSpace
     ) {
         MaterialTheme(
