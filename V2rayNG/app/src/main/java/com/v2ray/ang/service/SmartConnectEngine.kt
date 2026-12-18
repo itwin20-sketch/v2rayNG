@@ -170,6 +170,7 @@ internal class SmartConnectEngine(
     private val confirmWifiFailure: (ProfileLink) -> Boolean = { false },
     private val confirmWifiHealth: (ProfileLink) -> Unit = {},
     private val healthUnavailable: () -> SmartJournalFailure? = { null },
+    private val probeReserves: suspend (List<String>, ProfileLink, () -> Boolean) -> Map<String, Long> = { _, _, _ -> emptyMap() },
     private val handoverHealth: suspend () -> SmartProbeCheck = { SmartProbeCheck(health(true)) },
 ) {
     private var journalMode: ProfileMode? = null
@@ -301,7 +302,7 @@ internal class SmartConnectEngine(
         val epoch = link.handle to rules
         val servers = platform.servers(rules)
         val ranked = rules.ranked(servers, link.network, System.currentTimeMillis())
-        var candidates = if (rules.hasAssignedServers) assignedHandoverServers(rules, servers)
+        var candidates = if (rules.hasAssignedServers && !rules.autoSelect) assignedHandoverServers(rules, servers)
             else if (rules.configured) ranked.map { it.guid } else listOfNotNull(currentServer())
         val primary = candidates.firstOrNull()
         platform.trace("SmartHandover candidates rev=${link.upstreamRevision} profile=$profile count=${candidates.size} autoSelect=${rules.autoSelect} recovery=${rules.smart.enabled} keepCountry=${rules.keepCountry} hasPrimary=${rules.primary != null} primaryEligible=${rules.primary != null && rules.primary in candidates}")
@@ -404,8 +405,12 @@ internal class SmartConnectEngine(
                 }
             }
             if (!profileFailure) continue
-            val targets = listOfNotNull(currentServer()?.takeIf { it in candidates }) + candidates
-            when (tryCandidates(targets, rules, link, profile, first, settings.requireLockdown, settings.mode, ::blocked)) {
+            val latestRules = platform.settings().rules(profile)
+            if (latestRules != rules && latestRules != appliedEpoch?.second) return
+            val targets = if (latestRules.configured) {
+                latestRules.ranked(platform.servers(latestRules), link.network, System.currentTimeMillis()).map { it.guid }
+            } else listOfNotNull(currentServer())
+            when (tryCandidates(targets, latestRules, link, profile, first, settings.requireLockdown, settings.mode, ::blocked)) {
                 AttemptOutcome.Connected -> Unit
                 AttemptOutcome.Exhausted -> { exhausted = appliedEpoch ?: epoch; return }
                 AttemptOutcome.Deferred -> return
@@ -419,12 +424,40 @@ internal class SmartConnectEngine(
     ): AttemptOutcome {
         fun enabled() = blocked() == null
         fun permitted() = protection().permits(requireLockdown)
-        val plan = SmartSwitchPlan(targets, rules.smart.normalized().maxAttempts)
+        val limit = rules.smart.normalized().maxAttempts
+        var plan = SmartSwitchPlan(targets, limit)
         var attempt = 0
         var lastFailureConfirmed = false
         while (enabled()) {
+            if (attempt == 1 && lastFailureConfirmed && rules.autoSelect && targets.first() == rules.primary &&
+                limit > 1 && targets.distinct().size > 2
+            ) {
+                // Use the existing retry pause, never a new polling loop.
+                val start = platform.elapsed()
+                val servers = platform.servers(rules)
+                val now = System.currentTimeMillis()
+                val unknown = rules.candidates(servers).filter {
+                    it.guid != rules.primary && (it.freshDelay(link.network, now) ?: 0L) == 0L
+                }.map { it.guid }
+                val delays = if (unknown.isNotEmpty() && enabled() && permitted()) {
+                    probeReserves(unknown, link) { enabled() && permitted() }
+                } else emptyMap()
+                if (!enabled()) return AttemptOutcome.Deferred
+                val key = com.v2ray.ang.dto.PingMeasurement.key(link.network.name, com.v2ray.ang.dto.PingMethod.Real)
+                val updated = servers.toMutableMap()
+                for ((guid, delay) in delays) {
+                    val server = servers[guid] ?: continue
+                    if (guid in unknown && delay > 0) updated[guid] = server.copy(measurements = server.measurements +
+                        (key to com.v2ray.ang.dto.PingMeasurement(delay, System.currentTimeMillis())))
+                }
+                val remaining = rules.ranked(updated, link.network, System.currentTimeMillis())
+                    .map { it.guid }.filterNot { it == rules.primary }
+                plan = SmartSwitchPlan(remaining, limit - 1)
+                platform.wait((2_000L - (platform.elapsed() - start)).coerceAtLeast(0))
+            } else if (attempt > 0 && attempt < minOf(limit, targets.size)) {
+                platform.wait(2_000L shl (attempt - 1).coerceAtMost(4))
+            }
             val target = plan.next() ?: break
-            if (attempt > 0) platform.wait(2_000L shl (attempt - 1).coerceAtMost(4))
             if (!enabled() || !permitted()) break
             val startedAt = platform.elapsed()
             fun duration() = platform.elapsed() - startedAt

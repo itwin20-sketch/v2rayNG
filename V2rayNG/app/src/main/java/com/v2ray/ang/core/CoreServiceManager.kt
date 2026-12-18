@@ -66,6 +66,7 @@ import com.v2ray.ang.service.VpnStopTimer
 import com.v2ray.ang.service.VpnPause
 import com.v2ray.ang.util.LogUtil
 import com.v2ray.ang.util.Utils
+import com.v2ray.ang.service.measureFailoverReserves
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.CancellationException
@@ -479,7 +480,10 @@ object CoreServiceManager {
                 confirmWifiHealth = { link -> monitor.confirmWifiHealth(link.physicalNetwork, link.upstreamRevision) },
                 healthUnavailable = { smartRouteFailure },
                 handoverHealth = { measureHandoverHealth() },
-                health = { fresh -> sampleHealth(fresh = fresh)?.toSmartProbe() },
+                health = { fresh -> sampleHealth(fresh = fresh, allowFixed = true)?.toSmartProbe() },
+                probeReserves = { guids, link, current ->
+                    smartHealthScope.measureFailoverReserves(service, guids, link, current)
+                },
             ),
         ) else null
         smartSession = session

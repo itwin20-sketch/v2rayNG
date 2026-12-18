@@ -152,7 +152,7 @@ class RealPingWorkerService(
         val link = before.link
         val method = when {
             link.handle < 0 -> null
-            !onlyTcp && nativeUsesPhysical(link) -> PingMethod.Real
+            !onlyTcp && context.nativeUsesPhysical(link) -> PingMethod.Real
             profile.supportsTcpPing() -> PingMethod.Tcp
             else -> null
         }
@@ -188,7 +188,7 @@ class RealPingWorkerService(
                 val key = TcpProbeKey(before.revision, host, port, timeout, ceiling)
                 tcpProbes.measure(key) {
                     val first = startTcping(host, port, timeout, link)
-                    if (first.failure != null && scope.isActive && before == network.value && physicalAvailable(link)) {
+                    if (first.failure != null && scope.isActive && before == network.value && context.physicalAvailable(link)) {
                         val retry = startTcping(host, port, ceiling, link)
                         if (retry.failure == first.failure) retry.copy(confirmed = true) else retry
                     } else first
@@ -208,8 +208,8 @@ class RealPingWorkerService(
                 before != network.value -> PingVerificationIssue.NetworkChanged
                 method == null || outcome == null || outcome.delay < 0 && outcome.failure == null ->
                     PingVerificationIssue.NoUsableResult
-                !physicalAvailable(before.link) -> PingVerificationIssue.NoPhysicalNetwork
-                method == PingMethod.Real && !nativeUsesPhysical(before.link) -> PingVerificationIssue.ProxyRouteNotConfirmed
+                !context.physicalAvailable(before.link) -> PingVerificationIssue.NoPhysicalNetwork
+                method == PingMethod.Real && !context.nativeUsesPhysical(before.link) -> PingVerificationIssue.ProxyRouteNotConfirmed
                 else -> null
             }
             val attemptedMethod = method ?: if (onlyTcp) PingMethod.Tcp else PingMethod.Real
@@ -235,22 +235,10 @@ class RealPingWorkerService(
         }
     }
 
-    private fun physicalAvailable(link: ProfileLink): Boolean {
-        val manager = context.getSystemService(ConnectivityManager::class.java) ?: return false
-        val physical = link.physicalNetwork ?: return false
-        return manager.getNetworkCapabilities(physical)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN) == true
-    }
-
-    private fun nativeUsesPhysical(link: ProfileLink): Boolean {
-        val manager = context.getSystemService(ConnectivityManager::class.java) ?: return false
-        return link.physicalNetwork != null && manager.activeNetwork == link.physicalNetwork &&
-            manager.boundNetworkForProcess.let { it == null || it == link.physicalNetwork } && physicalAvailable(link)
-    }
-
     private fun startRealPing(guid: String, url: String, link: ProfileLink): ProbeOutcome? {
         val config = CoreConfigManager.getV2rayConfig4Speedtest(context, guid)
         if (!config.status) return ProbeOutcome(issue = PingVerificationIssue.ProbeConfigUnavailable)
-        if (!nativeUsesPhysical(link)) return ProbeOutcome(issue = PingVerificationIssue.ProxyRouteNotConfirmed)
+        if (!context.nativeUsesPhysical(link)) return ProbeOutcome(issue = PingVerificationIssue.ProxyRouteNotConfirmed)
         return try {
             val delay = Libv2ray.measureOutboundDelay(config.content, url)
             if (delay >= 0) ProbeOutcome(delay) else null
@@ -300,4 +288,52 @@ internal data class ProbeLink(val link: ProfileLink = ProfileLink(), val revisio
     fun update(current: ProfileLink): ProbeLink =
         if (link.sameUpstream(current)) this
         else ProbeLink(current, revision + 1)
+}
+
+private fun Context.physicalAvailable(link: ProfileLink): Boolean {
+    val manager = getSystemService(ConnectivityManager::class.java) ?: return false
+    val physical = link.physicalNetwork ?: return false
+    return manager.getNetworkCapabilities(physical)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN) == true
+}
+
+private fun Context.nativeUsesPhysical(link: ProfileLink): Boolean {
+    val manager = getSystemService(ConnectivityManager::class.java) ?: return false
+    return link.physicalNetwork != null && manager.activeNetwork == link.physicalNetwork &&
+        manager.boundNetworkForProcess.let { it == null || it == link.physicalNetwork } && physicalAvailable(link)
+}
+
+// The daemon owns native jobs. A superseded or timed-out JNI call can finish but cannot publish.
+internal suspend fun CoroutineScope.measureFailoverReserves(
+    context: Context, guids: List<String>, link: ProfileLink, current: () -> Boolean,
+): Map<String, Long> {
+    if (!current() || !context.nativeUsesPhysical(link)) return emptyMap()
+    val url = SettingsManager.getSmartPingUrl() ?: return emptyMap()
+    val results = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    val jobs = guids.map { guid ->
+        launch {
+            try {
+                if (!current() || !context.nativeUsesPhysical(link)) return@launch
+                val profile = MmkvManager.decodeServerConfig(guid) ?: return@launch
+                RealPingExecutionLimiter.run(profile.configType) {
+                    if (!isActive || !current()) return@run
+                    val config = CoreConfigManager.getV2rayConfig4Speedtest(context, guid)
+                    if (!config.status || !isActive || !current() || !context.nativeUsesPhysical(link)) return@run
+                    val delay = Libv2ray.measureOutboundDelay(config.content, url)
+                    if (delay >= 0 && isActive && current() && context.nativeUsesPhysical(link)) {
+                        results[guid] = delay.coerceAtLeast(1L)
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                LogUtil.w(AppConfig.TAG, "VPN failover probe $guid: ${error.javaClass.simpleName}")
+            }
+        }
+    }
+    try {
+        withTimeoutOrNull(2_000L) { jobs.forEach { it.join() } }
+        return if (current() && context.nativeUsesPhysical(link)) results.toMap() else emptyMap()
+    } finally {
+        jobs.forEach { it.cancel() }
+    }
 }

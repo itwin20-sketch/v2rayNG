@@ -14,6 +14,22 @@ class SmartConnectNextTest {
             PingMeasurement(delay, whenMeasured)))
 
     @Test
+    fun `automatic reserve ranking isolates network and ignores stale tcp and single failure`() {
+        val rows = listOf(server("primary", -1), server("slow", 250), server("down", -1),
+            server("old", 1, 0), server("quick", 20),
+            ProfileServer("tcp", "", null, measurements = mapOf(
+                PingMeasurement.key("Wifi", PingMethod.Tcp) to PingMeasurement(1, now),
+                PingMeasurement.key("Mobile", PingMethod.Real) to PingMeasurement(2, now))),
+            ProfileServer("once", "", null, measurements = mapOf(
+                PingMeasurement.key("Wifi", PingMethod.Real) to PingMeasurement(1, now, failedOnce = true)))
+        ).associateBy { it.guid }
+        val rules = ProfileRules(primary = "primary", reserves = rows.keys.drop(1), autoSelect = true)
+        assertEquals(listOf("primary", "quick", "slow", "old", "tcp", "once", "down"),
+            rules.ranked(rows, wifi, now).map { it.guid })
+        assertEquals("tcp", rules.ranked(rows, ProfileNetwork.Mobile, now)[1].guid)
+    }
+
+    @Test
     fun `automatic choice uses fresh allowed real measurements and never replaces a removed assignment`() {
         val rows = listOf(server("valid", 30), server("stale", 5, 1), server("other", 1, country = "DE"))
             .associateBy { it.guid }
@@ -24,9 +40,9 @@ class SmartConnectNextTest {
     }
 
     @Test
-    fun `reserves maintain priority apart from a confirmed unavailable server`() {
+    fun `manual reserves retain explicit order even after confirmed failure`() {
         val rows = listOf(server("first", 250), server("down", -1), server("third", 10)).associateBy { it.guid }
-        assertEquals(listOf("first", "third", "down"), ProfileRules(reserves = listOf("first", "down", "third"))
+        assertEquals(listOf("first", "down", "third"), ProfileRules(reserves = listOf("first", "down", "third"))
             .ranked(rows, wifi, now).map { it.guid })
     }
 

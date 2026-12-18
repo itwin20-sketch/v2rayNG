@@ -61,8 +61,15 @@ internal data class ProfileRules(
     fun ranked(servers: Map<String, ProfileServer>, network: ProfileNetwork, now: Long): List<ProfileServer> {
         val assigned = candidates(servers)
         if (hasAssignedServers || !autoSelect) {
+            if (!autoSelect) return assigned
             val primaryServer = assigned.firstOrNull { it.guid == primary }
-            val reserves = assigned.filter { it.guid != primary }.sortedBy { it.freshDelay(network, now) == -1L }
+            val reserves = assigned.filter { it.guid != primary }.sortedBy {
+                when (val delay = it.freshDelay(network, now)) {
+                    -1L -> Long.MAX_VALUE
+                    null, 0L -> Long.MAX_VALUE - 1
+                    else -> delay
+                }
+            }
             return listOfNotNull(primaryServer) + reserves
         }
         return servers.values.filter {
@@ -89,7 +96,7 @@ internal data class ProfileServer(
             ?: measurements[PingMeasurement.key(network.name, PingMethod.Tcp)]
 
     fun freshDelay(network: ProfileNetwork, now: Long): Long? =
-        measurements[PingMeasurement.key(network.name, PingMethod.Real)]?.takeUnless { it.isStale(now) }?.delayMillis
+        measurements[PingMeasurement.key(network.name, PingMethod.Real)]?.takeUnless { it.isStale(now) || it.failure == com.v2ray.ang.dto.PingFailure.Unverified }?.delayMillis
 }
 
 internal data class ConnectionProfiles(

@@ -310,6 +310,51 @@ class SmartHandoverIntegrationTest {
         assertEquals(SmartJournalFailure.SettingsChanged, rig.log.last().failure)
     }
 
+    @Test
+    fun `automatic failover refreshes once before limiting attempts on either network`() = runBlocking {
+        for (network in listOf(ProfileNetwork.Mobile, ProfileNetwork.Wifi)) {
+            val primary = network.name.lowercase()
+            val rig = Rig(false, false, persisted = """{"version":1,"$primary":{"primary":"$primary","autoSelect":true,
+                "reserves":["reserve","reserve2","reserve3"],"smart":{"attempts":2}}}""")
+            rig.active = "other"
+            rig.failures(primary)
+            rig.connect(network)
+            assertEquals(listOf(primary, "reserve3"), rig.started)
+            assertEquals(listOf(network), rig.refreshes)
+        }
+    }
+
+    @Test
+    fun `second rejection advances once and new revision cancels pending probes`() = runBlocking {
+        val settings = """{"version":1,"mobile":{"primary":"mobile","autoSelect":true,
+            "reserves":["reserve","reserve2","reserve3"],"smart":{"attempts":3}}}"""
+        val rig = Rig(false, false, persisted = settings)
+        rig.failures("mobile", "reserve3")
+        rig.connect(ProfileNetwork.Mobile)
+        assertEquals(listOf("mobile", "reserve3", "reserve2"), rig.started)
+        assertEquals(1, rig.refreshes.size)
+        val changed = Rig(false, false, persisted = settings)
+        changed.failures("mobile")
+        changed.changeDuringRefresh = true
+        changed.connect(ProfileNetwork.Mobile)
+        assertEquals(listOf("mobile"), changed.started)
+        val exhausted = Rig(false, false, persisted = settings)
+        exhausted.failures("mobile", "reserve3", "reserve2")
+        exhausted.connect(ProfileNetwork.Mobile)
+        exhausted.reevaluate()
+        assertEquals(3, exhausted.started.size)
+    }
+
+    @Test
+    fun `running tunnel with repeated HTTPS failure restores using current profile`() = runBlocking {
+        val rig = Rig(false, false, persisted = """{"version":1,"wifi":{"primary":"wifi","autoSelect":true,
+            "reserves":["reserve","reserve2","reserve3"],"smart":{"enabled":true,"attempts":2}}}""")
+        rig.failures("wifi")
+        rig.connect(ProfileNetwork.Wifi)
+        rig.runRecovery()
+        assertEquals(listOf("wifi", "reserve3"), rig.started)
+    }
+
     private class Rig(
         lockdown: Boolean, protected: Boolean, rejectMobilePrimary: Boolean = false, persisted: String? = null, unknownMobilePrimary: Boolean = false,
     ) {
@@ -339,6 +384,16 @@ class SmartHandoverIntegrationTest {
         private var revision = 0L
         private lateinit var link: ProfileLink
         val network get() = link.network
+        val refreshes = mutableListOf<ProfileNetwork>()
+        private val failed = mutableSetOf<String>()
+        fun failures(vararg ids: String) { failed.addAll(ids) }
+        var changeDuringRefresh = false
+        private var recovery = false
+        suspend fun runRecovery() {
+            recovery = true
+            link = link.copy(validated = true)
+            reevaluate()
+        }
         private val scripted = ArrayDeque<SmartProbe>()
         private var boundedWifiProbe = false
         private var waits = 0
@@ -363,7 +418,7 @@ class SmartHandoverIntegrationTest {
             override fun paused() = paused
             override fun powerSave() = false
             override fun elapsed() = clock
-            override suspend fun wait(millis: Long) { if (!boundAuditWait) clock += millis; if (boundedWifiProbe || boundAuditWait) waits++ }
+            override suspend fun wait(millis: Long) { if (!boundAuditWait) clock += millis; if (boundedWifiProbe || boundAuditWait || recovery) waits++ }
             override fun pinCountry(profile: ProfileMode, rules: ProfileRules, country: String) = false
             override suspend fun record(entry: SmartJournalEntry) { log += entry }
             override fun publish(phase: SmartPhase?, verified: Boolean?) = Unit
@@ -404,7 +459,13 @@ class SmartHandoverIntegrationTest {
                     finish = {},
                 )
             },
-            health = { scripted.removeFirstOrNull()
+            probeReserves = { ids, observed, _ ->
+                assertEquals(listOf("reserve", "reserve2", "reserve3"), ids)
+                refreshes += observed.network
+                if (changeDuringRefresh) revision++
+                mapOf("reserve" to 180L, "reserve2" to 65L, "reserve3" to 20L)
+            },
+            health = { if (active in failed) SmartProbe.Request else scripted.removeFirstOrNull()
                 ?: if (unknownMobilePrimary && active == "mobile") null
                 else if (rejectMobilePrimary && active == "mobile") SmartProbe.Server else SmartProbe.Healthy },
             confirmWifiFailure = { observed ->
@@ -527,7 +588,7 @@ class SmartHandoverIntegrationTest {
         suspend fun reevaluate() {
             val savedRevision = settingsRevision
             val observed = link
-            engine.evaluate(observed) { observed.upstreamRevision == revision && savedRevision == settingsRevision && (!boundedWifiProbe || waits < 2) && (!boundAuditWait || waits < 1) }
+            engine.evaluate(observed) { (!recovery || waits < 6) && observed.upstreamRevision == revision && savedRevision == settingsRevision && (!boundedWifiProbe || waits < 2) && (!boundAuditWait || waits < 1) }
         }
     }
 }
