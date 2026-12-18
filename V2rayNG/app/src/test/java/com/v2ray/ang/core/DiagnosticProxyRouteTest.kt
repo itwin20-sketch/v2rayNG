@@ -20,6 +20,36 @@ class DiagnosticProxyRouteTest {
     """.trimIndent()
 
     @Test
+    fun smartHealthIngressPrecedesDirectRulesWithoutChangingUserRoutes() {
+        val original = route.replace("""["tun"]""", """["tun","socks"]""")
+        val transformed = requireNotNull(addSmartHealthIngress(original, 29999, "test-user", "test-secret"))
+        val before = com.google.gson.JsonParser.parseString(original).asJsonObject
+        val after = com.google.gson.JsonParser.parseString(transformed).asJsonObject
+        val listener = after.getAsJsonArray("inbounds").last().asJsonObject
+        assertEquals("127.0.0.1", listener["listen"].asString)
+        assertEquals("http", listener["protocol"].asString)
+        assertEquals("test-secret", listener.getAsJsonObject("settings").getAsJsonArray("accounts")[0].asJsonObject["pass"].asString)
+        val rules = after.getAsJsonObject("routing").getAsJsonArray("rules")
+        assertEquals("proxy", rules[0].asJsonObject["outboundTag"].asString)
+        assertEquals(listener["tag"].asString, rules[0].asJsonObject.getAsJsonArray("inboundTag").single().asString)
+        assertEquals(before.getAsJsonObject("routing").getAsJsonArray("rules").toList(), rules.drop(1))
+        assertEquals(before.getAsJsonArray("outbounds"), after.getAsJsonArray("outbounds"))
+    }
+
+    @Test
+    fun smartHealthRejectsDirectChainedAndConflictingRoutes() {
+        for (invalid in listOf(
+            route.replace("vless", "freedom"),
+            route.replace("vless", """vless","proxySettings":{"tag":"direct"},"unused":""" + '"'),
+            route.replace("tun", "relay-smart-health"),
+        )) {
+            assertEquals(null, addSmartHealthIngress(invalid, 29999, "u", "p"))
+        }
+        assertEquals(null, addSmartHealthIngress(route, 20808, "u", "p"))
+        assertEquals(null, addSmartHealthIngress(route, 29999, "u", ""))
+    }
+
+    @Test
     fun `fixed HTTPS routing proves stock split presets and rejects a prior direct match`() {
         fun verify(rules: String, knownGoogle: Boolean = true) = smartHttpsRoute(
             """{"inbounds":[{"tag":"socks","protocol":"socks","listen":"127.0.0.1","port":20808}],"outbounds":[{"tag":"proxy","protocol":"vless"},{"tag":"direct","protocol":"freedom"}],"routing":{"rules":$rules}}""",

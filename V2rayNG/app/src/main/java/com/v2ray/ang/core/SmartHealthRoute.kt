@@ -141,3 +141,52 @@ internal fun smartHttpsRoute(config: String, port: Int, knownGoogle: () -> Boole
     }
     if (outbounds.firstOrNull() === proxy) SmartHttpsRoute.Proxy else SmartHttpsRoute.Outbound
 }.getOrDefault(SmartHttpsRoute.Invalid)
+
+
+/** Adds an authenticated ingress and a first-match rule for its traffic only. */
+internal fun addSmartHealthIngress(config: String, port: Int, user: String, password: String): String? = runCatching {
+    if (port !in 1024..65535 || port == 20808 || user.isBlank() || password.isBlank()) return null
+    val root = JsonParser.parseString(config).asJsonObject
+    val outbounds = root.getAsJsonArray("outbounds")
+    val proxy = outbounds.singleOrNull { it.asJsonObject["tag"]?.asString == AppConfig.TAG_PROXY }?.asJsonObject
+        ?: return null
+    if (proxy["protocol"]?.asString !in smartProxyProtocols ||
+        root.has("reverse") || proxy.has("proxySettings") ||
+        proxy.getAsJsonObject("streamSettings")?.getAsJsonObject("sockopt")?.has("dialerProxy") == true
+    ) return null
+    val inbounds = root.getAsJsonArray("inbounds")
+    val tag = "relay-smart-health"
+    if (inbounds.any { it.asJsonObject["tag"]?.asString == tag ||
+            it.asJsonObject["port"]?.asString == port.toString()
+        }) return null
+    val routing = root.getAsJsonObject("routing") ?: return null
+    val existing = routing.getAsJsonArray("rules") ?: return null
+    if (existing.any { rule ->
+            rule.asJsonObject.getAsJsonArray("inboundTag")?.any { it.asString == tag } == true
+        }) return null
+
+    inbounds.add(com.google.gson.JsonObject().apply {
+        addProperty("tag", tag)
+        addProperty("listen", "127.0.0.1")
+        addProperty("port", port)
+        addProperty("protocol", "http")
+        add("settings", com.google.gson.JsonObject().apply {
+            addProperty("allowTransparent", false)
+            add("accounts", com.google.gson.JsonArray().apply {
+                add(com.google.gson.JsonObject().apply {
+                    addProperty("user", user)
+                    addProperty("pass", password)
+                })
+            })
+        })
+    })
+    routing.add("rules", com.google.gson.JsonArray().apply {
+        add(com.google.gson.JsonObject().apply {
+            addProperty("type", "field")
+            addProperty("outboundTag", AppConfig.TAG_PROXY)
+            add("inboundTag", com.google.gson.JsonArray().apply { add(tag) })
+        })
+        addAll(existing)
+    })
+    root.toString()
+}.getOrNull()

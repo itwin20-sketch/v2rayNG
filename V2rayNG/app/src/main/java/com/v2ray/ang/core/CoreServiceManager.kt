@@ -297,31 +297,29 @@ object CoreServiceManager {
             CoreNativeManager.reconcileBrowserDialer(dialerAddr)
         }
         cachedHealth = null
-        smartRouteVerified = canProbeSmartRoute(result.content)
+        smartRouteVerified = service !is VpnService && canProbeSmartRoute(result.content)
         smartHttpsTransport = null
         smartRouteFailure = null
-        if (!smartRouteVerified && service is VpnService && Utils.isXray()) {
-            val port = SettingsManager.getHttpPort()
-            val custom = config.configType == com.v2ray.ang.enums.EConfigType.CUSTOM
-            val route = if (custom) SmartHttpsRoute.Rule else smartHttpsRoute(result.content, port) {
-                knownSmartGeoSite(java.io.File(Utils.userAssetPath(service), AppConfig.GEOSITE_DAT))
+        var launchConfig = result.content
+        if (service is VpnService && Utils.isXray()) {
+            val port = runCatching { Utils.findRandomFreePort() }.getOrNull()
+            val supported = config.configType != com.v2ray.ang.enums.EConfigType.CUSTOM
+            val user = java.util.UUID.randomUUID().toString()
+            val password = java.util.UUID.randomUUID().toString()
+            val diagnosticConfig = port?.takeIf { supported }?.let {
+                addSmartHealthIngress(result.content, it, user, password)
             }
-            when (route) {
-                SmartHttpsRoute.Proxy -> {
-                    val username = SettingsManager.getSocksUsername()
-                    val password = SettingsManager.getSocksPassword()
-                    smartHttpsTransport = ServiceCheckTransport(port, if (username != null && password != null)
-                        Credentials.basic(username, password) else null)
-                }
-                SmartHttpsRoute.Listener -> smartRouteFailure = com.v2ray.ang.vm.SmartJournalFailure.ProbeListener
-                SmartHttpsRoute.Outbound -> smartRouteFailure = com.v2ray.ang.vm.SmartJournalFailure.ProbeOutbound
-                else -> smartRouteFailure = com.v2ray.ang.vm.SmartJournalFailure.ProbeRoute
+            if (diagnosticConfig != null && port != null) {
+                launchConfig = diagnosticConfig
+                smartHttpsTransport = ServiceCheckTransport(port, Credentials.basic(user, password))
+            } else {
+                smartRouteFailure = com.v2ray.ang.vm.SmartJournalFailure.ProbeRoute
             }
         }
         doctorTransport = if (service is VpnService) createDoctorTransport(result.content) else null
         doctorProfileGuid = guid.takeIf { service is VpnService }
         if (!canStart()) return false
-        coreController.startLoop(result.content, tunFd)
+        coreController.startLoop(launchConfig, tunFd)
 
         if (!isRunning()) {
             error("Core failed to start")
@@ -718,7 +716,9 @@ object CoreServiceManager {
             onStage(SmartProbeStage.CoreNotReady)
             return@withLock null
         }
+        val session = runningSession
         val fixed = smartHttpsTransport.takeIf { allowFixed }
+        if (session == null || session.serverGuid != currentProfileGuid) return@withLock null
         if (!smartRouteVerified && fixed == null) {
             onStage(SmartProbeStage.RouteNotProven)
             return@withLock null
@@ -751,6 +751,7 @@ object CoreServiceManager {
             DoctorSample(System.currentTimeMillis(), failure = failure, stage = stage)
         }
         kotlin.coroutines.coroutineContext.ensureActive()
+        if (runningSession !== session || currentProfileGuid != session.serverGuid || !isRunning() || isReloading) return@withLock null
         cachedHealth = SystemClock.elapsedRealtime() to measured
         measured
     }
@@ -759,7 +760,7 @@ object CoreServiceManager {
         if (service !is VpnService || requestId.isBlank() || smartHealthJob?.isActive == true) return
         smartHealthJob = smartHealthScope.launch {
             if (isReloading) return@launch
-            val sample = sampleHealth(fresh = false)
+            val sample = sampleHealth(fresh = false, allowFixed = true)
             val result = when {
                 !isRunning() -> "server"
                 sample == null -> "unknown"
