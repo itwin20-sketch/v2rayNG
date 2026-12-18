@@ -1,6 +1,5 @@
 package com.v2ray.ang.ui.mobile
 
-import com.v2ray.ang.ui.mobile.compose.RelayStyle
 import android.Manifest
 import android.content.Intent
 import android.os.Build
@@ -667,18 +666,12 @@ internal fun SettingsScreen(
                     com.v2ray.ang.ui.mobile.compose.RelayLauncherIconPreference()
                 }
             }
+            if (category == RelaySettingsCategory.Personalization) {
+                com.v2ray.ang.ui.mobile.compose.RelayStylePreferences()
+            }
             if (category == RelaySettingsCategory.Personalization) GlassPreferenceGroup(
-                stringResource(R.string.relay_appearance_theme_colors)
+                stringResource(R.string.relay_appearance_additional)
             ) {
-                val style by ThemeManager.style.collectAsStateWithLifecycle()
-                SettingsListItem(
-                    title = stringResource(R.string.relay_style),
-                    entries = RelayStyle.entries.map { stringResource(it.label) },
-                    values = RelayStyle.entries.map { it.name },
-                    selectedValue = style.name,
-                    onSelected = { ThemeManager.setStyle(RelayStyle.read(it)) },
-                )
-                Column(Modifier.settingsSearchAnchor(stringResource(R.string.relay_appearance_theme_colors))) { com.v2ray.ang.ui.mobile.compose.AccentPicker() }
                 SettingsListItem(
                     title = stringResource(R.string.title_pref_ui_mode_night),
                     entries = uiModeNightEntries,

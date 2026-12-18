@@ -327,9 +327,8 @@ internal fun GlassHomeNavigation(
                 .widthIn(max = 480.dp)
                 .fillMaxWidth()
                 .padding(start = 8.dp, end = 8.dp, top = 1.dp, bottom = 2.dp)
-                .clip(shape)
-                .background(palette.navigationSurface)
-                .border(0.5.dp, palette.edgeShadow, shape),
+                .then(if (palette.liquidOpacity != null) Modifier.glassSurface(palette, shape)
+                    else Modifier.clip(shape).background(palette.navigationSurface).border(0.5.dp, palette.edgeShadow, shape)),
         ) {
             val density = LocalDensity.current
             val minimumTarget = with(density) { 48.dp.toPx() }

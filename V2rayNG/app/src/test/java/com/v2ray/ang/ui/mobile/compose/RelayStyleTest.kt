@@ -11,6 +11,10 @@ class RelayStyleTest {
     fun classicPreservesPaletteAndUnknownSettingsDefaultToClassic() {
         assertEquals(RelayStyle.Classic, RelayStyle.read(null))
         assertEquals(RelayStyle.Classic, RelayStyle.read("unknown"))
+        assertEquals(RelayStyle.Classic, RelayStyle.read("Frosted"))
+        assertEquals(70, relayOpacity(null))
+        assertEquals(55, relayOpacity(-1))
+        assertEquals(90, relayOpacity(100))
         for (dark in listOf(false, true)) {
             for (accent in RelayAccent.entries) {
                 assertEquals(baseGlassPalette(dark).copy(accent = accent.readableColor(dark)),

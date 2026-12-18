@@ -826,8 +826,9 @@
     <string name="glass_home_diagnostics">Diagnostics</string>
     <string name="relay_style">Appearance style</string>
     <string name="relay_style_classic">Classic</string>
-    <string name="relay_style_amoled">AMOLED Glass</string>
-    <string name="relay_style_liquid">Liquid Glass Lite</string>
-    <string name="relay_style_frosted">Frosted Glass</string>
+    <string name="relay_style_amoled">Super AMOLED</string>
+    <string name="relay_style_liquid">Liquid Glass</string>
     <string name="smart_notification_reserve_recovered">Connection restored. Connected to a reserve server.</string>
+    <string name="relay_appearance_additional">Additional appearance settings</string>
+    <string name="relay_glass_opacity">Glass opacity</string>
 </resources>

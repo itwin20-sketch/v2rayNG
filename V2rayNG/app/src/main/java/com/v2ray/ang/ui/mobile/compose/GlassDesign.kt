@@ -35,6 +35,7 @@ internal data class GlassPalette(
     val edgeShadow: Color,
     val navigationSurface: Color,
     val styled: Boolean = false,
+    val liquidOpacity: Float? = null,
 )
 
 private val lightGlass = GlassPalette(
@@ -94,13 +95,12 @@ internal val LocalRelayAccent = androidx.compose.runtime.compositionLocalOf { Re
 
 @Composable
 internal fun glassPalette(dark: Boolean): GlassPalette =
-    styledGlassPalette(dark, LocalRelayStyle.current, LocalRelayAccent.current)
+    styledGlassPalette(dark, LocalRelayStyle.current, LocalRelayAccent.current, LocalRelayOpacity.current)
 
 internal enum class RelayStyle(val label: Int) {
     Classic(R.string.relay_style_classic),
     Amoled(R.string.relay_style_amoled),
-    Liquid(R.string.relay_style_liquid),
-    Frosted(R.string.relay_style_frosted);
+    Liquid(R.string.relay_style_liquid);
 
     companion object {
         fun read(value: String?) = entries.firstOrNull { it.name == value } ?: Classic
@@ -109,12 +109,26 @@ internal enum class RelayStyle(val label: Int) {
 
 internal val LocalRelayStyle = androidx.compose.runtime.compositionLocalOf { RelayStyle.Classic }
 
-internal fun styledGlassPalette(dark: Boolean, style: RelayStyle, accent: RelayAccent): GlassPalette {
+internal val LocalRelayOpacity = androidx.compose.runtime.compositionLocalOf { 70 }
+
+internal fun relayOpacity(value: Int?) = (value ?: 70).coerceIn(55, 90)
+
+internal fun styledGlassPalette(dark: Boolean, style: RelayStyle, accent: RelayAccent, opacity: Int = 70): GlassPalette {
     val base = baseGlassPalette(dark).copy(accent = accent.readableColor(dark))
     if (style == RelayStyle.Classic) return base
     fun tint(color: Color, amount: Float) = androidx.compose.ui.graphics.lerp(color, base.accent, amount)
     val black = style == RelayStyle.Amoled && dark
-    val liquid = style == RelayStyle.Liquid
+    if (style == RelayStyle.Liquid) return base.copy(
+        backdropTop = Color(if (dark) 0xFF0A111A else 0xFFEDF4FC),
+        backdropBottom = Color(if (dark) 0xFF23394C else 0xFFC9DCED),
+        surfaceTop = Color(if (dark) 0xFF334958 else 0xFFFFFFFF),
+        surfaceBottom = Color(if (dark) 0xFF121D2B else 0xFFDCE8F2),
+        edgeShadow = Color(if (dark) 0xFF7998AB else 0xFF829CB1),
+        navigationSurface = Color(if (dark) 0xFF152331 else 0xFFE1EBF4),
+        styled = true,
+        liquidOpacity = relayOpacity(opacity) / 100f,
+    )
+    val liquid = false
     val top = when {
         black -> Color.Black
         liquid -> tint(base.backdropTop, 0.10f)
@@ -148,13 +162,29 @@ internal fun Modifier.glassBackdrop(palette: GlassPalette, reducedEffects: Boole
 internal fun Modifier.glassSurface(
     palette: GlassPalette,
     shape: Shape = CircleShape,
-): Modifier = clip(shape)
+): Modifier {
+    val opacity = palette.liquidOpacity
+    if (opacity != null) {
+        return clip(shape)
+            .background(Brush.linearGradient(listOf(
+                palette.surfaceTop.copy(alpha = opacity),
+                palette.surfaceBottom.copy(alpha = opacity),
+                palette.surfaceTop.copy(alpha = opacity * 0.7f),
+            )))
+            .border(1.dp, Brush.linearGradient(listOf(
+                palette.edgeShadow,
+                palette.edgeShadow.copy(alpha = 0.24f),
+                palette.edgeShadow.copy(alpha = 0.75f),
+            )), shape)
+    }
+    return clip(shape)
     .then(if (palette.styled) Modifier.background(Brush.verticalGradient(listOf(palette.surfaceTop, palette.surfaceBottom)))
         else Modifier.background(palette.surfaceTop))
     .border(1.dp, palette.edgeShadow, shape)
+}
 
 internal fun Modifier.softAccentSurface(palette: GlassPalette, shape: Shape = GlassCardShape): Modifier =
-    clip(shape)
+    if (palette.liquidOpacity != null) glassSurface(palette, shape) else clip(shape)
         .background(Brush.horizontalGradient(listOf(palette.surfaceBottom, palette.surfaceTop)))
         .border(1.dp, palette.edgeShadow, shape)
 

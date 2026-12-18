@@ -1063,9 +1063,14 @@ private fun GlassBrowserServerRow(
         RelayRowSwipe(gestures && !dragging, canTest, palette, onFavorite, onTest, R.drawable.ic_relay_star, R.drawable.ic_relay_ping) {
         val connectionLabel = if (connected) stringResource(R.string.relay_vpn_connected_notice) else null
         Row(
-            Modifier.fillMaxWidth().clip(GlassCardShape).background(rowSurface)
+            Modifier.fillMaxWidth().then(
+                if (palette.liquidOpacity != null) Modifier.glassSurface(
+                    if (connected || selected) palette.copy(edgeShadow = palette.accent, surfaceTop = rowSurface) else palette,
+                    GlassCardShape,
+                ) else Modifier.clip(GlassCardShape).background(rowSurface),
+            )
                 .then(if (connected) Modifier
-                    .border(1.dp, palette.connected.copy(alpha = 0.65f), GlassCardShape)
+                    .then(if (palette.liquidOpacity == null) Modifier.border(1.dp, palette.connected.copy(alpha = 0.65f), GlassCardShape) else Modifier)
                     .drawWithContent {
                         drawContent()
                         val inset = 11.dp.toPx()

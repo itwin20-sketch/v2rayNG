@@ -132,7 +132,17 @@ object ThemeManager {
         if (MmkvManager.encodeSettings(AppConfig.PREF_RELAY_STYLE, style.name)) styleState.value = style
     }
 
+    private fun readOpacity() = relayOpacity(MmkvManager.decodeSettingsString(AppConfig.PREF_RELAY_OPACITY)?.toIntOrNull())
+    private val opacityState = MutableStateFlow(readOpacity())
+    internal val opacity = opacityState.asStateFlow()
+
+    internal fun setOpacity(value: Int, persist: Boolean) {
+        opacityState.value = relayOpacity(value)
+        if (persist) MmkvManager.encodeSettings(AppConfig.PREF_RELAY_OPACITY, opacityState.value.toString())
+    }
+
     fun refresh() {
+        opacityState.value = readOpacity()
         styleState.value = readStyle()
         fontSizeState.value = readFontSize()
         accentState.value = readAccent()
@@ -162,6 +172,7 @@ fun AppTheme(
     content: @Composable () -> Unit
 ) {
     val accent by ThemeManager.accent.collectAsState()
+    val opacity by ThemeManager.opacity.collectAsState()
     val style by ThemeManager.style.collectAsState()
     val fontSize by ThemeManager.fontSize.collectAsState()
     val systemDensity = LocalDensity.current
@@ -192,6 +203,7 @@ fun AppTheme(
         LocalDarkTheme provides darkTheme,
         LocalRelayAccent provides accent,
         LocalRelayStyle provides style,
+        LocalRelayOpacity provides opacity,
         LocalRelayNoticeClearance provides reserveNoticeSpace
     ) {
         MaterialTheme(

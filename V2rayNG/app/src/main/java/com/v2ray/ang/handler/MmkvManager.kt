@@ -123,6 +123,7 @@ object MmkvManager {
         AppConfig.PREF_RELAY_FONT_SIZE,
         AppConfig.PREF_RELAY_ACCENT,
         AppConfig.PREF_RELAY_STYLE,
+        AppConfig.PREF_RELAY_OPACITY,
         AppConfig.PREF_RELAY_SUB_INTERVAL,
         AppConfig.PREF_LOCAL_DNS_PORT,
         AppConfig.PREF_VPN_DNS,
