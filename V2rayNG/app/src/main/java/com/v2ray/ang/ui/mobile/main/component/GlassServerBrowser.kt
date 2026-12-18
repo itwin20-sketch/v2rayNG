@@ -1065,7 +1065,7 @@ private fun GlassBrowserServerRow(
         Row(
             Modifier.fillMaxWidth().then(
                 if (palette.liquidOpacity != null) Modifier.glassSurface(
-                    if (connected || selected) palette.copy(edgeShadow = palette.accent, surfaceTop = rowSurface) else palette,
+                    if (connected || selected) palette.copy(edgeShadow = palette.accent, surfaceTop = androidx.compose.ui.graphics.lerp(palette.surfaceTop, palette.accent, 0.18f)) else palette,
                     GlassCardShape,
                 ) else Modifier.clip(GlassCardShape).background(rowSurface),
             )
