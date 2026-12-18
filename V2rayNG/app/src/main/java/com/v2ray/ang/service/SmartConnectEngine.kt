@@ -342,7 +342,8 @@ internal class SmartConnectEngine(
                 }
             }
         }
-        val recoverProfile = rules.smart.enabled && link.validated
+        // VALIDATED describes Android’s physical network, not the current VPN outbound.
+        val recoverProfile = rules.smart.enabled
         val watchWifi = link.wifiSuspect && profile == ProfileMode.Wifi &&
             settings.mode == ProfileMode.Auto && settings.mobile.configured
         if (!recoverProfile && !watchWifi) return
@@ -356,7 +357,10 @@ internal class SmartConnectEngine(
             if (!enabled()) return
             val first = health(watchWifi)
             if (first == null) {
-                if (watchWifi && !probeUnavailable) record(SmartEvent.WifiHealthUnknown, link, profile)
+                if (!probeUnavailable) record(
+                    if (watchWifi) SmartEvent.WifiHealthUnknown else SmartEvent.StartedUnverified, link, profile,
+                    failure = healthUnavailable() ?: SmartJournalFailure.ProbeInconclusive,
+                )
                 probeUnavailable = true
                 continue
             }
@@ -378,7 +382,7 @@ internal class SmartConnectEngine(
                 continue
             }
             if (!enabled()) return
-            val wifiFailure = watchWifi && second != null
+            val wifiFailure = watchWifi && confirmsSmartFailure(first, second)
             val profileFailure = recoverProfile && confirmsSmartFailure(first, second)
             if (!wifiFailure && !profileFailure) continue
             if (!permitted()) {
@@ -496,6 +500,7 @@ internal class SmartConnectEngine(
                         if (!enabled()) return AttemptOutcome.Deferred
                         if (!confirmsSmartFailure(first, second)) {
                             val event = when {
+                                first != SmartProbe.Healthy && second != SmartProbe.Healthy -> SmartEvent.StartedUnverified
                                 reserve -> SmartEvent.ReserveConnected
                                 previous != target && profile == ProfileMode.Wifi -> SmartEvent.SwitchedWifi
                                 previous != target && profile == ProfileMode.Mobile -> SmartEvent.SwitchedMobile

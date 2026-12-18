@@ -149,6 +149,8 @@ class SmartHandoverIntegrationTest {
         assertTrue(rig.started.isEmpty())
         assertEquals(ProfileNetwork.Wifi, rig.network)
         rig.observeWeakWifi(SmartProbe.Dns, SmartProbe.Request)
+        assertTrue(rig.started.isEmpty())
+        rig.observeWeakWifi(SmartProbe.Request, SmartProbe.Request)
         rig.reevaluate()
         assertEquals(listOf("mobile"), rig.started)
         assertEquals("mobile", rig.active)
@@ -173,7 +175,7 @@ class SmartHandoverIntegrationTest {
         rig.connect(ProfileNetwork.Wifi)
         rig.connect(ProfileNetwork.Mobile)
         assertEquals(listOf("mobile"), rig.started)
-        val result = rig.log.last { it.event == SmartEvent.SwitchedMobile }
+        val result = rig.log.last { it.event == SmartEvent.StartedUnverified }
         org.junit.jupiter.api.Assertions.assertNull(result.verified)
         assertEquals(SmartJournalFailure.ProbeInconclusive, result.failure)
     }
@@ -391,12 +393,13 @@ class SmartHandoverIntegrationTest {
         private var recovery = false
         suspend fun runRecovery() {
             recovery = true
-            link = link.copy(validated = true)
+            // Keep this upstream unvalidated, as Android can with a VPN running.
             reevaluate()
         }
         private val scripted = ArrayDeque<SmartProbe>()
         private var boundedWifiProbe = false
         private var waits = 0
+        private var totalWaits = 0
         var restarting = false
         var protectDuringShutdown = false
         var modeDuringShutdown: ProfileMode? = null
@@ -418,7 +421,7 @@ class SmartHandoverIntegrationTest {
             override fun paused() = paused
             override fun powerSave() = false
             override fun elapsed() = clock
-            override suspend fun wait(millis: Long) { if (!boundAuditWait) clock += millis; if (boundedWifiProbe || boundAuditWait || recovery) waits++ }
+            override suspend fun wait(millis: Long) { totalWaits++; if (!boundAuditWait) clock += millis; if (boundedWifiProbe || boundAuditWait || recovery) waits++ }
             override fun pinCountry(profile: ProfileMode, rules: ProfileRules, country: String) = false
             override suspend fun record(entry: SmartJournalEntry) { log += entry }
             override fun publish(phase: SmartPhase?, verified: Boolean?) = Unit
@@ -586,9 +589,10 @@ class SmartHandoverIntegrationTest {
         }
 
         suspend fun reevaluate() {
+            totalWaits = 0
             val savedRevision = settingsRevision
             val observed = link
-            engine.evaluate(observed) { (!recovery || waits < 6) && observed.upstreamRevision == revision && savedRevision == settingsRevision && (!boundedWifiProbe || waits < 2) && (!boundAuditWait || waits < 1) }
+            engine.evaluate(observed) { totalWaits < 12 && (!recovery || waits < 6) && observed.upstreamRevision == revision && savedRevision == settingsRevision && (!boundedWifiProbe || waits < 2) && (!boundAuditWait || waits < 1) }
         }
     }
 }
