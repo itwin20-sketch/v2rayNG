@@ -8,6 +8,16 @@ import org.junit.jupiter.api.Test
 
 class RelayStyleTest {
     @Test
+    fun onlyLiquidUpdatesMaterialSurfacesWhenOpacityChanges() {
+        for (style in RelayStyle.entries) for (dark in listOf(false, true)) {
+            val low = styledGlassPalette(dark, style, RelayAccent.Amber, 55)
+            val high = styledGlassPalette(dark, style, RelayAccent.Amber, 90)
+            val changed = low.materialSurface(low.surfaceTop) != high.materialSurface(high.surfaceTop)
+            assertEquals(style == RelayStyle.Liquid, changed)
+        }
+    }
+
+    @Test
     fun classicPreservesPaletteAndUnknownSettingsDefaultToClassic() {
         assertEquals(RelayStyle.Classic, RelayStyle.read(null))
         assertEquals(RelayStyle.Classic, RelayStyle.read("unknown"))

@@ -8,6 +8,8 @@ import android.text.format.DateFormat
 import android.text.format.Formatter
 import androidx.activity.viewModels
 import androidx.annotation.StringRes
+import com.v2ray.ang.ui.mobile.compose.liquidOr
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -266,7 +268,8 @@ internal fun UserAssetScreen(
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             item(key = "geo_source") {
-                Surface(shape = GlassCardShape, color = palette.surfaceTop) {
+                Surface(modifier = Modifier.liquidOr(palette, Modifier), shape = GlassCardShape,
+                        color = if (palette.liquidOpacity != null) Color.Transparent else palette.surfaceTop) {
                     SettingsListItem(
                     title = stringResource(R.string.asset_geo_files_sources),
                     entries = geoFilesSourcesList,

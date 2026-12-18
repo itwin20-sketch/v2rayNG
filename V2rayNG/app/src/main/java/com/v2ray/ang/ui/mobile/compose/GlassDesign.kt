@@ -183,6 +183,14 @@ internal fun Modifier.glassSurface(
     .border(1.dp, palette.edgeShadow, shape)
 }
 
+internal fun Modifier.liquidOr(palette: GlassPalette, classic: Modifier, shape: Shape = GlassCardShape): Modifier =
+    then(if (palette.liquidOpacity != null) Modifier.glassSurface(palette, shape) else classic)
+
+internal fun GlassPalette.materialSurface(color: Color): Color {
+    val opacity = liquidOpacity ?: return color
+    return androidx.compose.ui.graphics.lerp(backdropTop, color, opacity)
+}
+
 internal fun Modifier.softAccentSurface(palette: GlassPalette, shape: Shape = GlassCardShape): Modifier =
     if (palette.liquidOpacity != null) glassSurface(palette, shape) else clip(shape)
         .background(Brush.horizontalGradient(listOf(palette.surfaceBottom, palette.surfaceTop)))

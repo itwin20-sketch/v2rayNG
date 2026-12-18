@@ -6,6 +6,8 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import com.v2ray.ang.ui.mobile.compose.liquidOr
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -107,7 +109,8 @@ class BatterySettingsActivity : DockedSectionActivity() {
                     open(BatterySettingsTarget.Notifications)
                 }
                 if (Build.MANUFACTURER.equals("samsung", ignoreCase = true)) {
-                    Surface(shape = GlassCardShape, color = palette.surfaceTop) {
+                    Surface(modifier = Modifier.liquidOr(palette, Modifier), shape = GlassCardShape,
+                        color = if (palette.liquidOpacity != null) Color.Transparent else palette.surfaceTop) {
                         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(stringResource(R.string.relay_battery_samsung), color = palette.foreground,
                                 style = MaterialTheme.typography.titleSmall)
@@ -167,7 +170,8 @@ private fun BatteryCard(
         false -> R.string.relay_battery_disabled
         null -> null
     }
-    Surface(shape = GlassCardShape, color = palette.surfaceTop) {
+    Surface(modifier = Modifier.liquidOr(palette, Modifier), shape = GlassCardShape,
+                        color = if (palette.liquidOpacity != null) Color.Transparent else palette.surfaceTop) {
         Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 10.dp),
             verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

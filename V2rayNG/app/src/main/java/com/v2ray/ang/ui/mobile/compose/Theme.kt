@@ -177,10 +177,16 @@ fun AppTheme(
     val fontSize by ThemeManager.fontSize.collectAsState()
     val systemDensity = LocalDensity.current
     val typographyDensity = remember(systemDensity, fontSize) { systemDensity.withRelayFontSize(fontSize) }
-    val colorScheme = remember(darkTheme, accent, style) {
+    val colorScheme = remember(darkTheme, accent, style, if (style == RelayStyle.Liquid) opacity else 70) {
         val base = if (style == RelayStyle.Classic) {
             if (darkTheme) DarkColor else LightColor
-        } else relayScheme(darkTheme, styledGlassPalette(darkTheme, style, accent))
+        } else {
+            val palette = styledGlassPalette(darkTheme, style, accent, opacity)
+            relayScheme(darkTheme, palette.copy(
+                surfaceTop = palette.materialSurface(palette.surfaceTop),
+                surfaceBottom = palette.materialSurface(palette.surfaceBottom),
+            ))
+        }
         base.copy(primary = accent.readableColor(darkTheme), surfaceTint = accent.color(darkTheme))
     }
     val view = LocalView.current

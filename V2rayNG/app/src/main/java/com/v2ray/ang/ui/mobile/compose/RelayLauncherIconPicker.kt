@@ -150,34 +150,36 @@ internal fun RelayLauncherIconPreference() {
         }
     }
 
-            Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                RelayLauncherIcon.entries.chunked(5).forEach { icons ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        icons.forEach { icon ->
-                            LauncherIconOption(icon, (selected ?: applied) == icon, !saving, Modifier.weight(1f)) { selected = icon }
-                        }
-                    }
-                }
-                if (failed) Text(stringResource(R.string.relay_icon_apply_failed), color = MaterialTheme.colorScheme.error)
-            }
-            TextButton(enabled = selected != null && selected != applied && !saving, onClick = {
-                val icon = selected ?: return@TextButton
-                saving = true
+    Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp)
+        .height(IntrinsicSize.Min).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        RelayLauncherIcon.entries.forEach { icon ->
+            LauncherIconOption(icon, (selected ?: applied) == icon, !saving, Modifier.weight(1f).fillMaxHeight()) {
+                selected = icon
                 failed = false
-                scope.launch {
-                    try {
-                        applied = withContext(Dispatchers.IO) { settings.apply(icon) }
-                        selected = null
-                    } catch (error: RuntimeException) {
-                        if (error is kotlinx.coroutines.CancellationException) throw error
-                        LogUtil.w(AppConfig.TAG, "Unable to apply launcher icon ${icon.name}", error)
-                        applied = withContext(Dispatchers.IO) { runCatching { settings.current() }.getOrNull() }
-                        failed = true
-                    } finally {
-                        saving = false
-                    }
+            }
+        }
+    }
+    if (failed) Text(stringResource(R.string.relay_icon_apply_failed), color = MaterialTheme.colorScheme.error)
+    Box(Modifier.fillMaxWidth().padding(horizontal = 6.dp), contentAlignment = Alignment.CenterEnd) {
+        TextButton(enabled = selected != null && selected != applied && !saving, onClick = {
+            val icon = selected ?: return@TextButton
+            saving = true
+            failed = false
+            scope.launch {
+                try {
+                    applied = withContext(Dispatchers.IO) { settings.apply(icon) }
+                    selected = null
+                } catch (error: RuntimeException) {
+                    if (error is kotlinx.coroutines.CancellationException) throw error
+                    LogUtil.w(AppConfig.TAG, "Unable to apply launcher icon ${icon.name}", error)
+                    applied = withContext(Dispatchers.IO) { runCatching { settings.current() }.getOrNull() }
+                    failed = true
+                } finally {
+                    saving = false
                 }
-            }) { Text(stringResource(R.string.relay_icon_apply)) }
+            }
+        }) { Text(stringResource(R.string.relay_icon_apply), style = MaterialTheme.typography.labelMedium) }
+    }
 
 }
 
@@ -198,13 +200,14 @@ private fun LauncherIconOption(
     ) {
         Column(
             Modifier.selectable(selected, enabled = enabled, role = Role.RadioButton, onClick = onClick)
-                .padding(horizontal = 3.dp, vertical = 6.dp),
+                .padding(horizontal = 1.dp, vertical = 3.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             val bitmap = artwork
-            if (bitmap == null) Spacer(Modifier.size(36.dp))
-            else Image(bitmap, contentDescription = null, modifier = Modifier.size(36.dp))
-            Text(stringResource(icon.label), style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
+            if (bitmap == null) Spacer(Modifier.size(32.dp))
+            else Image(bitmap, contentDescription = null, modifier = Modifier.size(32.dp))
+            Text(stringResource(icon.label), style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center, maxLines = 2,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
     }
 }

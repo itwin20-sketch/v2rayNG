@@ -10,6 +10,8 @@ import android.text.format.Formatter
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import com.v2ray.ang.ui.mobile.compose.liquidOr
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -87,7 +89,8 @@ class CheckUpdateActivity : BaseComponentActivity() {
                 }) { padding ->
                 Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 12.dp)
                     .verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Surface(color = palette.surfaceTop, shape = GlassCardShape) {
+                    Surface(modifier = Modifier.liquidOr(palette, Modifier), shape = GlassCardShape,
+                        color = if (palette.liquidOpacity != null) Color.Transparent else palette.surfaceTop) {
                         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             RelayVersion(result)
                             val date = snapshot?.checkedAt?.takeIf { it > 0 }?.let { DateFormat.getDateTimeInstance().format(Date(it)) }
@@ -105,11 +108,13 @@ class CheckUpdateActivity : BaseComponentActivity() {
                             }))
                         }
                     }
-                    Surface(color = palette.surfaceTop, shape = GlassCardShape) {
+                    Surface(modifier = Modifier.liquidOr(palette, Modifier), shape = GlassCardShape,
+                        color = if (palette.liquidOpacity != null) Color.Transparent else palette.surfaceTop) {
                         SettingsSwitchItem(title = stringResource(R.string.relay_ota_auto), checked = automatic,
                             onCheckedChange = viewModel::setAutomatic)
                     }
-                    Surface(color = palette.surfaceTop, shape = GlassCardShape) {
+                    Surface(modifier = Modifier.liquidOr(palette, Modifier), shape = GlassCardShape,
+                        color = if (palette.liquidOpacity != null) Color.Transparent else palette.surfaceTop) {
                         SettingsSwitchItem(title = stringResource(R.string.relay_ota_preview_channel),
                             summary = stringResource(R.string.relay_ota_preview_channel_summary),
                             checked = preview, enabled = !loading && !busy, onCheckedChange = viewModel::setPreview)
@@ -124,7 +129,8 @@ class CheckUpdateActivity : BaseComponentActivity() {
                         Text(stringResource(if (it) R.string.relay_ota_export_ok else R.string.relay_ota_export_failed))
                     }
                     if (result?.hasUpdate == true) {
-                        Surface(color = palette.surfaceTop, shape = GlassCardShape) {
+                        Surface(modifier = Modifier.liquidOr(palette, Modifier), shape = GlassCardShape,
+                        color = if (palette.liquidOpacity != null) Color.Transparent else palette.surfaceTop) {
                             Column(Modifier.fillMaxWidth().padding(14.dp)) {
                                 download?.let { state ->
                                     val error = state.error
@@ -156,7 +162,8 @@ class CheckUpdateActivity : BaseComponentActivity() {
                         }
                     }
                     if (result?.hasUpdate != true && !result?.releaseNotes.isNullOrBlank()) {
-                        Surface(color = palette.surfaceTop, shape = GlassCardShape) {
+                        Surface(modifier = Modifier.liquidOr(palette, Modifier), shape = GlassCardShape,
+                        color = if (palette.liquidOpacity != null) Color.Transparent else palette.surfaceTop) {
                             Column(Modifier.fillMaxWidth().padding(14.dp)) {
                                 Text(stringResource(R.string.relay_ota_changes), style = MaterialTheme.typography.titleSmall)
                                 Text(UpdateCheckerManager.plainReleaseNotes(result?.releaseNotes.orEmpty()), style = MaterialTheme.typography.bodySmall)

@@ -21,6 +21,8 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalFocusManager
 import com.v2ray.ang.ui.mobile.compose.GlassCardShape
+import com.v2ray.ang.ui.mobile.compose.liquidOr
+import com.v2ray.ang.ui.mobile.compose.glassBackdrop
 import com.v2ray.ang.ui.mobile.compose.LocalSettingsSearchTarget
 import com.v2ray.ang.ui.mobile.compose.settingsSearchAnchor
 import androidx.compose.foundation.layout.Row
@@ -342,7 +344,7 @@ private fun RelaySettingsGrid(
         categories + parameters
     }
     val searching = query.isNotBlank()
-    Column(Modifier.fillMaxSize().background(palette.backdropTop)) {
+    Column(Modifier.fillMaxSize().then(if (palette.liquidOpacity != null) Modifier.glassBackdrop(palette, false) else Modifier.background(palette.backdropTop))) {
         GlassSectionHeader(stringResource(R.string.title_settings), onBack)
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -352,7 +354,7 @@ private fun RelaySettingsGrid(
                 textStyle = MaterialTheme.typography.bodyMedium.copy(color = palette.foreground),
                 cursorBrush = SolidColor(palette.accent),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                modifier = Modifier.fillMaxWidth().clip(GlassCardShape).background(palette.surfaceBottom),
+                modifier = Modifier.fillMaxWidth().liquidOr(palette, Modifier.clip(GlassCardShape).background(palette.surfaceBottom)),
                 decorationBox = { input ->
                     Row(Modifier.heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -371,7 +373,7 @@ private fun RelaySettingsGrid(
                 val matches = remember(query, terms) { terms.filter { matchesRelaySetting(query, it.third) } }
                 if (matches.isEmpty()) Text(stringResource(R.string.relay_settings_no_results), color = palette.secondary,
                     style = MaterialTheme.typography.bodyMedium)
-                else Column(Modifier.clip(GlassCardShape).background(palette.surfaceTop)) {
+                else Column(Modifier.liquidOr(palette, Modifier.clip(GlassCardShape).background(palette.surfaceTop))) {
                     matches.forEachIndexed { index, (category, parameter, title) ->
                         if (index > 0) HorizontalDivider(color = palette.edgeShadow.copy(alpha = 0.35f), modifier = Modifier.padding(start = 42.dp))
                         RelaySettingsRow(category, title, parameter?.let { stringResource(category.settingsParent().label) }) {
@@ -384,8 +386,8 @@ private fun RelaySettingsGrid(
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(stringResource(label), Modifier.padding(start = 4.dp), color = palette.secondary,
                         style = MaterialTheme.typography.titleSmall)
-                    Column(Modifier.clip(GlassCardShape).background(palette.surfaceTop)
-                        .border(1.dp, palette.edgeShadow.copy(alpha = 0.45f), GlassCardShape)) {
+                    Column(Modifier.liquidOr(palette, Modifier.clip(GlassCardShape).background(palette.surfaceTop)
+                        .border(1.dp, palette.edgeShadow.copy(alpha = 0.45f), GlassCardShape))) {
                         items.forEachIndexed { index, item ->
                             if (index > 0) HorizontalDivider(color = palette.edgeShadow.copy(alpha = 0.35f), modifier = Modifier.padding(start = 42.dp))
                             RelaySettingsRow(item, stringResource(item.label)) { onSelect(item, null) }
