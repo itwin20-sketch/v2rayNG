@@ -48,6 +48,7 @@ import com.v2ray.ang.ui.mobile.compose.relayNoticeClearance
 import com.v2ray.ang.R
 import com.v2ray.ang.ui.mobile.compose.GlassNavigationShape
 import com.v2ray.ang.ui.mobile.compose.GlassPalette
+import com.v2ray.ang.ui.mobile.compose.glassSurface
 import com.v2ray.ang.ui.mobile.compose.glassPalette
 import com.v2ray.ang.vm.SmartConnectStatus
 import com.v2ray.ang.ui.mobile.main.SmartPhase
@@ -105,7 +106,8 @@ internal fun RelayCatalogDock(
             val tint = if (canTapPing) palette.accent else LocalContentColor.current
             Box(
                 modifier.heightIn(min = 48.dp)
-                    .clip(GlassNavigationShape).border(1.dp, palette.edgeShadow, GlassNavigationShape)
+                    .then(if (palette.liquidOpacity != null) Modifier.glassSurface(palette, GlassNavigationShape)
+                        else Modifier.clip(GlassNavigationShape).border(1.dp, palette.edgeShadow, GlassNavigationShape))
                     .combinedClickable(
                         enabled = canTapPing, role = Role.Button,
                         onClickLabel = pingLabel, onClick = { onSideAction(PanelAction.Ping) },
@@ -147,11 +149,17 @@ internal fun RelayCatalogDock(
                 enabled = state.connectionTransition == null,
                 shape = GlassNavigationShape,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = palette.accent,
-                    contentColor = if (dark) palette.backdropTop else Color.White,
+                    containerColor = if (palette.liquidOpacity != null) Color.Transparent else palette.accent,
+                    contentColor = if (palette.liquidOpacity != null) palette.foreground else if (dark) palette.backdropTop else Color.White,
                 ),
                 contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
                 modifier = Modifier.weight(2f).fillMaxHeight().heightIn(min = 48.dp)
+                    .then(if (palette.liquidOpacity != null) Modifier.glassSurface(
+                        palette.copy(edgeShadow = palette.accent, surfaceTop = androidx.compose.ui.graphics.lerp(
+                            palette.surfaceTop, palette.accent, 0.18f,
+                        )),
+                        GlassNavigationShape,
+                    ) else Modifier)
                     .semantics { stateDescription = statusText },
             ) {
                 Text(stringResource(if (state.connectionTransition != null) status else action),
@@ -177,9 +185,11 @@ private fun RelayDockIcon(
         onClick = onClick,
         enabled = enabled,
         shape = GlassNavigationShape,
-        border = BorderStroke(1.dp, palette.edgeShadow),
+        border = if (palette.liquidOpacity != null) null else BorderStroke(1.dp, palette.edgeShadow),
         contentPadding = PaddingValues(horizontal = 5.dp, vertical = 3.dp),
-        modifier = modifier.heightIn(min = 48.dp),
+        modifier = modifier.heightIn(min = 48.dp).then(
+            if (palette.liquidOpacity != null) Modifier.glassSurface(palette, GlassNavigationShape) else Modifier,
+        ),
     ) {
         val tint = if (enabled) palette.accent else LocalContentColor.current
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
