@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -167,14 +168,14 @@ internal fun Modifier.glassSurface(
     if (opacity != null) {
         return clip(shape)
             .background(Brush.linearGradient(listOf(
-                palette.surfaceTop.copy(alpha = opacity),
-                palette.surfaceBottom.copy(alpha = opacity),
-                palette.surfaceTop.copy(alpha = opacity * 0.7f),
+                palette.liquidFill(palette.surfaceTop),
+                palette.liquidFill(palette.surfaceBottom),
+                palette.liquidFill(palette.surfaceTop, 0.76f),
             )))
             .border(1.dp, Brush.linearGradient(listOf(
                 palette.edgeShadow,
-                palette.edgeShadow.copy(alpha = 0.24f),
-                palette.edgeShadow.copy(alpha = 0.75f),
+                palette.edgeShadow.copy(alpha = 0.18f + opacity * 0.35f),
+                palette.edgeShadow.copy(alpha = 0.40f + opacity * 0.50f),
             )), shape)
     }
     return clip(shape)
@@ -186,9 +187,16 @@ internal fun Modifier.glassSurface(
 internal fun Modifier.liquidOr(palette: GlassPalette, classic: Modifier, shape: Shape = GlassCardShape): Modifier =
     then(if (palette.liquidOpacity != null) Modifier.glassSurface(palette, shape) else classic)
 
+// Expand the small saved slider range into a perceptible fill range. Text is drawn above it.
+internal fun GlassPalette.liquidFill(color: Color, strength: Float = 1f): Color {
+    val value = liquidOpacity ?: return color
+    val fraction = ((value - 0.55f) / 0.35f).coerceIn(0f, 1f)
+    return color.copy(alpha = (0.25f + 0.70f * fraction) * strength)
+}
+
 internal fun GlassPalette.materialSurface(color: Color): Color {
-    val opacity = liquidOpacity ?: return color
-    return androidx.compose.ui.graphics.lerp(backdropTop, color, opacity)
+    if (liquidOpacity == null) return color
+    return liquidFill(color).compositeOver(backdropTop)
 }
 
 internal fun Modifier.softAccentSurface(palette: GlassPalette, shape: Shape = GlassCardShape): Modifier =

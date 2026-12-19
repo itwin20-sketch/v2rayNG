@@ -8,6 +8,18 @@ import org.junit.jupiter.api.Test
 
 class RelayStyleTest {
     @Test
+    fun liquidFillChangesAtBothEndsAndMidpoint() {
+        for (dark in listOf(false, true)) {
+            val fills = listOf(55, 72, 90).map { value ->
+                val palette = styledGlassPalette(dark, RelayStyle.Liquid, RelayAccent.Amber, value)
+                palette.liquidFill(palette.surfaceTop).alpha
+            }
+            assertTrue(fills[1] - fills[0] > 0.30f)
+            assertTrue(fills[2] - fills[1] > 0.30f)
+        }
+    }
+
+    @Test
     fun onlyLiquidUpdatesMaterialSurfacesWhenOpacityChanges() {
         for (style in RelayStyle.entries) for (dark in listOf(false, true)) {
             val low = styledGlassPalette(dark, style, RelayAccent.Amber, 55)

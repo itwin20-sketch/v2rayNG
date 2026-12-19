@@ -137,8 +137,10 @@ object ThemeManager {
     internal val opacity = opacityState.asStateFlow()
 
     internal fun setOpacity(value: Int, persist: Boolean) {
-        opacityState.value = relayOpacity(value)
-        if (persist) MmkvManager.encodeSettings(AppConfig.PREF_RELAY_OPACITY, opacityState.value.toString())
+        val next = relayOpacity(value)
+        if (next == opacityState.value) return
+        opacityState.value = next
+        if (persist) MmkvManager.encodeSettings(AppConfig.PREF_RELAY_OPACITY, next.toString())
     }
 
     fun refresh() {

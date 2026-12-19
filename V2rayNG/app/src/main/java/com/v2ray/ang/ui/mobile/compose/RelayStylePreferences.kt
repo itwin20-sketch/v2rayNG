@@ -26,7 +26,7 @@ internal fun RelayStylePreferences() {
         Row(Modifier.fillMaxWidth().padding(8.dp).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             RelayStyle.entries.forEach { option ->
                 val selected = option == style
-                val palette = remember(dark, option, accent, opacity) { styledGlassPalette(dark, option, accent, opacity) }
+                val palette = remember(dark, option, accent) { styledGlassPalette(dark, option, accent) }
                 Column(Modifier.weight(1f).selectable(selected, role = Role.RadioButton) { ThemeManager.setStyle(option) },
                     horizontalAlignment = Alignment.CenterHorizontally) {
                     Column(Modifier.fillMaxWidth()
@@ -48,8 +48,7 @@ internal fun RelayStylePreferences() {
         if (style == RelayStyle.Liquid) {
             Column(Modifier.padding(horizontal = 12.dp)) {
                 Text("${stringResource(R.string.relay_glass_opacity)} · $opacity%", style = MaterialTheme.typography.labelMedium)
-                Slider(value = opacity.toFloat(), onValueChange = { ThemeManager.setOpacity(it.toInt(), persist = false) },
-                    onValueChangeFinished = { ThemeManager.setOpacity(ThemeManager.opacity.value, persist = true) },
+                Slider(value = opacity.toFloat(), onValueChange = { ThemeManager.setOpacity(it.toInt(), persist = true) },
                     valueRange = 55f..90f)
             }
         }
