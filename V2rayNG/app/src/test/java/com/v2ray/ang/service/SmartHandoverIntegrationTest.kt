@@ -348,6 +348,28 @@ class SmartHandoverIntegrationTest {
     }
 
     @Test
+    fun `exhaustion recovers on the same upstream or cancels before another attempt`() = runBlocking {
+        val settings = """{"version":1,"mobile":{"primary":"mobile","reserves":["reserve"],
+            "smart":{"enabled":true,"attempts":2}}}"""
+        for (cancel in listOf(false, true)) {
+            val rig = Rig(false, false, persisted = settings)
+            rig.failures("mobile", "reserve")
+            rig.onBackoff = {
+                if (cancel) rig.held = true
+                else rig.restoreServer("mobile")
+            }
+            rig.connect(ProfileNetwork.Mobile)
+            assertEquals(if (cancel) listOf("mobile", "reserve") else listOf("mobile", "reserve", "mobile"), rig.started)
+        }
+    }
+
+    @Test
+    fun `exhausted recovery waits increase to a fifteen minute cap`() {
+        assertEquals(listOf(120_000L, 240_000L, 480_000L, 900_000L, 900_000L),
+            (0..4).map(::exhaustedRecoveryDelay))
+    }
+
+    @Test
     fun `running tunnel with repeated HTTPS failure restores using current profile`() = runBlocking {
         val rig = Rig(false, false, persisted = """{"version":1,"wifi":{"primary":"wifi","autoSelect":true,
             "reserves":["reserve","reserve2","reserve3"],"smart":{"enabled":true,"attempts":2}}}""")
@@ -389,6 +411,8 @@ class SmartHandoverIntegrationTest {
         val refreshes = mutableListOf<ProfileNetwork>()
         private val failed = mutableSetOf<String>()
         fun failures(vararg ids: String) { failed.addAll(ids) }
+        fun restoreServer(id: String) { failed.remove(id) }
+        var onBackoff: () -> Unit = {}
         var changeDuringRefresh = false
         private var recovery = false
         suspend fun runRecovery() {
@@ -421,7 +445,7 @@ class SmartHandoverIntegrationTest {
             override fun paused() = paused
             override fun powerSave() = false
             override fun elapsed() = clock
-            override suspend fun wait(millis: Long) { totalWaits++; if (!boundAuditWait) clock += millis; if (boundedWifiProbe || boundAuditWait || recovery) waits++ }
+            override suspend fun wait(millis: Long) { if (millis >= 120_000L) onBackoff(); totalWaits++; if (!boundAuditWait) clock += millis; if (boundedWifiProbe || boundAuditWait || recovery) waits++ }
             override fun pinCountry(profile: ProfileMode, rules: ProfileRules, country: String) = false
             override suspend fun record(entry: SmartJournalEntry) { log += entry }
             override fun publish(phase: SmartPhase?, verified: Boolean?) = Unit

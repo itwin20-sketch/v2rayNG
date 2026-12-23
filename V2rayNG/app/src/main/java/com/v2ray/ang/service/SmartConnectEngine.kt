@@ -67,6 +67,8 @@ internal fun smartSwitchBlock(
     else -> null
 }
 
+internal fun exhaustedRecoveryDelay(round: Int): Long = (120_000L shl round.coerceIn(0, 3)).coerceAtMost(900_000L)
+
 private enum class AttemptOutcome { Connected, Exhausted, Deferred }
 
 internal interface SmartConnectPlatform {
@@ -300,6 +302,60 @@ internal class SmartConnectEngine(
         }
         fun interval() = rules.smart.intervalMillis(platform.powerSave())
         val epoch = link.handle to rules
+        suspend fun recoverAfterExhaustion(expectedRules: ProfileRules): Boolean {
+            if (!expectedRules.smart.enabled) return false
+            fun stillCurrent(): Boolean {
+                if (!enabled() || !permitted()) return false
+                val latest = platform.settings()
+                return latest.mode == settings.mode && latest.requireLockdown == settings.requireLockdown &&
+                    latest.effectiveProfile(link.network, link.ssid) == profile && latest.rules(profile) == expectedRules
+            }
+            var round = 0
+            while (stillCurrent()) {
+                platform.wait(exhaustedRecoveryDelay(round))
+                if (!stillCurrent()) return false
+                val reason = if (running()) {
+                    val first = health(true)
+                    if (!stillCurrent()) return false
+                    if (first == SmartProbe.Healthy) {
+                        exhausted = null
+                        report(SmartEvent.Recovered, null, link, profile)
+                        return true
+                    }
+                    val second = if (first != null) {
+                        platform.wait(2_000L)
+                        if (!stillCurrent()) return false
+                        health(true)
+                    } else null
+                    if (!stillCurrent()) return false
+                    if (second == SmartProbe.Healthy) {
+                        exhausted = null
+                        report(SmartEvent.Recovered, null, link, profile)
+                        return true
+                    }
+                    if (!confirmsSmartFailure(first, second)) {
+                        round = (round + 1).coerceAtMost(3)
+                        continue
+                    }
+                    first
+                } else null
+                val targets = if (expectedRules.configured) {
+                    expectedRules.ranked(platform.servers(expectedRules), link.network, System.currentTimeMillis()).map { it.guid }
+                } else listOfNotNull(currentServer())
+                if (!stillCurrent()) return false
+                if (targets.isNotEmpty()) {
+                    when (tryCandidates(targets, expectedRules, link, profile, reason, settings.requireLockdown, settings.mode) {
+                        blocked() ?: SmartJournalFailure.Superseded.takeUnless { stillCurrent() }
+                    }) {
+                        AttemptOutcome.Connected -> { exhausted = null; return true }
+                        AttemptOutcome.Deferred -> return false
+                        AttemptOutcome.Exhausted -> Unit
+                    }
+                }
+                round = (round + 1).coerceAtMost(3)
+            }
+            return false
+        }
         val servers = platform.servers(rules)
         val ranked = rules.ranked(servers, link.network, System.currentTimeMillis())
         var candidates = if (rules.hasAssignedServers && !rules.autoSelect) assignedHandoverServers(rules, servers)
@@ -310,12 +366,11 @@ internal class SmartConnectEngine(
             (primary != currentServer() && appliedEpoch != epoch && !(preserveInitialServer && previousHandle == null)))
         if (exhausted == epoch) {
             if (handover && running() && link.validated) plainHandover(link, ::mayReload)
-            return
-        }
-        if (needsSwitch && permitted()) {
+            if (!recoverAfterExhaustion(rules)) return
+        } else if (needsSwitch && permitted()) {
             when (tryCandidates(candidates, rules, link, profile, null, settings.requireLockdown, settings.mode, ::blocked)) {
                 AttemptOutcome.Connected -> Unit
-                AttemptOutcome.Exhausted -> { exhausted = epoch; return }
+                AttemptOutcome.Exhausted -> { exhausted = epoch; if (!recoverAfterExhaustion(rules)) return }
                 AttemptOutcome.Deferred -> return
             }
         } else {
@@ -416,7 +471,7 @@ internal class SmartConnectEngine(
             } else listOfNotNull(currentServer())
             when (tryCandidates(targets, latestRules, link, profile, first, settings.requireLockdown, settings.mode, ::blocked)) {
                 AttemptOutcome.Connected -> Unit
-                AttemptOutcome.Exhausted -> { exhausted = appliedEpoch ?: epoch; return }
+                AttemptOutcome.Exhausted -> { exhausted = appliedEpoch ?: epoch; if (!recoverAfterExhaustion(latestRules)) return }
                 AttemptOutcome.Deferred -> return
             }
         }
