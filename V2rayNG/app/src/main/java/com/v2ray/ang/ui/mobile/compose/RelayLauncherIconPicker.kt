@@ -6,6 +6,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -35,7 +37,13 @@ internal enum class RelayLauncherIcon(val label: Int, val artwork: Int) {
     AquaGlass(R.string.relay_icon_aqua_glass, R.mipmap.relay_icon_aqua_glass),
     MonoWhite(R.string.relay_icon_mono_white, R.mipmap.relay_icon_mono_white),
     AmoledR(R.string.relay_icon_amoled_r, R.mipmap.relay_icon_amoled_r),
-    GlassR(R.string.relay_icon_glass_r, R.mipmap.relay_icon_glass_r);
+    GlassR(R.string.relay_icon_glass_r, R.mipmap.relay_icon_glass_r),
+    CrystalTeal(R.string.relay_icon_crystal_teal, R.mipmap.relay_icon_crystal_teal),
+    IceCrystal(R.string.relay_icon_ice_crystal, R.mipmap.relay_icon_ice_crystal),
+    LiquidBlue(R.string.relay_icon_liquid_blue, R.mipmap.relay_icon_liquid_blue),
+    LiquidGold(R.string.relay_icon_liquid_gold, R.mipmap.relay_icon_liquid_gold),
+    FrozenOne(R.string.relay_icon_frozen_one, R.mipmap.relay_icon_frozen_one),
+    FrozenTwo(R.string.relay_icon_frozen_two, R.mipmap.relay_icon_frozen_two);
 
     val alias: String get() = "com.v2ray.ang.ui.mobile.main.Launcher$name"
 
@@ -151,9 +159,9 @@ internal fun RelayLauncherIconPreference() {
     }
 
     Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp)
-        .height(IntrinsicSize.Min).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        .horizontalScroll(rememberScrollState()).height(IntrinsicSize.Min).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
         RelayLauncherIcon.entries.forEach { icon ->
-            LauncherIconOption(icon, (selected ?: applied) == icon, !saving, Modifier.weight(1f).fillMaxHeight()) {
+            LauncherIconOption(icon, (selected ?: applied) == icon, !saving, Modifier.width(62.dp).fillMaxHeight()) {
                 selected = icon
                 failed = false
             }

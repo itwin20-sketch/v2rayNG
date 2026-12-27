@@ -530,4 +530,10 @@
     <string name="relay_icon_state_unverified">Android не подтвердил активную иконку приложения.</string>
     <string name="relay_icon_amoled_r">AMOLED R</string>
     <string name="relay_icon_glass_r">Glass R</string>
+    <string name="relay_icon_crystal_teal">Crystal Teal</string>
+    <string name="relay_icon_ice_crystal">Ice Crystal</string>
+    <string name="relay_icon_liquid_blue">Liquid Glass 1</string>
+    <string name="relay_icon_liquid_gold">Liquid Glass 2</string>
+    <string name="relay_icon_frozen_one">Frozen 1</string>
+    <string name="relay_icon_frozen_two">Frozen 2</string>
 </resources>

@@ -138,6 +138,84 @@
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity-alias>
         <activity-alias
+            android:name="com.v2ray.ang.ui.mobile.main.LauncherFrozenTwo"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/relay_icon_frozen_two"
+            android:roundIcon="@mipmap/relay_icon_frozen_two"
+            android:targetActivity=".ui.mobile.main.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+        </activity-alias>
+        <activity-alias
+            android:name="com.v2ray.ang.ui.mobile.main.LauncherFrozenOne"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/relay_icon_frozen_one"
+            android:roundIcon="@mipmap/relay_icon_frozen_one"
+            android:targetActivity=".ui.mobile.main.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+        </activity-alias>
+        <activity-alias
+            android:name="com.v2ray.ang.ui.mobile.main.LauncherLiquidGold"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/relay_icon_liquid_gold"
+            android:roundIcon="@mipmap/relay_icon_liquid_gold"
+            android:targetActivity=".ui.mobile.main.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+        </activity-alias>
+        <activity-alias
+            android:name="com.v2ray.ang.ui.mobile.main.LauncherLiquidBlue"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/relay_icon_liquid_blue"
+            android:roundIcon="@mipmap/relay_icon_liquid_blue"
+            android:targetActivity=".ui.mobile.main.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+        </activity-alias>
+        <activity-alias
+            android:name="com.v2ray.ang.ui.mobile.main.LauncherIceCrystal"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/relay_icon_ice_crystal"
+            android:roundIcon="@mipmap/relay_icon_ice_crystal"
+            android:targetActivity=".ui.mobile.main.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+        </activity-alias>
+        <activity-alias
+            android:name="com.v2ray.ang.ui.mobile.main.LauncherCrystalTeal"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/relay_icon_crystal_teal"
+            android:roundIcon="@mipmap/relay_icon_crystal_teal"
+            android:targetActivity=".ui.mobile.main.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+        </activity-alias>
+        <activity-alias
             android:name="com.v2ray.ang.ui.mobile.main.LauncherOrbit"
             android:enabled="false"
             android:exported="true"
