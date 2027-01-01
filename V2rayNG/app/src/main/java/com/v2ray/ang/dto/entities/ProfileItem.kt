@@ -84,6 +84,7 @@ data class ProfileItem(
     var proxyChainProfileList: List<String>? = null,
 
     var browserDialerMode: String? = null,
+    var strictChainGuids: List<String>? = null,
 ) {
 
     companion object {

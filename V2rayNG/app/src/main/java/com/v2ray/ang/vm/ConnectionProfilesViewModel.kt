@@ -475,7 +475,7 @@ internal suspend fun loadProfileServers(rules: ProfileRules? = null): Map<String
     val assigned = rules?.takeUnless { it.autoSelect && !it.hasAssignedServers }
         ?.let { listOfNotNull(it.primary) + it.reserves }
     MmkvManager.readCatalogIndex("", assigned).mapNotNull { (guid, stored) ->
-        val profile = stored ?: return@mapNotNull null
+        val profile = stored?.takeUnless { it.strictChainGuids != null } ?: return@mapNotNull null
         val sub = profile.subscriptionId.orEmpty()
         ProfileServer(guid, profile.remarks, policy.countries[guid] ?: countryFromProfileFlag(profile.remarks),
             sub, connectionProfileNetwork(profile.remarks, policy.networks[guid]), guid in policy.favorites,

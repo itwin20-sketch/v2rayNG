@@ -332,6 +332,9 @@ object CoreConfigManager {
         val chainOutbounds = resolvedOutbound.resolvedEntries
             .mapNotNull { convertProfile2Outbound(it) }
             .toMutableList()
+        if (resolvedOutbound.entry.profile.strictChainGuids != null) {
+            require(chainOutbounds.size == 2) { "Strict multihop requires two valid outbounds" }
+        }
         if (chainOutbounds.isEmpty()) {
             LogUtil.w(AppConfig.TAG, "PROXYCHAIN resolved outbound '${resolvedOutbound.tag}' has no valid profiles, skipping")
             return
@@ -356,6 +359,7 @@ object CoreConfigManager {
             }
         }
         if (chainTags.any { it in existingTags }) {
+            require(resolvedOutbound.entry.profile.strictChainGuids == null) { "Duplicate strict multihop outbound tag" }
             LogUtil.w(
                 AppConfig.TAG,
                 "PROXYCHAIN resolved outbound '${resolvedOutbound.tag}' has colliding hop tags, skipping"

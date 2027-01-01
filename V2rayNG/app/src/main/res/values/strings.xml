@@ -832,4 +832,7 @@
     <string name="relay_appearance_additional">Additional appearance settings</string>
     <string name="relay_glass_opacity">Glass opacity</string>
     <string name="relay_vpn_confirmed_connected">Connected</string>
+    <string name="relay_chain_entry">Entry</string>
+    <string name="relay_chain_exit">Exit</string>
+    <string name="relay_strict_chain_invalid">Choose two distinct available VLESS TCP profiles with TLS or Reality.</string>
 </resources>

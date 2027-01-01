@@ -75,7 +75,11 @@ object CoreConfigContextBuilder {
             )
 
             EConfigType.PROXYCHAIN -> {
-                val chainEntries = resolveProxyChainEntries(entry)
+                val strict = entry.profile.strictChainGuids
+                val chainEntries = if (strict != null) {
+                    val snapshot = MmkvManager.readCatalogIndex("", strict)
+                    resolveStrictChain(strict, snapshot::get) ?: return null
+                } else resolveProxyChainEntries(entry)
                 val type = if (chainEntries.size <= 1) CoreResolvedType.NORMAL else CoreResolvedType.PROXYCHAIN
                 Pair(chainEntries, type)
             }
@@ -300,4 +304,27 @@ object CoreConfigContextBuilder {
             }
             .toList()
     }
+}
+
+
+internal fun supportsStrictChainHop(profile: com.v2ray.ang.dto.entities.ProfileItem): Boolean =
+    profile.configType == EConfigType.VLESS &&
+        (profile.network ?: "tcp").lowercase() in setOf("tcp", "raw") &&
+        profile.security?.lowercase() in setOf("tls", "reality") &&
+        !profile.server.isNullOrBlank() &&
+        (profile.serverPort?.toIntOrNull() ?: 0) in 1..65535 &&
+        !profile.password.isNullOrBlank() && profile.insecure != true &&
+        profile.browserDialerMode.isNullOrBlank()
+
+/** Stored in network order, returned in Xray outbound order (exit dials through entry). */
+internal fun resolveStrictChain(
+    guids: List<String>,
+    load: (String) -> com.v2ray.ang.dto.entities.ProfileItem?,
+): List<ProfileEntry>? {
+    if (guids.size != 2 || guids.any(String::isBlank) || guids.distinct().size != 2) return null
+    val entries = guids.map { guid ->
+        val profile = load(guid)?.takeIf(::supportsStrictChainHop) ?: return null
+        ProfileEntry(guid, profile)
+    }
+    return entries.reversed()
 }

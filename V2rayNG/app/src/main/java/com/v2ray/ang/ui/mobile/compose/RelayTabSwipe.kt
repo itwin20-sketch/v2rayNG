@@ -1,7 +1,8 @@
 package com.v2ray.ang.ui.mobile.compose
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.WindowInsets
@@ -52,10 +53,11 @@ internal fun Modifier.relayTabSwipe(
     val left = max(edge, WindowInsets.systemGestures.getLeft(density, layout).toFloat())
     val right = max(edge, WindowInsets.systemGestures.getRight(density, layout).toFloat())
     val bottom = max(edge, WindowInsets.systemGestures.getBottom(density).toFloat())
-    val travel = with(density) { 24.dp.toPx() }
+    val travel = with(density) { 56.dp.toPx() }
     var dragOffset by remember { mutableFloatStateOf(0f) }
     val translation by animateFloatAsState(
-        dragOffset, tween(if (dragOffset == 0f) 150 else 0), label = "tab swipe",
+        dragOffset, if (dragOffset == 0f) spring(dampingRatio = 0.94f, stiffness = 520f) else snap(),
+        label = "tab swipe",
     )
     var originX by remember { mutableFloatStateOf(0f) }
     var originY by remember { mutableFloatStateOf(0f) }
@@ -86,7 +88,8 @@ internal fun Modifier.relayTabSwipe(
                     ) horizontal = true
                     if (horizontal) {
                         point.consume()
-                        dragOffset = (delta.x * 0.24f).coerceIn(-travel, travel)
+                        val distance = abs(delta.x)
+                        dragOffset = delta.x * travel / (travel + distance)
                     }
                     if (!point.pressed) {
                         if (horizontal) {

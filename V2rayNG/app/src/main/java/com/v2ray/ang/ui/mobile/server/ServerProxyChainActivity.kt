@@ -71,6 +71,8 @@ class ServerProxyChainActivity : BaseComponentActivity() {
     private lateinit var allRemarks: List<String>
     private lateinit var initialRemarks: String
     private lateinit var initialMembers: List<String>
+    private var strict = false
+    private var hopLabels = emptyMap<String, String>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -84,8 +86,18 @@ class ServerProxyChainActivity : BaseComponentActivity() {
             )
         )
         val config = MmkvManager.decodeServerConfig(editGuid)
+        strict = config == null || config.strictChainGuids != null
+        if (strict) {
+            hopLabels = MmkvManager.readCatalogIndex("", null).mapNotNull { (guid, profile) ->
+                profile?.takeIf { com.v2ray.ang.core.supportsStrictChainHop(it) }?.let {
+                    guid to "${it.remarks} · ${it.server}:${it.serverPort} · ${guid.takeLast(8)}"
+                }
+            }.toMap()
+            allRemarks = hopLabels.keys.toList()
+        }
         initialRemarks = config?.remarks ?: ""
-        initialMembers = config?.proxyChainProfileList?.map { it.trim() }?.filter { it.isNotEmpty() } ?: listOf("", "")
+        initialMembers = if (strict) config?.strictChainGuids?.takeIf { it.size == 2 } ?: listOf("", "")
+            else config?.proxyChainProfileList?.map { it.trim() }?.filter { it.isNotEmpty() } ?: listOf("", "")
     }
 
     @Composable
@@ -96,6 +108,8 @@ class ServerProxyChainActivity : BaseComponentActivity() {
             initialRemarks = initialRemarks,
             initialMembers = initialMembers,
             allRemarks = allRemarks,
+            strict = strict,
+            hopLabels = hopLabels,
             onBackClick = { finish() },
             onSave = { remarks, members -> saveServer(remarks, members) },
             onDelete = { deleteServer() }
@@ -124,18 +138,15 @@ class ServerProxyChainActivity : BaseComponentActivity() {
             return false
         }
 
-        val invalidMembers = chainMembers.filter { member ->
-            val entry = SettingsManager.getProfileEntryViaRemarks(member)
-            entry == null || entry.profile.configType.isComplexType()
+        if (strict && com.v2ray.ang.core.resolveStrictChain(chainMembers, MmkvManager::decodeServerConfig) == null) {
+            toast(R.string.relay_strict_chain_invalid)
+            return false
         }
-
-        if (invalidMembers.isNotEmpty()) {
-            toast(
-                getString(
-                    R.string.server_proxy_chain_members_invalid,
-                    invalidMembers.joinToString(", ")
-                )
-            )
+        if (!strict && chainMembers.any {
+                val entry = SettingsManager.getProfileEntryViaRemarks(it)
+                entry == null || entry.profile.configType.isComplexType()
+            }) {
+            toast(getString(R.string.server_proxy_chain_members_invalid, chainMembers.joinToString(", ")))
             return false
         }
 
@@ -144,10 +155,10 @@ class ServerProxyChainActivity : BaseComponentActivity() {
                 ?: ProfileItem.create(EConfigType.PROXYCHAIN)
 
         config.remarks = remarks.trim()
-        config.proxyChainProfileList = chainMembers
+        if (strict) config.strictChainGuids = chainMembers else config.proxyChainProfileList = chainMembers
 
         config.description =
-            chainMembers.joinToString(" -> ")
+            chainMembers.joinToString(" → ") { hopLabels[it] ?: it }
 
         if (
             config.subscriptionId.isEmpty() &&
@@ -200,6 +211,8 @@ fun ProxyChainScreen(
     initialRemarks: String,
     initialMembers: List<String>,
     allRemarks: List<String>,
+    strict: Boolean,
+    hopLabels: Map<String, String>,
     onBackClick: () -> Unit,
     onSave: (String, List<String>) -> Boolean,
     onDelete: () -> Unit
@@ -217,7 +230,7 @@ fun ProxyChainScreen(
     val reorderableState = rememberReorderableLazyListState(lazyListState) { from, to ->
         val fromIndex = memberKeys.indexOf(from.key)
         val toIndex = memberKeys.indexOf(to.key)
-        if (fromIndex != -1 && toIndex != -1) {
+        if (!strict && fromIndex != -1 && toIndex != -1) {
             val reordered = members.toMutableList()
             val reorderedKeys = memberKeys.toMutableList()
             if (reordered.moveItem(fromIndex, toIndex)) {
@@ -255,7 +268,7 @@ fun ProxyChainScreen(
             )
         },
         floatingActionButton = {
-            FloatingActionButton(
+            if (!strict) FloatingActionButton(
                 onClick = {
                     members = members + ""
                     memberKeys = memberKeys + UUID.randomUUID().toString()
@@ -315,10 +328,10 @@ fun ProxyChainScreen(
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .then(with(this@ReorderableItem) { reorderableDragHandle() })
+                                    .then(if (strict) Modifier else with(this@ReorderableItem) { reorderableDragHandle() })
                                     .padding(4.dp)
                             ) {
-                                Icon(
+                                if (!strict) Icon(
                                     painter = painterResource(R.drawable.ic_menu_24dp),
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant
@@ -332,7 +345,11 @@ fun ProxyChainScreen(
                                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
                             ) {
                                 Text(
-                                    text = member.ifBlank { stringResource(R.string.server_proxy_chain_member_unselected) },
+                                    text = if (strict) {
+                                        val role = stringResource(if (index == 0) R.string.relay_chain_entry else R.string.relay_chain_exit)
+                                        val label = hopLabels[member] ?: stringResource(R.string.server_proxy_chain_member_unselected)
+                                        "$role · $label"
+                                    } else member.ifBlank { stringResource(R.string.server_proxy_chain_member_unselected) },
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = if (member.isBlank()) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
                                     else MaterialTheme.colorScheme.onSurface,
@@ -342,7 +359,7 @@ fun ProxyChainScreen(
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                                 )
                             }
-                            IconButton(
+                            if (!strict) IconButton(
                                 onClick = {
                                     if (member.isBlank()) {
                                         val (remainingMembers, remainingKeys) = withoutProxyChainMember(members, memberKeys, memberKey)
@@ -396,10 +413,10 @@ fun ProxyChainScreen(
         if (currentIndex != -1) {
             ServerSelectListDialog(
                 title = stringResource(R.string.server_proxy_chain_pick_members),
-                options = allRemarks,
-                selectedOption = members.getOrNull(currentIndex),
+                options = if (strict) hopLabels.values.toList() else allRemarks,
+                selectedOption = members.getOrNull(currentIndex)?.let { if (strict) hopLabels[it] else it },
                 onSelected = { selectedRemark ->
-                    members = members.toMutableList().also { it[currentIndex] = selectedRemark }
+                    members = members.toMutableList().also { it[currentIndex] = if (strict) hopLabels.entries.first { it.value == selectedRemark }.key else selectedRemark }
                     editingMemberKey = null
                 },
                 onDismiss = { editingMemberKey = null }

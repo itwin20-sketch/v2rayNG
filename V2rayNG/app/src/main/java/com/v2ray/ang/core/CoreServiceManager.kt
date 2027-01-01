@@ -526,6 +526,7 @@ object CoreServiceManager {
                 combine(session.link, session.settings) { link, revision -> link to revision }
                     .collectLatest { (link, revision) ->
                         delay(1_000L)
+                        if (currentConfig?.strictChainGuids != null) return@collectLatest
                         session.engine.evaluate(link) {
                             smartSession === session && networkMonitor === monitor && pendingCoreStop() == null &&
                                 session.link.value.sameUpstream(link) && session.settings.value == revision &&

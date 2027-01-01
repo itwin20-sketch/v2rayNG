@@ -25,6 +25,7 @@ import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.enums.EConfigType
 import com.v2ray.ang.enums.PermissionType
 import com.v2ray.ang.extension.toast
+import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.SettingsChangeManager
 import com.v2ray.ang.ui.mobile.AboutActivity
 import com.v2ray.ang.ui.mobile.BackupActivity
@@ -226,7 +227,10 @@ open class MainActivity : VpnConnectionActivity() {
             return
         }
         lifecycleScope.launch {
-            val decision = profiles.manualStart()
+            val strictChain = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                MmkvManager.getSelectServer()?.let(MmkvManager::decodeServerConfig)?.strictChainGuids != null
+            }
+            val decision = if (strictChain) ProfileStart.Legacy else profiles.manualStart()
             if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return@launch
             when (decision) {
                 ProfileStart.Legacy -> prepareVpnConnection()
