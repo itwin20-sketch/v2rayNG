@@ -2,6 +2,8 @@ package com.v2ray.ang.ui.mobile.main.component
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import com.v2ray.ang.ui.mobile.compose.relayTabSwipe
+import com.v2ray.ang.ui.mobile.compose.relayGesturesEnabled
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
@@ -135,7 +137,10 @@ internal fun RelayCatalogDock(
                 }, { onSideAction(item) }, modifier, palette)
         }
     }
-    Column(Modifier.fillMaxWidth().then(if (preview) Modifier else relayNoticeClearance()).background(palette.navigationSurface), horizontalAlignment = Alignment.CenterHorizontally) {
+    val tabGestures = relayGesturesEnabled()
+    Column(Modifier.fillMaxWidth().then(if (preview) Modifier else relayNoticeClearance())
+        .relayTabSwipe(!preview && tabGestures) { step -> if (step > 0) onNavigate(MainSection.Subscriptions) }
+        .background(palette.navigationSurface), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(
             Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)
                 .height(IntrinsicSize.Min),

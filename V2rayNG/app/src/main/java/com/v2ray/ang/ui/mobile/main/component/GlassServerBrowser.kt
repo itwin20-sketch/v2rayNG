@@ -9,6 +9,8 @@ import com.v2ray.ang.ui.mobile.compose.RelayRowSwipe
 import com.v2ray.ang.ui.mobile.compose.subscriptionMarkerColor
 import com.v2ray.ang.ui.mobile.compose.relayGesturesEnabled
 import com.v2ray.ang.ui.mobile.compose.relayHaptic
+import com.v2ray.ang.ui.mobile.compose.relayTabSwipe
+import com.v2ray.ang.ui.mobile.compose.adjacentRelayTab
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.LinearEasing
@@ -503,6 +505,35 @@ internal fun GlassServerBrowser(
     }
     val view = LocalView.current
     val gestures = relayGesturesEnabled()
+    var lastFilterTab by rememberSaveable { mutableStateOf<Int?>(null) }
+    val filterIndex = lastFilterTab ?: when {
+        region != null -> 4
+        favoritesOnly -> 0
+        else -> ProfileMode.entries.indexOf(profileFilter) + 1
+    }
+    fun selectFilter(index: Int, fromSwipe: Boolean = false) {
+        if (fromSwipe && index != 4) {
+            region = null
+            favoritesOnly = index == 0
+            profileFilter = if (index == 0) ProfileMode.Auto else ProfileMode.entries[index - 1]
+            lastFilterTab = index
+            relayHaptic(view)
+            return
+        }
+        when (index) {
+            0 -> { relayHaptic(view); favoritesOnly = !favoritesOnly; lastFilterTab = 0.takeIf { favoritesOnly } }
+            4 -> dialog = "region-picker"
+            else -> {
+                val mode = ProfileMode.entries[index - 1]
+                if (profileFilter != mode) relayHaptic(view)
+                profileFilter = mode
+                lastFilterTab = index
+            }
+        }
+    }
+    val swipeFilter: (Int) -> Unit = { step ->
+        adjacentRelayTab((0..4).toList(), filterIndex, step)?.let { selectFilter(it, fromSwipe = true) }
+    }
     val refreshingGroup by viewModel.subscriptionRefreshing.collectAsStateWithLifecycle()
     val refreshTarget = subscriptions.firstOrNull { it.id == catalogGroup }?.id
     val refreshEnabled = gestures && refreshTarget != null && !loading && refreshingGroup == null
@@ -588,7 +619,8 @@ internal fun GlassServerBrowser(
         val listModifier = Modifier.widthIn(max = 560.dp).fillMaxWidth().weight(1f).clipToBounds()
         val listPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 8.dp)
         Column(
-            Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(horizontal = 12.dp),
+            Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(horizontal = 12.dp)
+                .relayTabSwipe(gestures) { step -> if (step > 0) onNavigate(MainDestination.Subscriptions) },
             verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
             val activeCountry = selectedServer?.let { currentPolicy.countries[it.guid] ?: it.countryFromLabel }
@@ -604,12 +636,11 @@ internal fun GlassServerBrowser(
                     { locateActive = true }
                 } else null)
             Row(
-                Modifier.fillMaxWidth().selectableGroup(),
+                Modifier.fillMaxWidth().selectableGroup().relayTabSwipe(gestures, priority = true, onStep = swipeFilter),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 RelayFilter(R.drawable.ic_relay_star, R.string.browser_favorites, favoritesOnly, palette, Modifier.weight(1f)) {
-                    relayHaptic(view)
-                    favoritesOnly = !favoritesOnly
+                    selectFilter(0)
                 }
                 ProfileMode.entries.forEach { mode ->
                     val (label, icon) = when (mode) {
@@ -617,10 +648,10 @@ internal fun GlassServerBrowser(
                         ProfileMode.Wifi -> R.string.profile_wifi to R.drawable.ic_catalog_wifi
                         ProfileMode.Mobile -> R.string.soft_lte to R.drawable.ic_catalog_lte
                     }
-                    RelayFilter(icon, label, profileFilter == mode, palette, Modifier.weight(1f)) { if (profileFilter != mode) relayHaptic(view); profileFilter = mode }
+                    RelayFilter(icon, label, profileFilter == mode, palette, Modifier.weight(1f)) { selectFilter(mode.ordinal + 1) }
                 }
                 RelayFilter(R.drawable.ic_relay_globe, R.string.glass_home_regions, region != null, palette, Modifier.weight(1f)) {
-                    dialog = "region-picker"
+                    selectFilter(4)
                 }
             }
             if (noMatch) Text(stringResource(R.string.browser_no_candidate), color = palette.secondary)
@@ -634,7 +665,7 @@ internal fun GlassServerBrowser(
             onRefresh = { refreshTarget?.let(viewModel::refreshCatalogSubscription) },
         )) {
             LazyColumn(
-                Modifier.fillMaxSize().pointerInput(listState) {
+                Modifier.fillMaxSize().relayTabSwipe(gestures, priority = true, onStep = swipeFilter).pointerInput(listState) {
                     awaitEachGesture {
                         awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                         touchingList = true
@@ -776,7 +807,7 @@ internal fun GlassServerBrowser(
                 items(listOf(null) + ServerRegion.entries) { option ->
                     DropdownMenuItem(
                         text = { Text(stringResource(option?.label() ?: R.string.browser_all_regions), color = palette.foreground) },
-                        onClick = { if (region != option) relayHaptic(view); region = option; dialog = null },
+                        onClick = { if (region != option) relayHaptic(view); region = option; lastFilterTab = 4.takeIf { option != null }; dialog = null },
                     )
                 }
             }
