@@ -17,6 +17,23 @@ class StrictChainTest {
     }
 
     @Test
+    fun strictRuntimeDiscardsDirectRulesAndRoutesDnsThroughExit() {
+        val config = com.google.gson.Gson().fromJson(
+            """{"inbounds":[{"tag":"socks"}],
+            "outbounds":[{"tag":"proxy","protocol":"vless","streamSettings":{"sockopt":{"dialerProxy":"entry"}}},
+            {"tag":"entry","protocol":"vless"},{"tag":"direct","protocol":"freedom"}],
+            "routing":{"domainStrategy":"IPIfNonMatch","rules":[{"outboundTag":"direct","network":"tcp,udp"}]},
+            "dns":{"servers":["localhost"]}}""",
+            com.v2ray.ang.dto.V2rayConfig::class.java,
+        )
+        CoreConfigManager.applyStrictChainRouting(config)
+        assertEquals(listOf("proxy", "entry", "dns-out"), config.outbounds.map { it.tag })
+        assertEquals(listOf("proxy", "dns-out", "proxy"), config.routing.rules.map { it.outboundTag })
+        assertEquals(listOf("https://1.1.1.1/dns-query"), config.dns?.servers)
+        assertEquals("AsIs", config.routing.domainStrategy)
+    }
+
+    @Test
     fun disconnectOnlyAcceptsTheActiveMultihopSession() {
         val session = com.v2ray.ang.dto.VpnSession("chain", 100L)
         assertEquals(true, session.permitsMultihopStop(session, "chain", true))

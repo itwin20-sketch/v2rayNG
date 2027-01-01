@@ -138,7 +138,9 @@ class CoreVpnService : VpnService(), ServiceControl {
         if (pause != null) MmkvManager.setSelectServer(pause.server)
         MessageHelper.sendMsg2UI(this, AppConfig.MSG_VPN_CONNECTING, "")
         LogUtil.i(AppConfig.TAG, "StartCore-VPN: Service command received, systemVpnStart=$isSystemVpnStart")
-        if (!setupVpnService()) {
+        val strictChain = (multihopGuid ?: MmkvManager.getSelectServer())?.let(MmkvManager::decodeServerConfig)
+            ?.strictChainGuids != null
+        if (!setupVpnService(strictChain)) {
             unlockStart()
             resumeToken?.let { VpnPause.startFailed(this, it) }
             MessageHelper.sendMsg2UI(this, AppConfig.MSG_STATE_START_FAILURE, "")
@@ -207,14 +209,14 @@ class CoreVpnService : VpnService(), ServiceControl {
      * Sets up the VPN service.
      * Prepares the VPN and configures it if preparation is successful.
      */
-    private fun setupVpnService(): Boolean {
+    private fun setupVpnService(strictChain: Boolean): Boolean {
         val prepare = prepare(this)
         if (prepare != null) {
             LogUtil.e(AppConfig.TAG, "StartCore-VPN: Permission not granted")
             return false
         }
 
-        if (configureVpnService() != true) {
+        if (configureVpnService(strictChain) != true) {
             LogUtil.e(AppConfig.TAG, "StartCore-VPN: Configuration failed")
             return false
         }
@@ -227,11 +229,11 @@ class CoreVpnService : VpnService(), ServiceControl {
      * Configures the VPN service.
      * @return True if the VPN service was configured successfully, false otherwise.
      */
-    private fun configureVpnService(): Boolean {
+    private fun configureVpnService(strictChain: Boolean): Boolean {
         val builder = Builder()
 
         // Configure network settings (addresses, routing and DNS)
-        configureNetworkSettings(builder)
+        configureNetworkSettings(builder, strictChain)
 
         // Configure app-specific settings (session name and per-app proxy)
         configurePerAppProxy(builder)
@@ -265,9 +267,9 @@ class CoreVpnService : VpnService(), ServiceControl {
      *
      * @param builder The VPN Builder to configure
      */
-    private fun configureNetworkSettings(builder: Builder) {
+    private fun configureNetworkSettings(builder: Builder, strictChain: Boolean) {
         val vpnConfig = SettingsManager.getCurrentVpnInterfaceAddressConfig()
-        val bypassLan = SettingsManager.routingRulesetsBypassLan()
+        val bypassLan = !strictChain && SettingsManager.routingRulesetsBypassLan()
 
         // Configure IPv4 settings
         builder.setMtu(SettingsManager.getVpnMtu())
@@ -298,7 +300,7 @@ class CoreVpnService : VpnService(), ServiceControl {
         //if (MmkvManager.decodeSettingsBool(AppConfig.PREF_LOCAL_DNS_ENABLED) == true) {
         //  builder.addDnsServer(PRIVATE_VLAN4_ROUTER)
         //} else {
-        SettingsManager.getVpnDnsServers().forEach {
+        (if (strictChain) listOf(AppConfig.DNS_VPN) else SettingsManager.getVpnDnsServers()).forEach {
             if (Utils.isPureIpAddress(it)) {
                 builder.addDnsServer(it)
             }

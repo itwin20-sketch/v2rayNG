@@ -22,12 +22,12 @@ import com.v2ray.ang.util.Utils
 object CoreOutboundBuilder {
 
     /** Dispatches a profile to protocol-specific outbound builder. */
-    fun convert(profileItem: ProfileItem): OutboundBean? {
+    fun convert(profileItem: ProfileItem, preserveVlessHostname: Boolean = false): OutboundBean? {
         val outbound = when (profileItem.configType) {
             EConfigType.VMESS -> toOutboundVmess(profileItem)
             EConfigType.SHADOWSOCKS -> toOutboundShadowsocks(profileItem)
             EConfigType.SOCKS -> toOutboundSocks(profileItem)
-            EConfigType.VLESS -> toOutboundVless(profileItem)
+            EConfigType.VLESS -> toOutboundVless(profileItem, preserveVlessHostname)
             EConfigType.TROJAN -> toOutboundTrojan(profileItem)
             EConfigType.WIREGUARD -> toOutboundWireguard(profileItem)
             EConfigType.HYSTERIA2 -> toOutboundHysteria2(profileItem)
@@ -147,11 +147,11 @@ object CoreOutboundBuilder {
         return outboundBean
     }
 
-    private fun toOutboundVless(profileItem: ProfileItem): OutboundBean? {
+    private fun toOutboundVless(profileItem: ProfileItem, preserveHostname: Boolean): OutboundBean? {
         val outboundBean = createInitOutbound(EConfigType.VLESS)
 
         outboundBean?.settings?.let { settings ->
-            settings.address = getServerAddress(profileItem)
+            settings.address = if (preserveHostname) HttpUtil.toIdnDomain(profileItem.server.orEmpty()) else getServerAddress(profileItem)
             settings.port = profileItem.serverPort.orEmpty().toInt()
             settings.id = profileItem.password.orEmpty()
             settings.encryption = profileItem.method

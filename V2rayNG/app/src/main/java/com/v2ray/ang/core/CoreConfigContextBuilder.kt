@@ -43,10 +43,10 @@ object CoreConfigContextBuilder {
         }
 
         // Step 2: Resolve all non-builtin routing outbound tags.
-        val routingResolvedOutbounds = resolveRoutingOutbounds()
+        val routingResolvedOutbounds = if (config.strictChainGuids == null) resolveRoutingOutbounds() else emptyList()
         val resolvedOutbounds = listOf(primaryResolvedOutbound) + routingResolvedOutbounds
         val fallbackResolvedOutbounds = resolveFallbackOutbounds(resolvedOutbounds)
-        val routingDomainRules = collectRoutingDomainRulesForDns()
+        val routingDomainRules = if (config.strictChainGuids == null) collectRoutingDomainRulesForDns() else emptyList()
         val routingRegion = calculateRoutingRegionForDns()
 
         return CoreConfigContext(

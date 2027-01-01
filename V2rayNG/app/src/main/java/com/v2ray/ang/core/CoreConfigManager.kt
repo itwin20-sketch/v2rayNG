@@ -217,6 +217,11 @@ object CoreConfigManager {
             )
         }
 
+        if (primaryResolvedOutbound.entry.profile.strictChainGuids != null) {
+            applyStrictChainRouting(v2rayConfig)
+            return v2rayConfig
+        }
+
         // User routing rules (policyGroupBalancerTags rewrites TAG_PROXY→balancer when main is POLICYGROUP).
         configureRouting(configContext, v2rayConfig, policyGroupBalancerTags)
         configureFakeDns(v2rayConfig)
@@ -320,6 +325,37 @@ object CoreConfigManager {
         existingTags.add(resolvedOutbound.tag)
     }
 
+    internal fun applyStrictChainRouting(config: V2rayConfig) {
+        val exit = config.outbounds.firstOrNull()
+        val entryTag = exit?.streamSettings?.sockopt?.dialerProxy
+        require(exit?.tag == AppConfig.TAG_PROXY && !entryTag.isNullOrBlank() &&
+            config.outbounds.count { it.tag == entryTag && it.protocol == "vless" } == 1
+        ) { "Strict multihop missing exit or entry" }
+
+        // The global split rules and domestic DNS routes belong to ordinary VPN sessions.
+        // Keep only the two VLESS transports and the DNS bridge for this strict session.
+        config.outbounds.removeAll { it.tag != AppConfig.TAG_PROXY && it.tag != entryTag }
+        config.fakedns = null
+        config.dns = V2rayConfig.DnsBean(
+            servers = arrayListOf<Any>("https://1.1.1.1/dns-query"),
+            tag = AppConfig.TAG_DNS,
+        )
+        config.outbounds.add(V2rayConfig.OutboundBean(
+            protocol = "dns", tag = "dns-out", settings = null, streamSettings = null, mux = null,
+        ))
+        config.routing.domainStrategy = "AsIs"
+        config.routing.balancers = null
+        config.routing.rules.clear()
+        config.routing.rules.addAll(listOf(
+            V2rayConfig.RoutingBean.RulesBean(inboundTag = listOf(AppConfig.TAG_DNS), outboundTag = AppConfig.TAG_PROXY),
+            V2rayConfig.RoutingBean.RulesBean(
+                inboundTag = config.inbounds.map { it.tag },
+                network = "tcp,udp", port = "53", outboundTag = "dns-out",
+            ),
+            V2rayConfig.RoutingBean.RulesBean(network = "tcp,udp", outboundTag = AppConfig.TAG_PROXY),
+        ))
+    }
+
     /**
      * Build and insert a multi-hop chain entry.
      */
@@ -329,8 +365,10 @@ object CoreConfigManager {
         existingTags: MutableSet<String>,
         v2rayConfig: V2rayConfig,
     ) {
+        val strict = resolvedOutbound.entry.profile.strictChainGuids != null
         val chainOutbounds = resolvedOutbound.resolvedEntries
-            .mapNotNull { convertProfile2Outbound(it) }
+            .mapNotNull { if (strict) CoreOutboundBuilder.convert(it.profile, preserveVlessHostname = true)
+                else convertProfile2Outbound(it) }
             .toMutableList()
         if (resolvedOutbound.entry.profile.strictChainGuids != null) {
             require(chainOutbounds.size == 2) { "Strict multihop requires two valid outbounds" }
