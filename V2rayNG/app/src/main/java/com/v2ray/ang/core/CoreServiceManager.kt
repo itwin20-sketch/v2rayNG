@@ -239,6 +239,7 @@ object CoreServiceManager {
             doStartCoreLoop(service, vpnInterface, multihopGuid)
             return true
         } catch (e: Exception) {
+            if (multihopGuid != null) MultihopDiagnostics.store(MultihopDiagnostics.read() + "\nCore initialization raised an exception")
             val message = e.message?.takeUnless { it.isBlank() } ?: e.javaClass.simpleName
             LogUtil.e(AppConfig.TAG, "StartCore-Manager: $message", e)
             MessageHelper.sendMsg2UI(service, AppConfig.MSG_STATE_START_FAILURE, message)
@@ -273,10 +274,14 @@ object CoreServiceManager {
         val guid = target ?: MmkvManager.getSelectServer() ?: error("No server selected")
         val config = MmkvManager.decodeServerConfig(guid) ?: error("Failed to decode server config")
 
+        multihopProbe = null
+        val strict = config.strictChainGuids != null
+        if (strict) MultihopDiagnostics.store("Multihop · Xray configuration generation started")
         LogUtil.i(AppConfig.TAG, "StartCore-Manager: Starting core loop for profile $guid")
         val result = CoreConfigManager.getV2rayConfig(service, guid)
         if (target != null && result.status) check(result.guid == target) { "Unexpected Smart Connect configuration identity" }
         if (!result.status) {
+            if (strict) MultihopDiagnostics.store("Multihop · Xray configuration generation failed")
             error(result.errorMessage.ifBlank { "Failed to get V2Ray config" })
         }
 
@@ -319,9 +324,24 @@ object CoreServiceManager {
         doctorTransport = if (service is VpnService) createDoctorTransport(result.content) else null
         doctorProfileGuid = guid.takeIf { service is VpnService }
         if (!canStart()) return false
+        if (strict) {
+            val route = MultihopDiagnostics.inspect(launchConfig)
+            if (route != null) {
+                fun install(entry: Boolean): ServiceCheckTransport? {
+                    val port = runCatching { Utils.findRandomFreePort() }.getOrNull() ?: return null
+                    val user = java.util.UUID.randomUUID().toString()
+                    val secret = java.util.UUID.randomUUID().toString()
+                    launchConfig = MultihopDiagnostics.withProbe(launchConfig, route, entry, port, user, secret) ?: return null
+                    return ServiceCheckTransport(port, Credentials.basic(user, secret))
+                }
+                multihopProbe = MultihopProbe(route, install(true), install(false))
+            }
+            MultihopDiagnostics.store((route?.summary ?: "Multihop · route inspection unavailable") + "\nXray start requested")
+        }
         coreController.startLoop(launchConfig, tunFd)
 
         if (!isRunning()) {
+            if (strict) MultihopDiagnostics.store(MultihopDiagnostics.read() + "\nXray did not start")
             error("Core failed to start")
         }
 
@@ -352,6 +372,7 @@ object CoreServiceManager {
             else -> {}
         }
 
+        if (strict) MultihopDiagnostics.store(MultihopDiagnostics.read() + "\nXray running; outbound connectivity untested")
         if (!isReload) publishNewSession(service, guid)
         NotificationManager.onConnected()
         NotificationManager.startSpeedNotification()
@@ -775,6 +796,50 @@ object CoreServiceManager {
         }
     }
 
+    private data class MultihopProbe(
+        val route: MultihopDiagnostics.Route,
+        val entry: ServiceCheckTransport?,
+        val chain: ServiceCheckTransport?,
+    )
+
+    private var multihopProbe: MultihopProbe? = null
+    private var multihopJob: kotlinx.coroutines.Job? = null
+
+    private fun runMultihopDiagnostics(): Boolean {
+        val session = runningSession ?: return false
+        if (!isRunning() || isReloading || currentConfig?.strictChainGuids == null || multihopJob?.isActive == true) return false
+        val probe = multihopProbe ?: return false
+        MultihopDiagnostics.store(probe.route.summary + "\nManual diagnostics in progress")
+        multihopJob = smartHealthScope.launch {
+            val report = buildString {
+                appendLine("Multihop diagnostic · ${java.util.Date()}")
+                appendLine(probe.route.summary)
+                appendLine("TUN descriptor: ${currentVpnInterface?.fileDescriptor?.valid() == true}")
+                appendLine("Smart Connect: suspended for this strict Multihop session")
+                suspend fun result(transport: ServiceCheckTransport?): String {
+                    if (transport == null) return "loopback unavailable"
+                    var stage: SmartProbeStage? = null
+                    val sample = transport.checkSmartHttps { stage = it }
+                    return sample?.latency?.let { "HTTPS OK ($it ms)" }
+                        ?: "HTTPS unconfirmed (${stage?.name ?: sample?.stage?.name ?: "unknown"})"
+                }
+                appendLine("Entry-only diagnostic: ${result(probe.entry)}")
+                appendLine("Full chain (entry + exit): ${result(probe.chain)}")
+                val egress = probe.chain?.egress()
+                appendLine("Full-chain public IPv4: ${egress?.ipv4 ?: "unavailable"}")
+                appendLine("Full-chain public IPv6: ${egress?.ipv6 ?: "unavailable"}")
+                appendLine("Full-chain diagnostic DNS (DoH lookup): ${if (egress?.dns == true) "answered" else "unconfirmed"}")
+                appendLine("Diagnostic DoH is separate from Android client DNS.")
+                appendLine("A failed chain probe cannot distinguish the exit from the entry-to-exit link.")
+            }
+            ensureActive()
+            if (runningSession === session && !isReloading && isRunning() && multihopProbe === probe) {
+                MultihopDiagnostics.store(report)
+            }
+        }
+        return true
+    }
+
     private fun createDoctorTransport(config: String): ServiceCheckTransport? {
         val port = SettingsManager.getHttpPort()
         val custom = currentConfig?.configType == com.v2ray.ang.enums.EConfigType.CUSTOM
@@ -870,6 +935,9 @@ object CoreServiceManager {
             val service = doctorOwner?.get() ?: return
             val message = intent ?: return
             when (message.getIntExtra("key", 0)) {
+                MultihopDiagnostics.COMMAND -> {
+                    if (isOrderedBroadcast && runMultihopDiagnostics()) resultCode = Activity.RESULT_OK
+                }
                 AppConfig.MSG_DOCTOR_PROBE -> {
                     val payload = message.getStringExtra("content")
                     val services = DoctorServiceRequest.decode(payload)

@@ -838,4 +838,8 @@
     <string name="relay_multihop_title">Multihop</string>
     <string name="relay_multihop_save_first">Save the chain before connecting.</string>
     <string name="relay_multihop_vpn_required">Disconnect the current VPN and use VPN mode to start Multihop.</string>
+    <string name="relay_multihop_run_probe">Run diagnostics</string>
+    <string name="relay_multihop_share_probe">Share diagnostic report</string>
+    <string name="relay_multihop_probe_started">Diagnostics started. Allow up to one minute before sharing.</string>
+    <string name="relay_multihop_probe_unavailable">Multihop diagnostics unavailable</string>
 </resources>

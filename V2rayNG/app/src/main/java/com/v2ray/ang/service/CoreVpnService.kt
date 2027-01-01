@@ -17,6 +17,7 @@ import com.v2ray.ang.BuildConfig
 import com.v2ray.ang.contracts.ServiceControl
 import com.v2ray.ang.contracts.Tun2SocksControl
 import com.v2ray.ang.core.LauncherManager
+import com.v2ray.ang.core.MultihopDiagnostics
 import com.v2ray.ang.core.CoreServiceManager
 import com.v2ray.ang.handler.AppLocaleManager
 import com.v2ray.ang.handler.MmkvManager
@@ -140,7 +141,9 @@ class CoreVpnService : VpnService(), ServiceControl {
         LogUtil.i(AppConfig.TAG, "StartCore-VPN: Service command received, systemVpnStart=$isSystemVpnStart")
         val strictChain = (multihopGuid ?: MmkvManager.getSelectServer())?.let(MmkvManager::decodeServerConfig)
             ?.strictChainGuids != null
+        if (strictChain) MultihopDiagnostics.store("Multihop · establishing Android VPN interface")
         if (!setupVpnService(strictChain)) {
+            if (strictChain) MultihopDiagnostics.store("Multihop · Android VPN interface setup failed")
             unlockStart()
             resumeToken?.let { VpnPause.startFailed(this, it) }
             MessageHelper.sendMsg2UI(this, AppConfig.MSG_STATE_START_FAILURE, "")

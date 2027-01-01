@@ -1,6 +1,9 @@
 package com.v2ray.ang.ui.mobile.server
 
 import android.os.Bundle
+import android.content.Intent
+import com.v2ray.ang.core.MultihopDiagnostics
+import com.v2ray.ang.helper.MessageHelper
 import android.net.VpnService
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
@@ -174,6 +177,18 @@ class ServerProxyChainActivity : BaseComponentActivity() {
                     }
                 }
             }),
+            runDiagnostics = if (!multihopScreen || active == null) null else ({
+                MessageHelper.sendMsg2ServiceForResult(this, MultihopDiagnostics.COMMAND, "",
+                    action = AppConfig.BROADCAST_ACTION_DOCTOR) { handled ->
+                    toast(if (handled) R.string.relay_multihop_probe_started else R.string.relay_multihop_probe_unavailable)
+                }
+            }),
+            shareDiagnostics = if (!multihopScreen) null else ({
+                val report = MultihopDiagnostics.read()
+                if (report.isBlank()) toast(R.string.relay_multihop_probe_unavailable)
+                else startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
+                    .putExtra(Intent.EXTRA_TEXT, report), getString(R.string.relay_multihop_share_probe)))
+            }),
             connected = active != null,
             connectionBusy = state?.connectionTransition != null
         )
@@ -287,6 +302,8 @@ fun ProxyChainScreen(
     onSave: (String, List<String>) -> Boolean,
     onDelete: () -> Unit,
     connectionAction: (() -> Unit)?,
+    runDiagnostics: (() -> Unit)?,
+    shareDiagnostics: (() -> Unit)?,
     connected: Boolean,
     connectionBusy: Boolean,
 ) {
@@ -388,6 +405,17 @@ fun ProxyChainScreen(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                 ) {
                     Text(stringResource(if (connected) R.string.glass_disconnect else R.string.glass_connect))
+                }
+            }
+
+            if (shareDiagnostics != null) item {
+                Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                    if (runDiagnostics != null) TextButton(onClick = runDiagnostics, modifier = Modifier.weight(1f)) {
+                        Text(stringResource(R.string.relay_multihop_run_probe))
+                    }
+                    TextButton(onClick = shareDiagnostics, modifier = Modifier.weight(1f)) {
+                        Text(stringResource(R.string.relay_multihop_share_probe))
+                    }
                 }
             }
 

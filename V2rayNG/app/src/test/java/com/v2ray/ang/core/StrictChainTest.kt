@@ -17,6 +17,33 @@ class StrictChainTest {
     }
 
     @Test
+    fun diagnosticRulesAreRestrictedToLoopbackAndNeverExposeProfileSecretsInTheReport() {
+        val config = """{"inbounds":[{"tag":"socks","port":20808}],"outbounds":[
+            {"tag":"proxy","protocol":"vless","settings":{"testSecret":"private-key-material"},
+             "streamSettings":{"network":"tcp","security":"tls","sockopt":{"dialerProxy":"entry"}}},
+            {"tag":"entry","protocol":"vless","streamSettings":{"network":"tcp","security":"reality"}},
+            {"tag":"dns-out","protocol":"dns"}],
+            "dns":{"servers":["https://1.1.1.1/dns-query"]},
+            "routing":{"rules":[{"outboundTag":"proxy"},{"outboundTag":"dns-out"},{"outboundTag":"proxy"}]}}"""
+        val route = checkNotNull(MultihopDiagnostics.inspect(config))
+        assertEquals(false, route.summary.contains("private-key-material"))
+        assertNull(MultihopDiagnostics.withProbe(config, route, true, 20808, "user", "secret"))
+        val entry = checkNotNull(MultihopDiagnostics.withProbe(config, route, true, 20000, "user", "secret"))
+        val chain = checkNotNull(MultihopDiagnostics.withProbe(entry, route, false, 20001, "user", "secret"))
+        val loaded = com.google.gson.JsonParser.parseString(chain).asJsonObject
+        val inbounds = loaded.getAsJsonArray("inbounds").drop(1).map { it.asJsonObject }
+        inbounds.forEach {
+            assertEquals("127.0.0.1", it["listen"].asString)
+            assertEquals("secret", it.getAsJsonObject("settings").getAsJsonArray("accounts")[0].asJsonObject["pass"].asString)
+        }
+        val rules = loaded.getAsJsonObject("routing").getAsJsonArray("rules").map { it.asJsonObject }
+        assertEquals(listOf("proxy", "entry", "proxy", "dns-out", "proxy"), rules.map { it["outboundTag"].asString })
+        assertEquals("full:$SMART_HTTPS_HOST", rules[1].getAsJsonArray("domain")[0].asString)
+        assertEquals("443", rules[1]["port"].asString)
+        assertNull(MultihopDiagnostics.inspect(config.replace("dns-out", "direct")))
+    }
+
+    @Test
     fun strictRuntimeDiscardsDirectRulesAndRoutesDnsThroughExit() {
         val config = com.google.gson.Gson().fromJson(
             """{"inbounds":[{"tag":"socks"}],

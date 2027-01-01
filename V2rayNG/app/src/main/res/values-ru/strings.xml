@@ -838,4 +838,8 @@
     <string name="relay_multihop_title">Multihop</string>
     <string name="relay_multihop_save_first">Перед подключением сохраните цепочку.</string>
     <string name="relay_multihop_vpn_required">Для запуска Multihop отключите текущий VPN и выберите режим VPN.</string>
+    <string name="relay_multihop_run_probe">Проверить цепочку</string>
+    <string name="relay_multihop_share_probe">Поделиться отчётом</string>
+    <string name="relay_multihop_probe_started">Проверка запущена. Перед экспортом подождите до минуты.</string>
+    <string name="relay_multihop_probe_unavailable">Диагностика Multihop недоступна</string>
 </resources>
