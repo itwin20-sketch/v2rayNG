@@ -15,6 +15,7 @@ enum class MainDestination(@DrawableRes val iconRes: Int, @StringRes val labelRe
     Diagnostics(R.drawable.ic_stopwatch_24dp, R.string.glass_home_diagnostics),
     CheckUpdate(R.drawable.ic_check_update_24dp, R.string.update_check_for_update),
     BackupRestore(R.drawable.ic_restore_24dp, R.string.title_configuration_backup_restore),
+    Multihop(R.drawable.ic_routing_24dp, R.string.relay_multihop_title),
     About(R.drawable.ic_about_24dp, R.string.title_about)
 }
 

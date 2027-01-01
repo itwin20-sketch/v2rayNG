@@ -83,6 +83,11 @@ open class MainActivity : VpnConnectionActivity() {
     private var groupRequest by mutableIntStateOf(0)
     private var requestedGroup by mutableStateOf<String?>(null)
 
+    private val multihopLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+            if (it.resultCode == RESULT_OK) mainViewModel.onAction(MainAction.RefreshGroups)
+        }
+
     private val profileEditorLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             if (result.resultCode != RESULT_OK) return@registerForActivityResult
@@ -187,6 +192,11 @@ open class MainActivity : VpnConnectionActivity() {
 
     private fun navigateTo(destination: MainDestination) {
         val intent = when (destination) {
+            MainDestination.Multihop -> {
+                multihopLauncher.launch(Intent(this, ServerProxyChainActivity::class.java)
+                    .putExtra(ServerProxyChainActivity.MULTIHOP_SCREEN, true))
+                return
+            }
             MainDestination.Subscriptions -> Intent(this, SubSettingActivity::class.java)
             MainDestination.PerAppProxy -> Intent(this, PerAppProxyActivity::class.java)
             MainDestination.Routing -> Intent(this, RoutingSettingActivity::class.java)
@@ -211,6 +221,15 @@ open class MainActivity : VpnConnectionActivity() {
     }
 
     private fun handleFabAction() {
+        val state = mainViewModel.uiState.value
+        val guid = state.runningServerGuid
+        val started = state.connectedAtElapsedMillis
+        if (state.isRunning && guid != null && started != null &&
+            MmkvManager.decodeServerConfig(guid)?.strictChainGuids != null
+        ) {
+            LauncherManager.stopMultihop(this, com.v2ray.ang.dto.VpnSession(guid, started))
+            return
+        }
         if (mainViewModel.uiState.value.isRunning || SmartConnectStatus.switching()) {
             SmartConnectStatus.cancel()
             if (profilesDelegate.isInitialized()) profiles.pauseAutomation()

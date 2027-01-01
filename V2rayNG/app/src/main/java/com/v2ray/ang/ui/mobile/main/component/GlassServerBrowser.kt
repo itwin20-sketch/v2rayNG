@@ -573,6 +573,7 @@ internal fun GlassServerBrowser(
                         best?.let { onAction(MainAction.SelectServer(it.guid)) }
                     }
                     RelayCatalogAction.Recent -> dialog = "recent"
+                    RelayCatalogAction.Multihop -> onNavigate(MainDestination.Multihop)
                     RelayCatalogAction.Clean -> dialog = "clean"
                 }
             },

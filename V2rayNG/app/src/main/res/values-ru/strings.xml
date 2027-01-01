@@ -835,4 +835,7 @@
     <string name="relay_chain_entry">Вход</string>
     <string name="relay_chain_exit">Выход</string>
     <string name="relay_strict_chain_invalid">Выберите два разных доступных профиля VLESS TCP с TLS или Reality.</string>
+    <string name="relay_multihop_title">Multihop</string>
+    <string name="relay_multihop_save_first">Перед подключением сохраните цепочку.</string>
+    <string name="relay_multihop_vpn_required">Для запуска Multihop отключите текущий VPN и выберите режим VPN.</string>
 </resources>

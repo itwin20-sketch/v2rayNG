@@ -835,4 +835,7 @@
     <string name="relay_chain_entry">Entry</string>
     <string name="relay_chain_exit">Exit</string>
     <string name="relay_strict_chain_invalid">Choose two distinct available VLESS TCP profiles with TLS or Reality.</string>
+    <string name="relay_multihop_title">Multihop</string>
+    <string name="relay_multihop_save_first">Save the chain before connecting.</string>
+    <string name="relay_multihop_vpn_required">Disconnect the current VPN and use VPN mode to start Multihop.</string>
 </resources>

@@ -17,6 +17,15 @@ class StrictChainTest {
     }
 
     @Test
+    fun disconnectOnlyAcceptsTheActiveMultihopSession() {
+        val session = com.v2ray.ang.dto.VpnSession("chain", 100L)
+        assertEquals(true, session.permitsMultihopStop(session, "chain", true))
+        assertEquals(false, session.permitsMultihopStop(session.copy(startedAtElapsedMillis = 200L), "chain", true))
+        assertEquals(false, session.permitsMultihopStop(session, "other", true))
+        assertEquals(false, session.permitsMultihopStop(session, "chain", false))
+    }
+
+    @Test
     fun idsSurviveDuplicateNamesAndRenamingAndOrderIsExitFirst() {
         val profiles = mapOf("entry" to hop(), "exit" to hop())
         val ids = listOf("entry", "exit")

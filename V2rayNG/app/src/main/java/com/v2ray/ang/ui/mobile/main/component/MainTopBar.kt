@@ -155,5 +155,6 @@ internal enum class RelayCatalogAction(val label: Int, val icon: Int) {
     Filters(R.string.browser_filters, R.drawable.ic_outline_filter_alt_24),
     AutoSelect(R.string.browser_auto, R.drawable.ic_catalog_auto),
     Recent(R.string.relay_recent_servers, R.drawable.ic_relay_clock),
+    Multihop(R.string.relay_multihop_title, R.drawable.ic_routing_24dp),
     Clean(R.string.relay_catalog_maintenance, R.drawable.ic_delete_24dp),
 }

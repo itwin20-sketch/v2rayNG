@@ -78,6 +78,7 @@ class CoreVpnService : VpnService(), ServiceControl {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         NotificationManager.ensureForeground()
         val resumeToken = intent?.getStringExtra(VpnPause.EXTRA_TOKEN)
+        val multihopGuid = intent?.getStringExtra(LauncherManager.MULTIHOP_GUID_EXTRA)
         val pause = VpnPause.current()
         if (!VpnPauseState.permitsStart(pause, resumeToken)) {
             if (mInterface == null && deferredStart?.isActive != true) stopSelfResult(startId)
@@ -128,6 +129,11 @@ class CoreVpnService : VpnService(), ServiceControl {
             LogUtil.w(AppConfig.TAG, "StartCore-VPN: Start already in progress")
             return START_NOT_STICKY
         }
+        if (multihopGuid != null && MmkvManager.decodeServerConfig(multihopGuid)?.strictChainGuids == null) {
+            unlockStart()
+            stopSelfResult(startId)
+            return START_NOT_STICKY
+        }
         val resumeStopToken = resumeToken?.let { LauncherManager.manualStopToken() }
         if (pause != null) MmkvManager.setSelectServer(pause.server)
         MessageHelper.sendMsg2UI(this, AppConfig.MSG_VPN_CONNECTING, "")
@@ -140,7 +146,7 @@ class CoreVpnService : VpnService(), ServiceControl {
             if (!shuttingDown) stopSelf()
             return START_NOT_STICKY
         }
-        startService()
+        startSelectedVpn(multihopGuid)
         if (resumeToken != null) {
             if (!shuttingDown && CoreServiceManager.isRunning() &&
                 VpnPause.current()?.token == resumeToken && LauncherManager.manualStopToken() == resumeStopToken
@@ -155,20 +161,22 @@ class CoreVpnService : VpnService(), ServiceControl {
                 VpnPause.startFailed(this, resumeToken)
             }
         }
-        return if (!shuttingDown && CoreServiceManager.isRunning()) START_STICKY else START_NOT_STICKY
+        return if (multihopGuid == null && !shuttingDown && CoreServiceManager.isRunning()) START_STICKY else START_NOT_STICKY
     }
 
     override fun getService(): Service {
         return this
     }
 
-    override fun startService() {
+    override fun startService() = startSelectedVpn(null)
+
+    private fun startSelectedVpn(multihopGuid: String?) {
         val descriptor = mInterface
         if (descriptor == null) {
             LogUtil.e(AppConfig.TAG, "StartCore-VPN: Interface not initialized")
             return
         }
-        if (!CoreServiceManager.startCoreLoop(descriptor)) {
+        if (!CoreServiceManager.startCoreLoop(descriptor, multihopGuid)) {
             LogUtil.e(AppConfig.TAG, "StartCore-VPN: Failed to start core loop")
             stopAllService()
             return

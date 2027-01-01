@@ -252,6 +252,7 @@ object AppConfig {
     const val MSG_VPN_RECONNECT_ACTIVE = 99
     const val MSG_VPN_STOP_TIMER = 100
     const val MSG_VPN_STOP_TIMER_STATE = 101
+    const val MSG_MULTIHOP_STOP = 102
     const val MSG_MEASURE_DELAY = 6
     const val MSG_MEASURE_DELAY_RESULT = 61
     const val MSG_MEASURE_DELAY_CANCEL = 62

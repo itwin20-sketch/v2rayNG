@@ -1,6 +1,16 @@
 package com.v2ray.ang.ui.mobile.server
 
 import android.os.Bundle
+import android.net.VpnService
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.material3.TextButton
+import com.v2ray.ang.AppConfig
+import com.v2ray.ang.core.LauncherManager
+import com.v2ray.ang.dto.VpnSession
+import com.v2ray.ang.ui.mobile.main.component.activeVpnSession
+import com.v2ray.ang.vm.MainViewModel
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -60,7 +70,33 @@ import java.util.UUID
 
 class ServerProxyChainActivity : BaseComponentActivity() {
 
-    private val editGuid by lazy { intent.getStringExtra("guid").orEmpty() }
+    private val multihopScreen by lazy { intent.getBooleanExtra(MULTIHOP_SCREEN, false) }
+    private var screenGuid by mutableStateOf("")
+    private val editGuid get() = if (multihopScreen) screenGuid else intent.getStringExtra("guid").orEmpty()
+    private val connectionViewModel by viewModels<MainViewModel> { MainViewModel.Factory(application, dockOnly = true) }
+    private var pendingGuid: String? = null
+    private val permission = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val guid = pendingGuid.also { pendingGuid = null }
+        if (result.resultCode == RESULT_OK && guid != null) connectChain(guid)
+    }
+
+    private fun connectChain(guid: String) {
+        val state = connectionViewModel.uiState.value
+        if (state.isRunning || state.connectionTransition != null || !LauncherManager.startMultihop(this, guid)) {
+            toast(R.string.relay_multihop_vpn_required)
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString(PENDING_GUID, pendingGuid)
+        super.onSaveInstanceState(outState)
+    }
+
+    companion object {
+        const val MULTIHOP_SCREEN = "relay_multihop_screen"
+        private const val LAST_CHAIN = "relay_multihop_last_chain"
+        private const val PENDING_GUID = "relay_multihop_pending"
+    }
     private val isRunning by lazy {
         intent.getBooleanExtra("isRunning", false)
                 && editGuid.isNotEmpty()
@@ -77,6 +113,12 @@ class ServerProxyChainActivity : BaseComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        pendingGuid = savedInstanceState?.getString(PENDING_GUID)
+        if (multihopScreen) {
+            screenGuid = MmkvManager.decodeSettingsString(LAST_CHAIN).orEmpty().takeIf {
+                it.isNotBlank() && MmkvManager.decodeServerConfig(it)?.strictChainGuids != null
+            }.orEmpty()
+        }
         allRemarks = SettingsManager.getProfileRemarks(
             excludeConfigTypes = setOf(
                 EConfigType.CUSTOM,
@@ -95,16 +137,18 @@ class ServerProxyChainActivity : BaseComponentActivity() {
             }.toMap()
             allRemarks = hopLabels.keys.toList()
         }
-        initialRemarks = config?.remarks ?: ""
+        initialRemarks = config?.remarks ?: if (multihopScreen) getString(R.string.relay_multihop_title) else ""
         initialMembers = if (strict) config?.strictChainGuids?.takeIf { it.size == 2 } ?: listOf("", "")
             else config?.proxyChainProfileList?.map { it.trim() }?.filter { it.isNotEmpty() } ?: listOf("", "")
     }
 
     @Composable
     override fun ScreenContent() {
+        val state = if (multihopScreen) connectionViewModel.uiState.collectAsStateWithLifecycle().value else null
+        val active = state?.activeVpnSession()?.takeIf { it.serverGuid == screenGuid }
         ProxyChainScreen(
             editGuid = editGuid,
-            isRunning = isRunning,
+            isRunning = if (multihopScreen) active != null else isRunning,
             initialRemarks = initialRemarks,
             initialMembers = initialMembers,
             allRemarks = allRemarks,
@@ -112,7 +156,26 @@ class ServerProxyChainActivity : BaseComponentActivity() {
             hopLabels = hopLabels,
             onBackClick = { finish() },
             onSave = { remarks, members -> saveServer(remarks, members) },
-            onDelete = { deleteServer() }
+            onDelete = { deleteServer() },
+            connectionAction = if (!multihopScreen) null else ({
+                if (active != null) {
+                    LauncherManager.stopMultihop(this, active)
+                } else if (screenGuid.isBlank()) {
+                    toast(R.string.relay_multihop_save_first)
+                } else {
+                    if (state?.isRunning == true || !SettingsManager.isVpnMode() || SettingsManager.isRootMode()) {
+                        toast(R.string.relay_multihop_vpn_required)
+                    } else {
+                        val request = VpnService.prepare(this)
+                        if (request == null) connectChain(screenGuid) else {
+                            pendingGuid = screenGuid
+                            permission.launch(request)
+                        }
+                    }
+                }
+            }),
+            connected = active != null,
+            connectionBusy = state?.connectionTransition != null
         )
     }
 
@@ -174,6 +237,13 @@ class ServerProxyChainActivity : BaseComponentActivity() {
 
         toastSuccess(R.string.toast_success)
 
+        if (multihopScreen) {
+            screenGuid = savedGuid
+            MmkvManager.encodeSettings(LAST_CHAIN, savedGuid)
+            setResult(RESULT_OK)
+            return true
+        }
+
         ProfileEditorResult.run {
             finishSaved(
                 guid = savedGuid,
@@ -215,7 +285,10 @@ fun ProxyChainScreen(
     hopLabels: Map<String, String>,
     onBackClick: () -> Unit,
     onSave: (String, List<String>) -> Boolean,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    connectionAction: (() -> Unit)?,
+    connected: Boolean,
+    connectionBusy: Boolean,
 ) {
     var remarks by rememberSaveable { mutableStateOf(initialRemarks) }
     var isRemarksError by rememberSaveable { mutableStateOf(false) }
@@ -245,7 +318,7 @@ fun ProxyChainScreen(
         contentWindowInsets = WindowInsets(0),
         topBar = {
             AppTopBar(
-                title = EConfigType.PROXYCHAIN.toString(),
+                title = if (connectionAction != null) stringResource(R.string.relay_multihop_title) else EConfigType.PROXYCHAIN.toString(),
                 onBackClick = onBackClick,
                 actions = {
                     if (showDelete) {
@@ -253,7 +326,7 @@ fun ProxyChainScreen(
                             Icon(painterResource(R.drawable.ic_delete_24dp), contentDescription = stringResource(R.string.acc_delete))
                         }
                     }
-                    IconButton(onClick = {
+                    IconButton(enabled = connectionAction == null || (!connected && !connectionBusy), onClick = {
                         val remarksErr = remarks.isBlank()
                         isRemarksError = remarksErr
 
@@ -306,6 +379,16 @@ fun ProxyChainScreen(
                     style = MaterialTheme.typography.bodyLarge,
                     modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp)
                 )
+            }
+
+            if (connectionAction != null) item {
+                TextButton(
+                    onClick = connectionAction,
+                    enabled = !connectionBusy,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                ) {
+                    Text(stringResource(if (connected) R.string.glass_disconnect else R.string.glass_connect))
+                }
             }
 
             itemsIndexed(items = members, key = { index, _ -> memberKeys[index] }) { index, member ->

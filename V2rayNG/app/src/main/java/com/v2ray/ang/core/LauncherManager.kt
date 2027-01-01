@@ -24,6 +24,22 @@ import com.v2ray.ang.util.Utils
 import java.util.UUID
 
 object LauncherManager {
+    internal const val MULTIHOP_GUID_EXTRA = "relay_multihop_guid"
+
+    internal fun startMultihop(context: Context, guid: String): Boolean {
+        if (!SettingsManager.isVpnMode() || SettingsManager.isRootMode() || VpnPause.current() != null ||
+            VpnService.prepare(context) != null || MmkvManager.decodeServerConfig(guid)?.strictChainGuids == null
+        ) return false
+        return runCatching { startContextService(context, multihopGuid = guid); true }.getOrElse {
+            LogUtil.w(AppConfig.TAG, "Unable to start manual Multihop VPN", it)
+            false
+        }
+    }
+
+    internal fun stopMultihop(context: Context, session: com.v2ray.ang.dto.VpnSession) {
+        MessageHelper.sendMsg2Service(context, AppConfig.MSG_MULTIHOP_STOP, session)
+    }
+
     internal const val PROFILE_AUTO_TOKEN_EXTRA = "relay_profile_auto_token"
     internal const val PROFILE_STOP_TOKEN_EXTRA = "profile_stop_token"
 
@@ -138,11 +154,13 @@ object LauncherManager {
     }
 
     @Throws(Exception::class)
-    private fun startContextService(context: Context, stopToken: String? = null, pause: VpnPauseState? = null, autoToken: String? = null) {
+    private fun startContextService(context: Context, stopToken: String? = null, pause: VpnPauseState? = null, autoToken: String? = null,
+        multihopGuid: String? = null,
+    ) {
         // Note: isRunning check is removed here to avoid loading Native libraries in the UI process.
         // The check is performed in CoreServiceManager when the service starts in the daemon process.
 
-        val guid = pause?.server ?: MmkvManager.getSelectServer()
+        val guid = multihopGuid ?: pause?.server ?: MmkvManager.getSelectServer()
             ?: run {
                 LogUtil.e(AppConfig.TAG, "LauncherManager: No server selected")
                 error(context.getString(R.string.app_tile_first_use))
@@ -196,6 +214,7 @@ object LauncherManager {
         if (stopToken != null) intent.putExtra(PROFILE_STOP_TOKEN_EXTRA, stopToken)
         if (autoToken != null) intent.putExtra(PROFILE_AUTO_TOKEN_EXTRA, autoToken)
         if (pause != null) intent.putExtra(VpnPause.EXTRA_TOKEN, pause.token)
+        if (multihopGuid != null) intent.putExtra(MULTIHOP_GUID_EXTRA, multihopGuid)
 
         try {
             ContextCompat.startForegroundService(context, intent)

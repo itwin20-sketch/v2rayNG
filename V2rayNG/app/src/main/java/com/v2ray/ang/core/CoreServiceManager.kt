@@ -223,7 +223,7 @@ object CoreServiceManager {
      * `registerReceiver(Context, BroadcastReceiver, IntentFilter, int)`.
      * Starts the V2Ray core service.
      */
-    fun startCoreLoop(vpnInterface: ParcelFileDescriptor?): Boolean {
+    fun startCoreLoop(vpnInterface: ParcelFileDescriptor?, multihopGuid: String? = null): Boolean {
         if (isRunning() || pendingCoreStop() != null) {
             LogUtil.w(AppConfig.TAG, "StartCore-Manager: Core is running or still shutting down")
             return false
@@ -236,7 +236,7 @@ object CoreServiceManager {
         }
 
         try {
-            doStartCoreLoop(service, vpnInterface)
+            doStartCoreLoop(service, vpnInterface, multihopGuid)
             return true
         } catch (e: Exception) {
             val message = e.message?.takeUnless { it.isBlank() } ?: e.javaClass.simpleName
@@ -248,7 +248,7 @@ object CoreServiceManager {
     }
 
     @Throws(Exception::class)
-    private fun doStartCoreLoop(service: Service, vpnInterface: ParcelFileDescriptor?) {
+    private fun doStartCoreLoop(service: Service, vpnInterface: ParcelFileDescriptor?, multihopGuid: String?) {
         val mFilter = IntentFilter(AppConfig.BROADCAST_ACTION_SERVICE)
         mFilter.addAction(Intent.ACTION_SCREEN_ON)
         mFilter.addAction(Intent.ACTION_SCREEN_OFF)
@@ -261,7 +261,7 @@ object CoreServiceManager {
                 ContextCompat.RECEIVER_NOT_EXPORTED)
             doctorOwner = WeakReference(service)
         }
-        launchCore(service, vpnInterface)
+        launchCore(service, vpnInterface, target = multihopGuid)
         startNetworkMonitor(service)
     }
 
@@ -1077,6 +1077,18 @@ object CoreServiceManager {
 
                 AppConfig.MSG_STATE_START -> {
                     // nothing to do
+                }
+
+                AppConfig.MSG_MULTIHOP_STOP -> {
+                    val service = serviceControl.getService() as? VpnService ?: return
+                    val requested = androidx.core.content.IntentCompat.getSerializableExtra(intent, "content", VpnSession::class.java)
+                    if (requested?.permitsMultihopStop(
+                            runningSession, currentProfileGuid, currentConfig?.strictChainGuids != null,
+                        ) != true
+                    ) return
+                    restartJob?.cancel()
+                    VpnPause.cancel(service)
+                    serviceControl.stopService()
                 }
 
                 AppConfig.MSG_STATE_STOP -> {
