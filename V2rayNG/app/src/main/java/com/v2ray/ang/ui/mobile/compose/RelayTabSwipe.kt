@@ -1,5 +1,7 @@
 package com.v2ray.ang.ui.mobile.compose
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.WindowInsets
@@ -11,6 +13,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -49,13 +52,18 @@ internal fun Modifier.relayTabSwipe(
     val left = max(edge, WindowInsets.systemGestures.getLeft(density, layout).toFloat())
     val right = max(edge, WindowInsets.systemGestures.getRight(density, layout).toFloat())
     val bottom = max(edge, WindowInsets.systemGestures.getBottom(density).toFloat())
+    val travel = with(density) { 24.dp.toPx() }
+    var dragOffset by remember { mutableFloatStateOf(0f) }
+    val translation by animateFloatAsState(
+        dragOffset, tween(if (dragOffset == 0f) 150 else 0), label = "tab swipe",
+    )
     var originX by remember { mutableFloatStateOf(0f) }
     var originY by remember { mutableFloatStateOf(0f) }
     val action by rememberUpdatedState(onStep)
     return onGloballyPositioned {
         originX = it.positionInWindow().x
         originY = it.positionInWindow().y
-    }.pointerInput(view, left, right, bottom, threshold, layout, priority) {
+    }.pointerInput(view, left, right, bottom, threshold, layout, priority, travel) {
         val pass = if (priority) PointerEventPass.Initial else PointerEventPass.Main
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = pass)
@@ -64,26 +72,33 @@ internal fun Modifier.relayTabSwipe(
                 return@awaitEachGesture
             }
             var horizontal = false
-            while (true) {
-                val event = awaitPointerEvent(pass)
-                val point = event.changes.singleOrNull { it.id == down.id } ?: break
-                if (event.changes.count { it.pressed } > 1 || point.isConsumed) break
-                val delta = point.position - down.position
-                if (!horizontal && abs(delta.y) >= viewConfiguration.touchSlop &&
-                    abs(delta.x) <= abs(delta.y) * 1.25f
-                ) break
-                if (!horizontal && abs(delta.x) >= viewConfiguration.touchSlop &&
-                    abs(delta.x) > abs(delta.y) * 1.25f
-                ) horizontal = true
-                if (horizontal) point.consume()
-                if (!point.pressed) {
+            try {
+                while (true) {
+                    val event = awaitPointerEvent(pass)
+                    val point = event.changes.singleOrNull { it.id == down.id } ?: break
+                    if (event.changes.count { it.pressed } > 1 || point.isConsumed) break
+                    val delta = point.position - down.position
+                    if (!horizontal && abs(delta.y) >= viewConfiguration.touchSlop &&
+                        abs(delta.x) <= abs(delta.y) * 1.25f
+                    ) break
+                    if (!horizontal && abs(delta.x) >= viewConfiguration.touchSlop &&
+                        abs(delta.x) > abs(delta.y) * 1.25f
+                    ) horizontal = true
                     if (horizontal) {
-                        val step = relaySwipeStep(delta.x, delta.y, threshold, layout == LayoutDirection.Rtl)
-                        if (step != 0) action(step)
+                        point.consume()
+                        dragOffset = (delta.x * 0.24f).coerceIn(-travel, travel)
                     }
-                    break
+                    if (!point.pressed) {
+                        if (horizontal) {
+                            val step = relaySwipeStep(delta.x, delta.y, threshold, layout == LayoutDirection.Rtl)
+                            if (step != 0) action(step)
+                        }
+                        break
+                    }
                 }
+            } finally {
+                dragOffset = 0f
             }
         }
-    }
+    }.graphicsLayer { translationX = translation }
 }
