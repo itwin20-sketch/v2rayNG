@@ -1183,10 +1183,7 @@ private fun GlassBrowserServerRow(
                     }
                 }
                 if (policy.sortByReliability) {
-                    if (palette.modern) Text(listOf(row.remarks, row.typeDescription, row.statistics)
-                .filter(String::isNotBlank).joinToString("\n"), Modifier.padding(14.dp),
-                color = palette.secondary, style = MaterialTheme.typography.bodySmall)
-            Text(candidate.score?.let { stringResource(R.string.relay_score_value, it) } ?: "—",
+                    Text(candidate.score?.let { stringResource(R.string.relay_score_value, it) } ?: "—",
                         color = palette.secondary, style = MaterialTheme.typography.labelSmall,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
