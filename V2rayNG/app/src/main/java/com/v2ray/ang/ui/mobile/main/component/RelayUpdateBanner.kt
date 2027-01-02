@@ -9,6 +9,7 @@ import android.text.format.DateUtils
 import java.text.NumberFormat
 import com.v2ray.ang.vm.RelayDownloadPhase
 import com.v2ray.ang.vm.relayDownloadPhase
+import com.v2ray.ang.ui.mobile.compose.glassSurface
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -88,7 +89,7 @@ internal fun RelayUpdateBanner(palette: GlassPalette, model: CheckUpdateViewMode
     RelayInstallAction(model) { install, installError ->
         Column(
             Modifier.fillMaxWidth().clip(GlassCardShape)
-                .background(Brush.linearGradient(listOf(glow, palette.surfaceTop, palette.surfaceBottom)))
+                .then(if (palette.liquidOpacity != null) Modifier.glassSurface(palette, GlassCardShape) else Modifier.background(Brush.linearGradient(listOf(glow, palette.surfaceTop, palette.surfaceBottom))))
                 .padding(start = 12.dp, end = 8.dp, top = 4.dp, bottom = 6.dp),
             verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {

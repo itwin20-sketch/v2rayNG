@@ -338,7 +338,7 @@ fun SubSettingScreen(
                                 handle.padding(9.dp), tint = palette.secondary)
                         }
                         }
-                        DropdownMenu(showCardActions, onDismissRequest = { showCardActions = false }, containerColor = palette.surfaceTop) {
+                        DropdownMenu(showCardActions, onDismissRequest = { showCardActions = false }, containerColor = if (palette.liquidOpacity != null) palette.surfaceTop.copy(alpha = .94f) else palette.surfaceTop) {
                             if (subscription.lastUpdated > 0) {
                                 DropdownMenuItem(enabled = false, onClick = {}, text = {
                                     Text(stringResource(R.string.relay_updated, Utils.formatTimestamp(subscription.lastUpdated)),

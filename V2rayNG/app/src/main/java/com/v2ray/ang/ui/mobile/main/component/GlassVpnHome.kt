@@ -332,7 +332,7 @@ internal fun GlassHomeNavigation(
                 .widthIn(max = 480.dp)
                 .fillMaxWidth()
                 .padding(start = 8.dp, end = 8.dp, top = 1.dp, bottom = 2.dp)
-                .then(if (palette.liquidOpacity != null) Modifier.glassSurface(palette, shape)
+                .then(if (palette.liquidOpacity != null) Modifier.glassSurface(palette, shape, com.v2ray.ang.ui.mobile.compose.GlassTokens.Navigation)
                     else Modifier.clip(shape).background(palette.navigationSurface).border(0.5.dp, palette.edgeShadow, shape)),
         ) {
             val density = LocalDensity.current

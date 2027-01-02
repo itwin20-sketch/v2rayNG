@@ -113,15 +113,16 @@ internal fun ModernHome(
                 else Text("00:00", color = palette.secondary)
                 Box(Modifier.size(196.dp).background(Brush.radialGradient(listOf(color.copy(alpha = .36f), Color.Transparent))),
                     contentAlignment = Alignment.Center) {
-                    Canvas(Modifier.size(142.dp).graphicsLayer { scaleX = scale; scaleY = scale }.clip(CircleShape)
+                    Canvas(Modifier.size(142.dp).graphicsLayer { scaleX = scale; scaleY = scale }.then(if (palette.liquidOpacity != null) Modifier.glassSurface(palette, CircleShape, GlassTokens.Lens)
+                            else Modifier.clip(CircleShape)
                         .background(Brush.linearGradient(listOf(Color.White.copy(alpha = .22f), color.copy(alpha = .25f), palette.surfaceBottom, color.copy(alpha = .18f))))
-                        .border(1.dp, Brush.linearGradient(listOf(color, color.copy(alpha = .12f), color)), CircleShape)
+                        .border(1.dp, Brush.linearGradient(listOf(color, color.copy(alpha = .12f), color)), CircleShape))
                         .semantics { contentDescription = action }
                         .clickable(enabled = state.connectionTransition == null, role = Role.Button) {
                             relayHaptic(view)
                             onAction(MainAction.ToggleService)
                         }) {
-                            drawCircle(color.copy(alpha = .22f), size.minDimension * .43f,
+                            if (palette.liquidOpacity == null) drawCircle(color.copy(alpha = .22f), size.minDimension * .43f,
                                 style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
                             drawPowerSymbol(color, 26.dp.toPx(), 4.dp.toPx())
                         }
@@ -140,9 +141,9 @@ internal fun ModernHome(
                             2 -> selectors
                             else -> more
                         }
-                        Column(Modifier.weight(1f).heightIn(min = 68.dp).glassSurface(palette, GlassCardShape)
+                        Column(Modifier.weight(1f).heightIn(min = 68.dp).glassSurface(if (active && palette.liquidOpacity != null) palette.copy(edgeShadow = palette.accent) else palette, GlassCardShape)
                             .then(if (active) Modifier.background(palette.accent.copy(alpha = .14f))
-                                .border(1.dp, palette.accent, GlassCardShape) else Modifier)
+                                .then(if (palette.liquidOpacity == null) Modifier.border(1.dp, palette.accent, GlassCardShape) else Modifier) else Modifier)
                             .clickable(role = Role.Button) {
                             relayHaptic(view)
                             when (index) {
@@ -201,7 +202,9 @@ internal fun ModernHome(
         }
         RelayNavigation(MainSection.Home, LocalDarkTheme.current, navigate)
     }
-    if (more) ModalBottomSheet(onDismissRequest = { more = false }, containerColor = palette.surfaceTop) {
+    if (more) ModalBottomSheet(onDismissRequest = { more = false },
+        modifier = if (palette.liquidOpacity != null) Modifier.glassSurface(palette, BottomSheetDefaults.ExpandedShape, GlassTokens.Overlay) else Modifier,
+        containerColor = if (palette.liquidOpacity != null) Color.Transparent else palette.surfaceTop) {
         val actions = listOf(MainDestination.Diagnostics, MainDestination.PerAppProxy, MainDestination.CheckUpdate)
         DropdownMenuItem(text = { Text(stringResource(R.string.glass_home_statistics)) },
             leadingIcon = { Icon(painterResource(R.drawable.ic_relay_ping), null, tint = palette.accent) },

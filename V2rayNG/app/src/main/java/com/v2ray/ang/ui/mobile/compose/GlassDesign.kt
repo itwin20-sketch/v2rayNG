@@ -125,12 +125,13 @@ internal fun styledGlassPalette(dark: Boolean, style: RelayStyle, accent: RelayA
     val black = style == RelayStyle.Amoled && dark
     if (style == RelayStyle.Liquid) return base.copy(
         backdropTop = Color(if (dark) 0xFF0A111A else 0xFFEDF4FC),
-        backdropBottom = Color(if (dark) 0xFF23394C else 0xFFC9DCED),
-        surfaceTop = Color(if (dark) 0xFF334958 else 0xFFFFFFFF),
+        backdropBottom = Color(if (dark) 0xFF080C18 else 0xFFE7F0FA),
+        surfaceTop = Color(if (dark) 0xFF071329 else 0xFFFFFFFF),
         surfaceBottom = Color(if (dark) 0xFF121D2B else 0xFFDCE8F2),
         edgeShadow = Color(if (dark) 0xFF7998AB else 0xFF829CB1),
         navigationSurface = Color(if (dark) 0xFF152331 else 0xFFE1EBF4),
         styled = true,
+        secondary = if (dark) Color(0xffc7d2e7) else Color(0xff37465c),
         liquidOpacity = relayOpacity(opacity) / 100f,
     )
     val liquid = false
@@ -161,34 +162,16 @@ internal fun rememberReducedGlassEffects(): Boolean {
 }
 
 internal fun Modifier.glassBackdrop(palette: GlassPalette, reducedEffects: Boolean): Modifier =
-    if (reducedEffects) background(palette.backdropTop)
-    else if (palette.modern && palette.liquidOpacity != null) {
-        background(Brush.verticalGradient(listOf(palette.backdropTop,
-            Color(0x223962CB).compositeOver(palette.backdropTop),
-            palette.accent.copy(alpha = .13f).compositeOver(palette.backdropBottom), palette.backdropBottom)))
-            .background(Brush.radialGradient(listOf(Color(0x303AA8EB), Color.Transparent)))
-    }
+    if (palette.liquidOpacity != null) this
+    else if (reducedEffects) background(palette.backdropTop)
     else background(Brush.verticalGradient(listOf(palette.backdropTop, palette.backdropBottom)))
 
 internal fun Modifier.glassSurface(
     palette: GlassPalette,
     shape: Shape = CircleShape,
+    role: GlassTokens = GlassTokens.Panel,
 ): Modifier {
-    val opacity = palette.liquidOpacity
-    if (opacity != null) {
-        return clip(shape)
-            .background(Brush.linearGradient(listOf(
-                if (palette.modern) Color.White.copy(alpha = .10f).compositeOver(palette.liquidFill(palette.surfaceTop))
-                else palette.liquidFill(palette.surfaceTop),
-                palette.liquidFill(palette.surfaceBottom),
-                palette.liquidFill(palette.surfaceTop, 0.76f),
-            )))
-            .border(if (palette.modern) .5.dp else 1.dp, Brush.linearGradient(listOf(
-                palette.edgeShadow,
-                palette.edgeShadow.copy(alpha = 0.18f + opacity * 0.35f),
-                palette.edgeShadow.copy(alpha = 0.40f + opacity * 0.50f),
-            )), shape)
-    }
+    if (palette.liquidOpacity != null) return liquidSurface(palette, shape, role)
     return clip(shape)
     .then(if (palette.styled) Modifier.background(Brush.verticalGradient(listOf(palette.surfaceTop, palette.surfaceBottom)))
         else Modifier.background(palette.surfaceTop))

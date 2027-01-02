@@ -140,7 +140,7 @@ internal fun RelayCatalogDock(
     val tabGestures = relayGesturesEnabled()
     Column(Modifier.fillMaxWidth().then(if (preview) Modifier else relayNoticeClearance())
         .relayTabSwipe(!preview && tabGestures) { step -> if (step > 0) onNavigate(MainSection.Subscriptions) else if (com.v2ray.ang.ui.mobile.compose.RelayInterface.modern) onNavigate(MainSection.Home) }
-        .background(palette.navigationSurface), horizontalAlignment = Alignment.CenterHorizontally) {
+        .background(if (palette.liquidOpacity != null) Color.Transparent else palette.navigationSurface), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(
             Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)
                 .height(IntrinsicSize.Min),

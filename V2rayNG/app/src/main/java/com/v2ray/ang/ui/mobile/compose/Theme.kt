@@ -189,7 +189,8 @@ fun AppTheme(
                 surfaceBottom = palette.materialSurface(palette.surfaceBottom),
             ))
         }
-        base.copy(primary = accent.readableColor(darkTheme), surfaceTint = accent.color(darkTheme))
+        base.copy(primary = accent.readableColor(darkTheme), surfaceTint = accent.color(darkTheme),
+            background = if (style == RelayStyle.Liquid) Color.Transparent else base.background)
     }
     val view = LocalView.current
     if (!view.isInEditMode) {
@@ -221,7 +222,7 @@ fun AppTheme(
             } else MaterialTheme.typography
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
-                content()
+                LiquidGlassHost(style == RelayStyle.Liquid, darkTheme, accent.readableColor(darkTheme), content)
                 if (showNotices) AppNotificationBridge(noticeClearance)
             }
         }

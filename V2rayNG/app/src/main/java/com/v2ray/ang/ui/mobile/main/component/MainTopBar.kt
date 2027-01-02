@@ -95,7 +95,7 @@ internal fun MainTopBar(
                     expanded = showImportMenu,
                     onDismissRequest = { showImportMenu = false },
                     scrollState = importMenuScrollState,
-                    containerColor = palette.surfaceTop,
+                    containerColor = if (palette.liquidOpacity != null) palette.surfaceTop.copy(alpha = .94f) else palette.surfaceTop,
                     shape = GlassCardShape,
                     shadowElevation = 3.dp,
                     modifier = Modifier
@@ -124,7 +124,7 @@ internal fun MainTopBar(
                     expanded = showMenu,
                     onDismissRequest = { showMenu = false },
                     scrollState = moreMenuScrollState,
-                    containerColor = palette.surfaceTop,
+                    containerColor = if (palette.liquidOpacity != null) palette.surfaceTop.copy(alpha = .94f) else palette.surfaceTop,
                     shape = GlassCardShape,
                     shadowElevation = 3.dp,
                     modifier = Modifier

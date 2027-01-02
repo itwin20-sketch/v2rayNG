@@ -1115,7 +1115,7 @@ private fun GlassBrowserServerRow(
             Modifier.fillMaxWidth().then(
                 if (palette.liquidOpacity != null) Modifier.glassSurface(
                     if (connected || selected) palette.copy(edgeShadow = palette.accent, surfaceTop = androidx.compose.ui.graphics.lerp(palette.surfaceTop, palette.accent, 0.18f)) else palette,
-                    GlassCardShape,
+                    GlassCardShape, com.v2ray.ang.ui.mobile.compose.GlassTokens.Row,
                 ) else Modifier.clip(GlassCardShape).background(rowSurface),
             )
                 .then(if (connected) Modifier
@@ -1258,7 +1258,7 @@ private fun GlassBrowserServerRow(
             }
         }
         DropdownMenu(expanded, onDismissRequest = { expanded = false }, shape = GlassCardShape,
-            containerColor = palette.surfaceTop, shadowElevation = 3.dp) {
+            containerColor = if (palette.liquidOpacity != null) palette.surfaceTop.copy(alpha = .94f) else palette.surfaceTop, shadowElevation = 3.dp) {
             if (palette.modern) Text(listOf(row.remarks, row.typeDescription, row.statistics)
                 .filter(String::isNotBlank).joinToString("\n"), Modifier.padding(14.dp),
                 color = palette.secondary, style = MaterialTheme.typography.bodySmall)
