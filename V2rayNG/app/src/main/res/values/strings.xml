@@ -848,6 +848,8 @@
     <string name="relay_home_tab">Home</string>
     <string name="relay_selectors">Selectors</string>
     <string name="selector_social">Social networks</string>
+    <string name="selector_help">Selector help</string>
+    <string name="selector_all_configured">All configured groups</string>
     <string name="selector_direct">Direct · outside VPN</string>
     <string name="selector_choose">Search VLESS TCP TLS/Reality</string>
     <string name="selector_missing">Server unavailable · blocked</string>

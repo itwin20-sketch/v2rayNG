@@ -1,5 +1,6 @@
 package com.v2ray.ang.ui
 
+import com.v2ray.ang.ui.mobile.compose.RelayBottomSheet
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -54,9 +55,7 @@ class VpnPauseActivity : BaseComponentActivity() {
             }
         }
 
-        ModalBottomSheet(onDismissRequest = { finish() }, sheetState = sheet,
-            containerColor = palette.surfaceTop.copy(alpha = 0.98f),
-            contentColor = palette.foreground,
+        RelayBottomSheet(palette, onDismissRequest = { finish() }, sheetState = sheet,
             dragHandle = {
                 Box(Modifier.padding(top = 8.dp, bottom = 6.dp).size(28.dp, 3.dp)
                     .background(palette.secondary.copy(alpha = 0.55f), CircleShape))

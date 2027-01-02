@@ -848,6 +848,8 @@
     <string name="relay_home_tab">Главная</string>
     <string name="relay_selectors">Селекторы</string>
     <string name="selector_social">Социальные сети</string>
+    <string name="selector_help">Справка по селекторам</string>
+    <string name="selector_all_configured">Все настроенные группы</string>
     <string name="selector_direct">Напрямую · вне VPN</string>
     <string name="selector_choose">Поиск VLESS TCP TLS/Reality</string>
     <string name="selector_missing">Сервер недоступен · заблокировано</string>

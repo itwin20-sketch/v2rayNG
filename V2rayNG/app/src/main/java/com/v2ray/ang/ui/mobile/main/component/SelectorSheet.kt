@@ -8,7 +8,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -53,21 +53,45 @@ internal fun SelectorSheet(palette: GlassPalette, dismiss: () -> Unit) {
         AppConfig.TAG_DIRECT -> direct
         else -> servers?.let { it[id] ?: missing } ?: "…"
     }
-    ModalBottomSheet(onDismissRequest = dismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        modifier = if (palette.liquidOpacity != null) Modifier.glassSurface(palette, BottomSheetDefaults.ExpandedShape, GlassTokens.Overlay) else Modifier,
-        containerColor = if (palette.liquidOpacity != null) Color.Transparent else palette.surfaceTop,
-        contentColor = palette.foreground) {
+    var help by remember { mutableStateOf(false) }
+    if (help) AlertDialog(
+        onDismissRequest = { help = false },
+        title = { Text(stringResource(R.string.relay_selectors)) },
+        text = { Text(stringResource(R.string.selector_info)) },
+        confirmButton = { TextButton(onClick = { help = false }) { Text(stringResource(android.R.string.ok)) } },
+    )
+    RelayBottomSheet(palette, onDismissRequest = dismiss) {
         val current = editing
         if (failed) Text(stringResource(R.string.selector_failed), Modifier.padding(horizontal = 16.dp))
         if (current == null) {
             LazyColumn(Modifier.fillMaxWidth().padding(horizontal = 18.dp)) {
                 item {
-                    Text(stringResource(R.string.relay_selectors), style = MaterialTheme.typography.titleLarge)
-                    Text(stringResource(R.string.selector_info), style = MaterialTheme.typography.bodySmall, color = palette.secondary)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(R.string.relay_selectors), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                        IconButton(onClick = { help = true }) {
+                            Icon(painterResource(android.R.drawable.ic_menu_info_details),
+                                stringResource(R.string.selector_help), tint = palette.accent)
+                        }
+                    }
+                    val configured = groups.filter { it.outboundTag.isNotBlank() }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(R.string.selector_all_configured), Modifier.weight(1f))
+                        Switch(configured.isNotEmpty() && configured.all { it.enabled }, { enabled ->
+                            save(groups.map { group -> group.copy(enabled = enabled && group.outboundTag.isNotBlank()) })
+                        }, enabled = configured.isNotEmpty())
+                    }
                 }
                 items(groups, key = { it.id }) { group ->
                     Row(Modifier.fillMaxWidth().clickable { editing = group }.padding(vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically) {
+                        val icon = when (group.id) {
+                            "YouTube" -> android.R.drawable.ic_media_play
+                            "AI" -> android.R.drawable.ic_menu_search
+                            "Telegram" -> android.R.drawable.ic_menu_send
+                            "Social" -> android.R.drawable.ic_menu_share
+                            else -> R.drawable.ic_per_apps_24dp
+                        }
+                        Icon(painterResource(icon), null, Modifier.padding(end = 12.dp).size(20.dp), tint = palette.accent)
                         Column(Modifier.weight(1f)) {
                             Text(title(group))
                             Text(label(group.outboundTag), maxLines = 1, overflow = TextOverflow.Ellipsis,

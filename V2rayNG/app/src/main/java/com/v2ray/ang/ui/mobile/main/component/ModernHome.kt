@@ -194,17 +194,17 @@ internal fun ModernHome(
         }
         RelayNavigation(MainSection.Home, LocalDarkTheme.current, navigate)
     }
-    if (more) ModalBottomSheet(onDismissRequest = { more = false },
-        modifier = if (palette.liquidOpacity != null) Modifier.glassSurface(palette, BottomSheetDefaults.ExpandedShape, GlassTokens.Overlay) else Modifier,
-        containerColor = if (palette.liquidOpacity != null) Color.Transparent else palette.surfaceTop) {
-        val actions = listOf(MainDestination.Diagnostics, MainDestination.PerAppProxy, MainDestination.CheckUpdate)
-        DropdownMenuItem(text = { Text(stringResource(R.string.glass_home_statistics)) },
-            leadingIcon = { Icon(painterResource(R.drawable.ic_relay_ping), null, tint = palette.accent) },
-            onClick = { more = false; details() })
-        actions.forEach { destination ->
-            DropdownMenuItem(text = { Text(stringResource(destination.labelRes)) },
-                leadingIcon = { Icon(painterResource(destination.iconRes), null, tint = palette.accent) },
-                onClick = { more = false; open(destination) })
+    if (more) RelayBottomSheet(palette, onDismissRequest = { more = false }) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+            val actions = listOf(MainDestination.Diagnostics, MainDestination.PerAppProxy, MainDestination.CheckUpdate)
+            DropdownMenuItem(text = { Text(stringResource(R.string.glass_home_statistics)) },
+                leadingIcon = { Icon(painterResource(R.drawable.ic_relay_ping), null, tint = palette.accent) },
+                onClick = { more = false; details() })
+            actions.forEach { destination ->
+                DropdownMenuItem(text = { Text(stringResource(destination.labelRes)) },
+                    leadingIcon = { Icon(painterResource(destination.iconRes), null, tint = palette.accent) },
+                    onClick = { more = false; open(destination) })
+            }
         }
     }
 }
