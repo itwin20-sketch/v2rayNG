@@ -107,9 +107,11 @@ internal fun Modifier.liquidSurface(palette: GlassPalette, shape: Shape, role: G
     val alpha = role.tint(requireNotNull(palette.liquidOpacity))
     val dark = palette.backdropTop.luminance() < .5f
     val edge = if (dark) Color.White else Color(0xff244067)
-    val outline = remember(edge, palette.edgeShadow) {
+    val outline = remember(edge, palette.edgeShadow, role, palette.accent) {
         val rim = if (palette.edgeShadow == palette.accent) palette.accent else edge.copy(alpha = .21f)
-        Brush.linearGradient(listOf(rim, edge.copy(alpha = .055f), edge.copy(alpha = .12f)))
+        if (role == GlassTokens.Lens) Brush.linearGradient(listOf(
+            edge.copy(alpha = .58f), palette.accent.copy(alpha = .24f), edge.copy(alpha = .32f)
+        )) else Brush.linearGradient(listOf(rim, edge.copy(alpha = .055f), edge.copy(alpha = .12f)))
     }
     this.then(tracking).clip(shape).drawWithCache {
         val highlight = Brush.verticalGradient(listOf(Color.White.copy(alpha = .067f), Color.Transparent),
@@ -125,5 +127,5 @@ internal fun Modifier.liquidSurface(palette: GlassPalette, shape: Shape, role: G
             drawRect(tint)
             drawRect(highlight)
         }
-    }.border(.5.dp, outline, shape)
+    }.border(if (role == GlassTokens.Lens) 1.dp else .5.dp, outline, shape)
 }

@@ -302,7 +302,10 @@ fun SubSettingScreen(
                                     val remaining = usage.remainingBytes?.let {
                                         stringResource(R.string.relay_sub_traffic_remaining, Formatter.formatShortFileSize(context, it))
                                     }
-                                    val trafficLabel = listOfNotNull(remaining ?: used, quota).joinToString(" · ")
+                                    val trafficParts = listOfNotNull(remaining ?: used, quota)
+                                    val trafficLabel = if (palette.modern && palette.liquidOpacity != null)
+                                        trafficParts.joinToString("\n") { it.replace(' ', '\u00a0') }
+                                    else trafficParts.joinToString(" · ")
                                     if (trafficLabel.isNotEmpty()) Text(trafficLabel,
                                         color = palette.secondary, style = MaterialTheme.typography.labelMedium)
                                     if (usage.expire in 1..253402300799L) {

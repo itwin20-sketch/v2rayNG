@@ -13,7 +13,6 @@ import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.subscriptionDisplayName
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -83,22 +82,13 @@ internal fun ModernHome(
     }
     var selectors by rememberSaveable { mutableStateOf(false) }
     var more by rememberSaveable { mutableStateOf(false) }
-    BackHandler(selectors) { selectors = false }
+    if (selectors) SelectorSheet(palette) { selectors = false }
     Column(Modifier.fillMaxSize().statusBarsPadding().relayTabSwipe(relayGesturesEnabled() && !selectors) {
         if (it > 0) navigate(MainSection.Servers)
     }) {
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 10.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically)) {
-            if (selectors) {
-                TextButton(onClick = { selectors = false }) { Text("‹  " + stringResource(R.string.relay_home_tab)) }
-                Text(stringResource(R.string.relay_selectors), style = MaterialTheme.typography.headlineSmall)
-                Text(stringResource(R.string.relay_selectors_info), color = palette.secondary)
-                Column(Modifier.fillMaxWidth().glassSurface(palette, GlassCardShape)) {
-                    listOf("YouTube", "AI", stringResource(R.string.relay_games), stringResource(R.string.relay_custom_apps)).forEach {
-                        Text(it, Modifier.padding(16.dp), color = palette.foreground)
-                    }
-                }
-            } else {
+            run {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Image(painterResource(R.drawable.relay_logo), null, Modifier.size(34.dp))
@@ -141,7 +131,7 @@ internal fun ModernHome(
                             2 -> selectors
                             else -> more
                         }
-                        Column(Modifier.weight(1f).heightIn(min = 68.dp).glassSurface(if (active && palette.liquidOpacity != null) palette.copy(edgeShadow = palette.accent) else palette, GlassCardShape)
+                        Column(Modifier.weight(1f).heightIn(min = if (palette.liquidOpacity != null) 58.dp else 68.dp).glassSurface(if (active && palette.liquidOpacity != null) palette.copy(edgeShadow = palette.accent) else palette, GlassCardShape)
                             .then(if (active) Modifier.background(palette.accent.copy(alpha = .14f))
                                 .then(if (palette.liquidOpacity == null) Modifier.border(1.dp, palette.accent, GlassCardShape) else Modifier) else Modifier)
                             .clickable(role = Role.Button) {
@@ -153,7 +143,7 @@ internal fun ModernHome(
                                 else -> more = true
                             }
                         }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)) {
-                            Icon(painterResource(icon), null, tint = palette.accent, modifier = Modifier.size(22.dp))
+                            Icon(painterResource(icon), null, tint = palette.accent, modifier = Modifier.size(if (palette.liquidOpacity != null) 19.dp else 22.dp))
                             Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 2,
                                 textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = palette.foreground)
                         }
@@ -193,7 +183,9 @@ internal fun ModernHome(
                                     stringResource(if (it <= System.currentTimeMillis() / 1000) R.string.relay_sub_expired else R.string.relay_valid_until, date)
                                 }
                                 val summary = listOfNotNull(quota, expiry).joinToString(" · ")
-                                if (summary.isNotBlank()) Text(summary, color = palette.secondary, style = MaterialTheme.typography.labelMedium)
+                                if (palette.liquidOpacity != null) {
+                                    listOfNotNull(quota, expiry).forEach { Text(it.replace(' ', '\u00a0'), color = palette.secondary, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                                } else if (summary.isNotBlank()) Text(summary, color = palette.secondary, style = MaterialTheme.typography.labelMedium)
                             }
                         }
                     }

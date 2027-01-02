@@ -224,6 +224,10 @@ object CoreConfigManager {
 
         // User routing rules (policyGroupBalancerTags rewrites TAG_PROXY→balancer when main is POLICYGROUP).
         configureRouting(configContext, v2rayConfig, policyGroupBalancerTags)
+        val vpn = configContext.context as? android.net.VpnService
+        if (vpn != null && primaryResolvedOutbound.resolvedType == CoreResolvedType.NORMAL) {
+            Selectors.install(vpn, v2rayConfig)
+        }
         configureFakeDns(v2rayConfig)
         configureDns(configContext, v2rayConfig, policyGroupBalancerTags)
         configureLocalDns(configContext, v2rayConfig)

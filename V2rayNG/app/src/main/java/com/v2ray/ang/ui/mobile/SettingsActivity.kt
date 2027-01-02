@@ -571,7 +571,11 @@ internal fun SettingsScreen(
                 .verticalScrollbar(scrollState)
                 .verticalScroll(scrollState)
                 .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(if (com.v2ray.ang.ui.mobile.compose.RelayInterface.modern) 6.dp else 9.dp),
+            verticalArrangement = Arrangement.spacedBy(when {
+                !com.v2ray.ang.ui.mobile.compose.RelayInterface.modern -> 9.dp
+                category == RelaySettingsCategory.Personalization && glassPalette(LocalDarkTheme.current).liquidOpacity != null -> 3.dp
+                else -> 6.dp
+            }),
         ) {
             if (category == RelaySettingsCategory.Ping) {
                 var method by rememberMmkvString(AppConfig.PREF_PING_METHOD, "Real")
