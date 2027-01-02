@@ -842,4 +842,13 @@
     <string name="relay_multihop_share_probe">Поделиться отчётом</string>
     <string name="relay_multihop_probe_started">Проверка запущена. Перед экспортом подождите до минуты.</string>
     <string name="relay_multihop_probe_unavailable">Диагностика Multihop недоступна</string>
+    <string name="relay_interface_mode">Интерфейс</string>
+    <string name="relay_classic_ui">Классический</string>
+    <string name="relay_modern">Современный</string>
+    <string name="relay_home_tab">Главная</string>
+    <string name="relay_selectors">Селекторы</string>
+    <string name="relay_selectors_info">Маршрутизация по категориям появится позже. Сейчас эти категории неактивны.</string>
+    <string name="relay_games">Игры</string>
+    <string name="relay_custom_apps">Пользовательские приложения</string>
+    <string name="relay_more_actions">Ещё</string>
 </resources>

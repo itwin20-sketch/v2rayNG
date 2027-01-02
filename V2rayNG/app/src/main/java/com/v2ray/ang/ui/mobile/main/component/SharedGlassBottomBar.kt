@@ -139,7 +139,7 @@ internal fun RelayCatalogDock(
     }
     val tabGestures = relayGesturesEnabled()
     Column(Modifier.fillMaxWidth().then(if (preview) Modifier else relayNoticeClearance())
-        .relayTabSwipe(!preview && tabGestures) { step -> if (step > 0) onNavigate(MainSection.Subscriptions) }
+        .relayTabSwipe(!preview && tabGestures) { step -> if (step > 0) onNavigate(MainSection.Subscriptions) else if (com.v2ray.ang.ui.mobile.compose.RelayInterface.modern) onNavigate(MainSection.Home) }
         .background(palette.navigationSurface), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(
             Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)
@@ -213,7 +213,8 @@ private fun RelayDockIcon(
 
 @Composable
 internal fun RelayNavigation(section: MainSection, dark: Boolean, onNavigate: (MainSection) -> Unit) {
-    val sections = listOf(MainSection.Servers, MainSection.Subscriptions, MainSection.Settings)
+    val modern = com.v2ray.ang.ui.mobile.compose.RelayInterface.modern
+    val sections = listOfNotNull(MainSection.Home.takeIf { modern }, MainSection.Servers, MainSection.Subscriptions, MainSection.Settings)
     val index = sections.indexOf(section)
     val next = sections.getOrNull(index + 1).takeIf { index >= 0 }
     val previous = sections.getOrNull(index - 1)
@@ -225,6 +226,7 @@ internal fun RelayNavigation(section: MainSection, dark: Boolean, onNavigate: (M
     GlassHomeNavigation(
         section = section,
         dark = dark,
+        onHome = if (modern) ({ onNavigate(MainSection.Home) }) else null,
         onServers = { onNavigate(MainSection.Servers) },
         onSubscriptions = { onNavigate(MainSection.Subscriptions) },
         onSettings = { onNavigate(MainSection.Settings) },

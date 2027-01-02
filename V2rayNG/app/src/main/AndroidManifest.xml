@@ -115,8 +115,8 @@
             android:name="com.v2ray.ang.ui.mobile.main.LauncherAmoledR"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/relay_icon_amoled_r"
-            android:roundIcon="@mipmap/relay_icon_amoled_r"
+            android:icon="@mipmap/relay_launcher"
+            android:roundIcon="@mipmap/relay_launcher"
             android:targetActivity=".ui.mobile.main.MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -128,8 +128,8 @@
             android:name="com.v2ray.ang.ui.mobile.main.LauncherGlassR"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/relay_icon_glass_r"
-            android:roundIcon="@mipmap/relay_icon_glass_r"
+            android:icon="@mipmap/relay_launcher"
+            android:roundIcon="@mipmap/relay_launcher"
             android:targetActivity=".ui.mobile.main.MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -141,8 +141,8 @@
             android:name="com.v2ray.ang.ui.mobile.main.LauncherFrozenTwo"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/relay_icon_frozen_two"
-            android:roundIcon="@mipmap/relay_icon_frozen_two"
+            android:icon="@mipmap/relay_launcher"
+            android:roundIcon="@mipmap/relay_launcher"
             android:targetActivity=".ui.mobile.main.MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -154,8 +154,8 @@
             android:name="com.v2ray.ang.ui.mobile.main.LauncherFrozenOne"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/relay_icon_frozen_one"
-            android:roundIcon="@mipmap/relay_icon_frozen_one"
+            android:icon="@mipmap/relay_launcher"
+            android:roundIcon="@mipmap/relay_launcher"
             android:targetActivity=".ui.mobile.main.MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -193,8 +193,8 @@
             android:name="com.v2ray.ang.ui.mobile.main.LauncherIceCrystal"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/relay_icon_ice_crystal"
-            android:roundIcon="@mipmap/relay_icon_ice_crystal"
+            android:icon="@mipmap/relay_launcher"
+            android:roundIcon="@mipmap/relay_launcher"
             android:targetActivity=".ui.mobile.main.MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -206,8 +206,8 @@
             android:name="com.v2ray.ang.ui.mobile.main.LauncherCrystalTeal"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/relay_icon_crystal_teal"
-            android:roundIcon="@mipmap/relay_icon_crystal_teal"
+            android:icon="@mipmap/relay_launcher"
+            android:roundIcon="@mipmap/relay_launcher"
             android:targetActivity=".ui.mobile.main.MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

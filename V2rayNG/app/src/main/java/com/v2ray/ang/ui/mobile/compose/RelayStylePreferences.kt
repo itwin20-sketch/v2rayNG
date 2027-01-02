@@ -18,6 +18,7 @@ import com.v2ray.ang.R
 
 @Composable
 internal fun RelayStylePreferences() {
+    InterfacePicker()
     val style by ThemeManager.style.collectAsState()
     val opacity by ThemeManager.opacity.collectAsState()
     val dark = LocalDarkTheme.current

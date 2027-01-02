@@ -37,6 +37,7 @@ internal data class GlassPalette(
     val navigationSurface: Color,
     val styled: Boolean = false,
     val liquidOpacity: Float? = null,
+    val modern: Boolean = false,
 )
 
 private val lightGlass = GlassPalette(
@@ -95,8 +96,11 @@ internal enum class RelayAccent(val label: Int, val light: Long, val dark: Long,
 internal val LocalRelayAccent = androidx.compose.runtime.compositionLocalOf { RelayAccent.Lavender }
 
 @Composable
-internal fun glassPalette(dark: Boolean): GlassPalette =
-    styledGlassPalette(dark, LocalRelayStyle.current, LocalRelayAccent.current, LocalRelayOpacity.current)
+internal fun glassPalette(dark: Boolean): GlassPalette {
+    val base = styledGlassPalette(dark, LocalRelayStyle.current, LocalRelayAccent.current, LocalRelayOpacity.current)
+    if (!RelayInterface.modern) return base
+    return base.copy(modern = true, edgeShadow = base.edgeShadow.copy(alpha = .46f))
+}
 
 internal enum class RelayStyle(val label: Int) {
     Classic(R.string.relay_style_classic),
@@ -158,6 +162,11 @@ internal fun rememberReducedGlassEffects(): Boolean {
 
 internal fun Modifier.glassBackdrop(palette: GlassPalette, reducedEffects: Boolean): Modifier =
     if (reducedEffects) background(palette.backdropTop)
+    else if (palette.modern && palette.liquidOpacity != null) {
+        background(Brush.verticalGradient(listOf(palette.backdropTop,
+            palette.accent.copy(alpha = .12f).compositeOver(palette.backdropBottom), palette.backdropBottom)))
+            .background(Brush.radialGradient(listOf(Color(0x223AA8EB), Color.Transparent)))
+    }
     else background(Brush.verticalGradient(listOf(palette.backdropTop, palette.backdropBottom)))
 
 internal fun Modifier.glassSurface(
@@ -168,11 +177,12 @@ internal fun Modifier.glassSurface(
     if (opacity != null) {
         return clip(shape)
             .background(Brush.linearGradient(listOf(
-                palette.liquidFill(palette.surfaceTop),
+                if (palette.modern) Color.White.copy(alpha = .10f).compositeOver(palette.liquidFill(palette.surfaceTop))
+                else palette.liquidFill(palette.surfaceTop),
                 palette.liquidFill(palette.surfaceBottom),
                 palette.liquidFill(palette.surfaceTop, 0.76f),
             )))
-            .border(1.dp, Brush.linearGradient(listOf(
+            .border(if (palette.modern) .6.dp else 1.dp, Brush.linearGradient(listOf(
                 palette.edgeShadow,
                 palette.edgeShadow.copy(alpha = 0.18f + opacity * 0.35f),
                 palette.edgeShadow.copy(alpha = 0.40f + opacity * 0.50f),

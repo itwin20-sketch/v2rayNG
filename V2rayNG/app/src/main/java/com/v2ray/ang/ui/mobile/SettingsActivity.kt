@@ -158,6 +158,13 @@ class SettingsActivity : DockedSectionActivity() {
     override fun SectionContent() {
         var smartScreen by rememberSaveable { mutableStateOf(SmartConnectScreen.Home) }
         var category by rememberSaveable { mutableStateOf<RelaySettingsCategory?>(null) }
+        androidx.compose.runtime.LaunchedEffect(Unit) {
+            if (intent.getBooleanExtra("relay_open_smart", false)) {
+                intent.removeExtra("relay_open_smart")
+                category = RelaySettingsCategory.Smart
+                smartScreen = SmartConnectScreen.Home
+            }
+        }
         var target by rememberSaveable { mutableStateOf<Int?>(null) }
         var query by rememberSaveable { mutableStateOf("") }
         var showDiagnosticsTools by rememberSaveable { mutableStateOf(false) }

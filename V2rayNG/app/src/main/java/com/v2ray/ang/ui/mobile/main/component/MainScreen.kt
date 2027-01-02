@@ -28,6 +28,8 @@ internal fun MainScreen(
     requestedGroup: String?,
     groupRequest: Int,
     updateViewModel: CheckUpdateViewModel,
+    home: Boolean,
+    setHome: (Boolean) -> Unit,
 ) {
     val uiState by mainViewModel.uiState.collectAsStateWithLifecycle()
     val loading by mainViewModel.isLoading.collectAsStateWithLifecycle()
@@ -88,6 +90,7 @@ internal fun MainScreen(
     }
 
     GlassServerBrowser(
+        home = home, setHome = setHome,
         viewModel = mainViewModel,
         uiState = uiState,
         policy = serverPolicy,

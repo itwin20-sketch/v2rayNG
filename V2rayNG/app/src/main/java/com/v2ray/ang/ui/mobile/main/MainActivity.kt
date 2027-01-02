@@ -81,6 +81,7 @@ open class MainActivity : VpnConnectionActivity() {
     }
     private val profiles by profilesDelegate
     private var groupRequest by mutableIntStateOf(0)
+    private var home by mutableStateOf(true)
     private var requestedGroup by mutableStateOf<String?>(null)
 
     private val multihopLauncher =
@@ -166,7 +167,7 @@ open class MainActivity : VpnConnectionActivity() {
             }
         }
         MainScreen(
-            mainViewModel, onAction, onNavigate, requestedGroup, groupRequest, updateViewModel,
+            mainViewModel, onAction, onNavigate, requestedGroup, groupRequest, updateViewModel, home, { home = it },
         )
     }
 
@@ -266,6 +267,7 @@ open class MainActivity : VpnConnectionActivity() {
         val section = MainSection.entries.firstOrNull { it.name == intent.getStringExtra(MainSection.EXTRA) } ?: return
         when (section) {
             MainSection.Home, MainSection.Servers -> {
+                home = section == MainSection.Home
                 intent.getStringExtra(MainSection.GROUP_EXTRA)?.let {
                     requestedGroup = it
                     groupRequest++

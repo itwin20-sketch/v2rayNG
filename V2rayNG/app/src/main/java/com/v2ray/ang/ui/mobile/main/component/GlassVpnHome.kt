@@ -78,7 +78,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 
 @Composable
-private fun ConnectionDuration(startedAt: Long, palette: GlassPalette) {
+internal fun ConnectionDuration(startedAt: Long, palette: GlassPalette) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val elapsed by produceState(0L, startedAt, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -111,7 +111,7 @@ internal fun vpnStatusLabel(state: MainUiState, smart: SmartPhase?, verified: Bo
 }
 
 @Composable
-private fun vpnStatusColor(label: Int, palette: GlassPalette): Color =
+internal fun vpnStatusColor(label: Int, palette: GlassPalette): Color =
     when (label) {
         R.string.smart_recovering, R.string.smart_reserve, R.string.relay_sc_check_primary,
         R.string.smart_unstable -> Color(0xFFB88C32)
@@ -306,6 +306,7 @@ internal fun DrawScope.drawPowerSymbol(color: Color, radius: Float, strokeWidth:
 internal fun GlassHomeNavigation(
     section: MainSection,
     dark: Boolean,
+    onHome: (() -> Unit)?,
     onServers: () -> Unit,
     onSubscriptions: () -> Unit,
     onSettings: () -> Unit,
@@ -316,7 +317,8 @@ internal fun GlassHomeNavigation(
     val shape = GlassNavigationShape
     val labelStyle = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp)
     val textMeasurer = rememberTextMeasurer()
-    val items = listOf(
+    val items = listOfNotNull(
+        onHome?.let { GlassTab(R.drawable.ic_relay_power, stringResource(R.string.relay_home_tab), section == MainSection.Home, it) },
         GlassTab(R.drawable.ic_nav_servers_24dp, stringResource(R.string.glass_servers), section == MainSection.Servers, onServers),
         GlassTab(R.drawable.ic_subscriptions_24dp, stringResource(R.string.glass_subscriptions), section == MainSection.Subscriptions, onSubscriptions),
         GlassTab(MainDestination.Settings.iconRes, stringResource(R.string.title_settings), section == MainSection.Settings, onSettings),

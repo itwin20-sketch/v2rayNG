@@ -215,7 +215,10 @@ fun AppTheme(
         LocalRelayNoticeClearance provides reserveNoticeSpace
     ) {
         MaterialTheme(
-            colorScheme = colorScheme
+            colorScheme = colorScheme,
+            typography = if (RelayInterface.modern) MaterialTheme.typography.run {
+                copy(bodyLarge = bodyMedium, titleLarge = titleMedium, titleMedium = titleSmall)
+            } else MaterialTheme.typography
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
                 content()

@@ -842,4 +842,13 @@
     <string name="relay_multihop_share_probe">Share diagnostic report</string>
     <string name="relay_multihop_probe_started">Diagnostics started. Allow up to one minute before sharing.</string>
     <string name="relay_multihop_probe_unavailable">Multihop diagnostics unavailable</string>
+    <string name="relay_interface_mode">Interface</string>
+    <string name="relay_classic_ui">Classic</string>
+    <string name="relay_modern">Modern</string>
+    <string name="relay_home_tab">Home</string>
+    <string name="relay_selectors">Selectors</string>
+    <string name="relay_selectors_info">Routing options are planned. These categories are currently inactive.</string>
+    <string name="relay_games">Games</string>
+    <string name="relay_custom_apps">Custom apps</string>
+    <string name="relay_more_actions">More</string>
 </resources>

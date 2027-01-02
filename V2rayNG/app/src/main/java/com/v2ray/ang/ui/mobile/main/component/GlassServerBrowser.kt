@@ -205,6 +205,7 @@ internal fun catalogRowVerticalPadding(compact: Boolean): Int = if (compact) 0 e
 
 @Composable
 internal fun GlassServerBrowser(
+    home: Boolean, setHome: (Boolean) -> Unit,
     viewModel: MainViewModel,
     uiState: MainUiState,
     policy: ServerBrowserPolicy?,
@@ -222,6 +223,7 @@ internal fun GlassServerBrowser(
     onClear: (MainMoreMenuAction) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val modern = com.v2ray.ang.ui.mobile.compose.RelayInterface.modern
     val runningGuid = uiState.runningServerGuid.takeIf { uiState.isRunning }
     var locateActive by remember(runningGuid) { mutableStateOf(false) }
     var revealedGroup by remember(runningGuid) { mutableStateOf<String?>(null) }
@@ -549,6 +551,20 @@ internal fun GlassServerBrowser(
         modifier.fillMaxSize().imePadding(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        if (modern && home) {
+            ModernHome(uiState, selectedServer, subscriptions.firstOrNull {
+                it.id == selectedServer?.profile?.subscriptionId
+            }?.remarks, palette, updateViewModel, onAction, onConnectionDetails, { section ->
+                when (section) {
+                    MainSection.Servers -> setHome(false)
+                    MainSection.Subscriptions -> onNavigate(MainDestination.Subscriptions)
+                    MainSection.Settings -> onNavigate(MainDestination.Settings)
+                    else -> Unit
+                }
+            }, onNavigate)
+            return@Column
+        }
+        if (modern) androidx.activity.compose.BackHandler { setHome(true) }
         MainTopBar(
             palette = palette,
             isLoading = loading,
@@ -621,7 +637,7 @@ internal fun GlassServerBrowser(
         val listPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 8.dp)
         Column(
             Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(horizontal = 12.dp)
-                .relayTabSwipe(gestures) { step -> if (step > 0) onNavigate(MainDestination.Subscriptions) },
+                .relayTabSwipe(gestures) { step -> if (step > 0) onNavigate(MainDestination.Subscriptions) else if (modern) setHome(true) },
             verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
             val activeCountry = selectedServer?.let { currentPolicy.countries[it.guid] ?: it.countryFromLabel }
@@ -745,6 +761,7 @@ internal fun GlassServerBrowser(
             onPingMethod = { dialog = "ping-method" },
             onNavigate = { section ->
                 when (section) {
+                    MainSection.Home -> setHome(true)
                     MainSection.Subscriptions -> onNavigate(MainDestination.Subscriptions)
                     MainSection.Settings -> onNavigate(MainDestination.Settings)
                     else -> Unit
@@ -1115,7 +1132,7 @@ private fun GlassBrowserServerRow(
                 }
                 .combinedClickable(onLongClickLabel = stringResource(R.string.acc_more),
                     onLongClick = { expanded = true }, onClick = onSelect)
-                .heightIn(min = catalogRowHeight(compactDensity, policy.compact).dp)
+                .heightIn(min = catalogRowHeight(compactDensity || com.v2ray.ang.ui.mobile.compose.RelayInterface.modern, policy.compact).dp)
                 .padding(start = if (compactDensity) 5.dp else 7.dp, end = 2.dp,
                     top = catalogRowVerticalPadding(compactDensity).dp, bottom = catalogRowVerticalPadding(compactDensity).dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -1139,7 +1156,7 @@ private fun GlassBrowserServerRow(
                     .filter(String::isNotBlank).joinToString(" · ")
                 Text(details, color = palette.secondary, style = MaterialTheme.typography.labelSmall,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (!policy.compact && row.statistics.isNotBlank()) {
+                if (!policy.compact && !com.v2ray.ang.ui.mobile.compose.RelayInterface.modern && row.statistics.isNotBlank()) {
                     Text(row.statistics, color = palette.secondary, style = MaterialTheme.typography.bodySmall,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }

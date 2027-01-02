@@ -36,14 +36,8 @@ internal enum class RelayLauncherIcon(val label: Int, val artwork: Int) {
     Original(R.string.relay_icon_original, R.mipmap.relay_launcher),
     AquaGlass(R.string.relay_icon_aqua_glass, R.mipmap.relay_icon_aqua_glass),
     MonoWhite(R.string.relay_icon_mono_white, R.mipmap.relay_icon_mono_white),
-    AmoledR(R.string.relay_icon_amoled_r, R.mipmap.relay_icon_amoled_r),
-    GlassR(R.string.relay_icon_glass_r, R.mipmap.relay_icon_glass_r),
-    CrystalTeal(R.string.relay_icon_crystal_teal, R.mipmap.relay_icon_crystal_teal),
-    IceCrystal(R.string.relay_icon_ice_crystal, R.mipmap.relay_icon_ice_crystal),
     LiquidBlue(R.string.relay_icon_liquid_blue, R.mipmap.relay_icon_liquid_blue),
-    LiquidGold(R.string.relay_icon_liquid_gold, R.mipmap.relay_icon_liquid_gold),
-    FrozenOne(R.string.relay_icon_frozen_one, R.mipmap.relay_icon_frozen_one),
-    FrozenTwo(R.string.relay_icon_frozen_two, R.mipmap.relay_icon_frozen_two);
+    LiquidGold(R.string.relay_icon_liquid_gold, R.mipmap.relay_icon_liquid_gold);
 
     val alias: String get() = "com.v2ray.ang.ui.mobile.main.Launcher$name"
 
@@ -65,7 +59,7 @@ internal fun verifiedLauncherIcon(
 internal class LauncherIconSettings(private val context: Context) {
     private val manager = context.packageManager
     // Keep retired aliases as migration bridges for Android's persisted component overrides.
-    private val retired = listOf("Orbit", "Neon", "Titanium", "MonoSilver").map {
+    private val retired = listOf("Orbit", "Neon", "Titanium", "MonoSilver", "AmoledR", "GlassR", "CrystalTeal", "IceCrystal", "FrozenOne", "FrozenTwo").map {
         ComponentName(context.packageName, "com.v2ray.ang.ui.mobile.main.Launcher$it")
     }
 
