@@ -851,4 +851,5 @@
     <string name="relay_games">Игры</string>
     <string name="relay_custom_apps">Пользовательские приложения</string>
     <string name="relay_more_actions">Ещё</string>
+    <string name="relay_valid_until">До %1$s</string>
 </resources>

@@ -6,6 +6,7 @@ import com.v2ray.ang.ui.mobile.compose.SettingsListItem
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import android.content.Intent
+import androidx.compose.ui.draw.rotate
 import android.os.Bundle
 import androidx.activity.viewModels
 import androidx.annotation.StringRes
@@ -258,6 +259,7 @@ fun SubSettingScreen(
             items(items = subscriptions, key = { it.guid }) { cache ->
                 ReorderableItem(reorderableState, key = cache.guid) { isDragging ->
                     val handle = reorderableDragHandle()
+                    var expandedUsage by remember(cache.guid) { mutableStateOf(false) }
                     val subscription = cache.subscription
                     val cardPalette = if (isDragging) palette.copy(edgeShadow = palette.accent) else palette
                     var showCardActions by remember { mutableStateOf(false) }
@@ -273,21 +275,23 @@ fun SubSettingScreen(
                                 onLongClickLabel = stringResource(R.string.acc_more),
                                 onLongClick = { showCardActions = true },
                             )
-                            .heightIn(min = 52.dp).padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                            .heightIn(min = if (palette.modern) 48.dp else 52.dp)
+                            .padding(start = 12.dp, end = 4.dp, top = if (palette.modern) 0.dp else 4.dp, bottom = if (palette.modern) 0.dp else 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Icon(painterResource(R.drawable.ic_subscriptions_24dp), null, tint = subscriptionMarkerColor(subscription.catalogColor, dark) ?: palette.accent)
                             Column(Modifier.weight(1f)) {
                                 val label = remember(subscription) { subscriptionDisplayName(subscription) }
-                                Text(label ?: stringResource(R.string.soft_subscription), color = palette.foreground,
+                                val caption = if (palette.modern && !expandedUsage) label?.let { com.v2ray.ang.ui.mobile.compose.compactLabel(it) } else label
+                                Text(caption ?: stringResource(R.string.soft_subscription), color = palette.foreground,
                                     style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 val context = LocalContext.current
-                                serverCounts[cache.guid]?.let {
+                                if (!palette.modern || expandedUsage) serverCounts[cache.guid]?.let {
                                     Text(pluralStringResource(R.plurals.relay_server_count, it, it),
                                         color = palette.secondary, style = MaterialTheme.typography.labelMedium)
                                 }
-                                subscription.usageInfo?.let { usage ->
+                                if (!palette.modern || expandedUsage) subscription.usageInfo?.let { usage ->
                                     val used = if (usage.trafficReported ?: (usage.used > 0)) {
                                         stringResource(R.string.relay_traffic_used, Formatter.formatShortFileSize(context, usage.used))
                                     } else null
@@ -312,6 +316,10 @@ fun SubSettingScreen(
                                             color = palette.secondary, style = MaterialTheme.typography.labelMedium)
                                     }
                                 }
+                            }
+                            if (palette.modern) IconButton(onClick = { expandedUsage = !expandedUsage }) {
+                                Icon(painterResource(R.drawable.ic_expand_more_24dp), stringResource(R.string.acc_more),
+                                    Modifier.rotate(if (expandedUsage) 180f else 0f), tint = palette.secondary)
                             }
                             if (subscription.url.isNotBlank()) {
                                 IconButton(

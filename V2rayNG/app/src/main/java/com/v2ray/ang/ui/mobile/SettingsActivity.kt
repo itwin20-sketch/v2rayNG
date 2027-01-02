@@ -354,7 +354,7 @@ private fun RelaySettingsGrid(
     Column(Modifier.fillMaxSize().then(if (palette.liquidOpacity != null) Modifier.glassBackdrop(palette, false) else Modifier.background(palette.backdropTop))) {
         GlassSectionHeader(stringResource(R.string.title_settings), onBack)
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            verticalArrangement = Arrangement.spacedBy(if (com.v2ray.ang.ui.mobile.compose.RelayInterface.modern) 7.dp else 12.dp)) {
             val searchLabel = stringResource(R.string.relay_settings_search)
             BasicTextField(
                 value = query, onValueChange = onQuery, singleLine = true,
@@ -571,7 +571,7 @@ internal fun SettingsScreen(
                 .verticalScrollbar(scrollState)
                 .verticalScroll(scrollState)
                 .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(9.dp),
+            verticalArrangement = Arrangement.spacedBy(if (com.v2ray.ang.ui.mobile.compose.RelayInterface.modern) 6.dp else 9.dp),
         ) {
             if (category == RelaySettingsCategory.Ping) {
                 var method by rememberMmkvString(AppConfig.PREF_PING_METHOD, "Real")

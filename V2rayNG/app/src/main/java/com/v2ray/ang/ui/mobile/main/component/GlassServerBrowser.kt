@@ -561,7 +561,7 @@ internal fun GlassServerBrowser(
                     MainSection.Settings -> onNavigate(MainDestination.Settings)
                     else -> Unit
                 }
-            }, onNavigate)
+            }, onNavigate, quickPick = { dialog = "recent" })
             return@Column
         }
         if (modern) androidx.activity.compose.BackHandler { setHome(true) }
@@ -1134,7 +1134,7 @@ private fun GlassBrowserServerRow(
                     onLongClick = { expanded = true }, onClick = onSelect)
                 .heightIn(min = catalogRowHeight(compactDensity || com.v2ray.ang.ui.mobile.compose.RelayInterface.modern, policy.compact).dp)
                 .padding(start = if (compactDensity) 5.dp else 7.dp, end = 2.dp,
-                    top = catalogRowVerticalPadding(compactDensity).dp, bottom = catalogRowVerticalPadding(compactDensity).dp),
+                    top = catalogRowVerticalPadding(compactDensity || palette.modern).dp, bottom = catalogRowVerticalPadding(compactDensity || palette.modern).dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
@@ -1146,15 +1146,19 @@ private fun GlassBrowserServerRow(
             Column(Modifier.weight(1f)) {
                 val declaredFlag = row.countryFromLabel?.let(::serverCountryFlag)
                 val title = declaredFlag?.let { row.remarks.trimStart().removePrefix(it).trimStart() } ?: row.remarks
-                Text(candidate.name.takeIf { it != row.remarks } ?: title, color = palette.foreground, fontWeight = FontWeight.SemiBold,
+                val display = candidate.name.takeIf { it != row.remarks } ?: title
+                val caption = remember(display, palette.modern) {
+                    if (palette.modern) com.v2ray.ang.ui.mobile.compose.compactLabel(display) else display
+                }
+                Text(caption, color = palette.foreground, fontWeight = FontWeight.SemiBold,
                     style = MaterialTheme.typography.bodyMedium,
-                    maxLines = if (policy.compact) 1 else 2, overflow = TextOverflow.Ellipsis)
+                    maxLines = if (policy.compact || palette.modern) 1 else 2, overflow = TextOverflow.Ellipsis)
                 val includesCountry = remember(title, country, candidate.countryName) {
                     hasCountryInTitle(title, country, candidate.countryName)
                 }
                 val details = listOf(candidate.countryName.takeUnless { includesCountry }.orEmpty(), row.typeDescription)
                     .filter(String::isNotBlank).joinToString(" · ")
-                Text(details, color = palette.secondary, style = MaterialTheme.typography.labelSmall,
+                if (!palette.modern) Text(details, color = palette.secondary, style = MaterialTheme.typography.labelSmall,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (!policy.compact && !com.v2ray.ang.ui.mobile.compose.RelayInterface.modern && row.statistics.isNotBlank()) {
                     Text(row.statistics, color = palette.secondary, style = MaterialTheme.typography.bodySmall,
@@ -1179,7 +1183,10 @@ private fun GlassBrowserServerRow(
                     }
                 }
                 if (policy.sortByReliability) {
-                    Text(candidate.score?.let { stringResource(R.string.relay_score_value, it) } ?: "—",
+                    if (palette.modern) Text(listOf(row.remarks, row.typeDescription, row.statistics)
+                .filter(String::isNotBlank).joinToString("\n"), Modifier.padding(14.dp),
+                color = palette.secondary, style = MaterialTheme.typography.bodySmall)
+            Text(candidate.score?.let { stringResource(R.string.relay_score_value, it) } ?: "—",
                         color = palette.secondary, style = MaterialTheme.typography.labelSmall,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
@@ -1255,6 +1262,9 @@ private fun GlassBrowserServerRow(
         }
         DropdownMenu(expanded, onDismissRequest = { expanded = false }, shape = GlassCardShape,
             containerColor = palette.surfaceTop, shadowElevation = 3.dp) {
+            if (palette.modern) Text(listOf(row.remarks, row.typeDescription, row.statistics)
+                .filter(String::isNotBlank).joinToString("\n"), Modifier.padding(14.dp),
+                color = palette.secondary, style = MaterialTheme.typography.bodySmall)
             Text(candidate.score?.let { stringResource(R.string.relay_score_value, it) }
                 ?: stringResource(R.string.relay_score_insufficient),
                 Modifier.padding(horizontal = 14.dp, vertical = 4.dp),

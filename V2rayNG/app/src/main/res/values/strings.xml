@@ -851,4 +851,5 @@
     <string name="relay_games">Games</string>
     <string name="relay_custom_apps">Custom apps</string>
     <string name="relay_more_actions">More</string>
+    <string name="relay_valid_until">Until %1$s</string>
 </resources>

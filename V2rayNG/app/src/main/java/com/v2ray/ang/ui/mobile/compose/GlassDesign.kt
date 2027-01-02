@@ -164,8 +164,9 @@ internal fun Modifier.glassBackdrop(palette: GlassPalette, reducedEffects: Boole
     if (reducedEffects) background(palette.backdropTop)
     else if (palette.modern && palette.liquidOpacity != null) {
         background(Brush.verticalGradient(listOf(palette.backdropTop,
-            palette.accent.copy(alpha = .12f).compositeOver(palette.backdropBottom), palette.backdropBottom)))
-            .background(Brush.radialGradient(listOf(Color(0x223AA8EB), Color.Transparent)))
+            Color(0x223962CB).compositeOver(palette.backdropTop),
+            palette.accent.copy(alpha = .13f).compositeOver(palette.backdropBottom), palette.backdropBottom)))
+            .background(Brush.radialGradient(listOf(Color(0x303AA8EB), Color.Transparent)))
     }
     else background(Brush.verticalGradient(listOf(palette.backdropTop, palette.backdropBottom)))
 
@@ -182,7 +183,7 @@ internal fun Modifier.glassSurface(
                 palette.liquidFill(palette.surfaceBottom),
                 palette.liquidFill(palette.surfaceTop, 0.76f),
             )))
-            .border(if (palette.modern) .6.dp else 1.dp, Brush.linearGradient(listOf(
+            .border(if (palette.modern) .5.dp else 1.dp, Brush.linearGradient(listOf(
                 palette.edgeShadow,
                 palette.edgeShadow.copy(alpha = 0.18f + opacity * 0.35f),
                 palette.edgeShadow.copy(alpha = 0.40f + opacity * 0.50f),
