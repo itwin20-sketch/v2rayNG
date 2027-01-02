@@ -21,6 +21,19 @@ internal object RelayBackupInspection {
     ): RelayBackupPreview {
         val settings = payload.getAsJsonObject("settings")
         require(settings.size() <= 128 && settings.entrySet().all { MmkvManager.isPortableSetting(it.key, it.value) })
+        settings["relay_domain_selectors_v1"]?.asString?.let { json ->
+            val groups = requireNotNull(com.v2ray.ang.util.JsonUtil.fromJson(json,
+                Array<com.v2ray.ang.dto.entities.RulesetItem>::class.java))
+            require(groups.size <= 1024 && groups.map { it.id }.distinct().size == groups.size)
+            groups.forEach { group ->
+                require(group.id.isNotBlank() && group.outboundTag.length <= 128)
+                val names = requireNotNull(group.domain)
+                require(com.v2ray.ang.core.Selectors.domains(names.joinToString(" ")) == names)
+            }
+        }
+        settings["relay_glass_wallpaper"]?.asString?.let { require(it.length <= 1_500_000) }
+        settings["relay_glass_brightness"]?.asString?.let { require(it.toInt() in 70..120) }
+        settings["relay_glass_blur"]?.asString?.let { require(it.toInt() in 0..100) }
         val subscriptions = payload.getAsJsonArray("subscriptions")
         val servers = payload.getAsJsonObject("servers")
         val ordering = payload.getAsJsonObject("serverOrder")

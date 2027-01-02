@@ -866,4 +866,13 @@
     <string name="relay_custom_apps">Пользовательские приложения</string>
     <string name="relay_more_actions">Ещё</string>
     <string name="relay_valid_until">До %1$s</string>
+    <string name="relay_wallpaper_title">Фон Liquid Glass</string>
+    <string name="relay_wallpaper_brightness">Яркость · %1$d%%</string>
+    <string name="relay_wallpaper_blur">Размытие · %1$d%%</string>
+    <string name="relay_wallpaper_pick">Выбрать изображение</string>
+    <string name="relay_wallpaper_reset">Сбросить фон</string>
+    <string name="relay_wallpaper_error">Не удалось сохранить изображение</string>
+    <string name="relay_catalog_layout">Макет списка серверов</string>
+    <string name="relay_catalog_classic">Классический</string>
+    <string name="relay_catalog_clean">Чистый</string>
 </resources>

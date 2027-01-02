@@ -167,7 +167,7 @@ class BackupActivity : HelperBaseComponentActivity() {
         )
 
         export?.let { share ->
-            RelayBackupPasswordDialog(confirmPassword = true, onDismiss = { export = null }) { password ->
+            RelayBackupPasswordDialog(confirmPassword = true, allowUnencrypted = false, onDismiss = { export = null }) { password ->
                 export = null
                 val name = viewModel.generateBackupFileName("RELAY").removeSuffix(".zip") + ".relay"
                 if (share) viewModel.exportRelay(null, password, name)

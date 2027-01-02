@@ -222,7 +222,7 @@ fun AppTheme(
             } else MaterialTheme.typography
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
-                LiquidGlassHost(style == RelayStyle.Liquid, darkTheme, accent.readableColor(darkTheme), content)
+                LiquidGlassHost(style == RelayStyle.Liquid, darkTheme, accent.readableColor(darkTheme), content = content)
                 if (showNotices) AppNotificationBridge(noticeClearance)
             }
         }

@@ -37,7 +37,7 @@ private data class Backdrop(val size: IntSize, val base: ImageBitmap, val soft: 
 private val LocalBackdrop = compositionLocalOf<Backdrop?> { null }
 
 // Only the static wallpaper is sampled. Two small filtered mip levels are shared across rows.
-private fun renderBackdrop(size: IntSize, density: Float, dark: Boolean, accent: Color): Backdrop {
+private fun renderBackdrop(size: IntSize, density: Float, dark: Boolean, accent: Color, wallpaper: Bitmap?, brightness: Int, blur: Int): Backdrop {
     val width = (size.width / 4).coerceAtLeast(1)
     val height = (size.height / 4).coerceAtLeast(1)
     val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
@@ -58,7 +58,17 @@ private fun renderBackdrop(size: IntSize, density: Float, dark: Boolean, accent:
     pool(.12f, .57f, .71f, Color(0xff7458cd), .32f)
     pool(.65f, .48f, .56f, accent, .09f)
     pool(.36f, .29f, .26f, Color(0xff78d3ff), .10f)
+    if (wallpaper != null) {
+        val scale = maxOf(width.toFloat() / wallpaper.width, height.toFloat() / wallpaper.height)
+        val x = (width - wallpaper.width * scale) / 2
+        val y = (height - wallpaper.height * scale) / 2
+        canvas.drawBitmap(wallpaper, null, android.graphics.RectF(x, y, width - x, height - y), Paint(Paint.FILTER_BITMAP_FLAG))
+        canvas.drawColor((if (dark) Color.Black.copy(alpha = .46f) else Color.White.copy(alpha = .52f)).toArgb())
+    }
+    val shade = (brightness - 100) / 100f
+    canvas.drawColor((if (shade >= 0) Color.White else Color.Black).copy(alpha = kotlin.math.abs(shade)).toArgb())
     fun filtered(dp: Int): ImageBitmap {
+        if (dp == 0) return bitmap.asImageBitmap()
         val step = (density * dp / 4).toInt().coerceAtLeast(2)
         // Average a succession of half-size samples to avoid aliasing on large reductions.
         var image = bitmap
@@ -69,11 +79,11 @@ private fun renderBackdrop(size: IntSize, density: Float, dark: Boolean, accent:
         }
         return Bitmap.createScaledBitmap(image, maxOf(1, width / step), maxOf(1, height / step), true).asImageBitmap()
     }
-    return Backdrop(size, bitmap.asImageBitmap(), filtered(12), filtered(18))
+    return Backdrop(size, bitmap.asImageBitmap(), filtered(24 * blur / 100), filtered(36 * blur / 100))
 }
 
 @Composable
-internal fun LiquidGlassHost(enabled: Boolean, dark: Boolean, accent: Color, content: @Composable () -> Unit) {
+internal fun LiquidGlassHost(enabled: Boolean, dark: Boolean, accent: Color, modifier: Modifier = Modifier.fillMaxSize(), content: @Composable () -> Unit) {
     if (!enabled) {
         content()
         return
@@ -81,14 +91,28 @@ internal fun LiquidGlassHost(enabled: Boolean, dark: Boolean, accent: Color, con
     var size by remember { mutableStateOf(IntSize.Zero) }
     val density = LocalDensity.current.density
     val reduced = rememberReducedGlassEffects()
-    val backdrop by produceState<Backdrop?>(null, size, density, dark to accent) {
-        value = null
-        if (!reduced && size.width > 0 && size.height > 0) {
-            value = withContext(Dispatchers.Default) { renderBackdrop(size, density, dark, accent) }
+    val encoded = GlassWallpaper.image
+    val brightness = GlassWallpaper.brightness
+    val blur = GlassWallpaper.blur
+    val wallpaper by produceState<Bitmap?>(null, encoded) {
+        value = withContext(Dispatchers.IO) {
+            encoded?.let { runCatching {
+                val bytes = android.util.Base64.decode(it, android.util.Base64.NO_WRAP)
+                val options = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+                require(options.outWidth in 1..768 && options.outHeight in 1..768)
+                options.inJustDecodeBounds = false
+                android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+            }.getOrNull() }
+        }
+    }
+    val backdrop by produceState<Backdrop?>(null, listOf(size, density, dark, accent, wallpaper, brightness, blur)) {
+        if (size.width > 0 && size.height > 0) {
+            value = withContext(Dispatchers.Default) { renderBackdrop(size, density, dark, accent, wallpaper, brightness, if (reduced) 0 else blur) }
         }
     }
     CompositionLocalProvider(LocalBackdrop provides backdrop) {
-        Box(Modifier.fillMaxSize().onSizeChanged { size = it }.drawWithCache {
+        Box(modifier.onSizeChanged { size = it }.drawWithCache {
             val image = backdrop
             onDrawBehind {
                 if (image == null) drawRect(if (dark) Color(0xff101f42) else Color(0xffdce9ff))

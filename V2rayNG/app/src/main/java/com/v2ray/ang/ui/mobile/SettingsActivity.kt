@@ -707,7 +707,24 @@ internal fun SettingsScreen(
                     com.v2ray.ang.ui.mobile.main.component.ControlPanelPreference()
                 }
             }
+            if (category == RelaySettingsCategory.Personalization && glassPalette(LocalDarkTheme.current).liquidOpacity != null) {
+                GlassPreferenceGroup(stringResource(R.string.relay_wallpaper_title)) {
+                    com.v2ray.ang.ui.mobile.compose.GlassWallpaperPreference()
+                }
+            }
             if (category == RelaySettingsCategory.Personalization) GlassPreferenceGroup(stringResource(R.string.relay_server_row_preview)) {
+                var cleanCatalog by rememberMmkvBool("relay_clean_catalog")
+                if (com.v2ray.ang.ui.mobile.compose.RelayInterface.modern) {
+                    SettingsListItem(
+                        title = stringResource(R.string.relay_catalog_layout),
+                        entries = listOf(stringResource(R.string.relay_catalog_classic), stringResource(R.string.relay_catalog_clean)),
+                        values = listOf("classic", "clean"),
+                        selectedValue = if (cleanCatalog) "clean" else "classic",
+                        onSelected = { cleanCatalog = it == "clean" },
+                    )
+                    Text(if (cleanCatalog) "🇸🇪  Sverige     75 ms\n       LTE · Hy2 · #26" else "🇸🇪  Sverige LTE Hy2 #26     75 ms",
+                        Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+                }
                 var compactCatalog by rememberMmkvBool(AppConfig.PREF_RELAY_COMPACT_CATALOG)
                 SettingsListItem(
                     title = stringResource(R.string.relay_catalog_density),

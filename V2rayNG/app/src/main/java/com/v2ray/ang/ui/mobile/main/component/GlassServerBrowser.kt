@@ -561,7 +561,7 @@ internal fun GlassServerBrowser(
                     MainSection.Settings -> onNavigate(MainDestination.Settings)
                     else -> Unit
                 }
-            }, onNavigate, quickPick = { dialog = "recent" })
+            }, onNavigate, quickPick = { dialog = "recent" }, ping = { runPing() })
             return@Column
         }
         if (modern) androidx.activity.compose.BackHandler { setHome(true) }
@@ -1150,9 +1150,22 @@ private fun GlassBrowserServerRow(
                 val caption = remember(display, palette.modern) {
                     if (palette.modern) com.v2ray.ang.ui.mobile.compose.compactLabel(display) else display
                 }
-                Text(caption, color = palette.foreground, fontWeight = FontWeight.SemiBold,
+                val clean = palette.modern && MmkvManager.decodeSettingsBool("relay_clean_catalog")
+                val tags = remember(clean, row.remarks, row.profile.configType) {
+                    if (!clean) emptyList() else buildList {
+                        if (row.profile.configType == com.v2ray.ang.enums.EConfigType.HYSTERIA2) add("Hy2")
+                        Regex("""(?i)(?<![\p{L}\d])(?:LTE|Hy2|Torrent|#\d{1,5}|№\s*\d{1,5}|\d+(?:[.,]\d+)?[×xх])(?![\p{L}\d])""")
+                            .findAll(row.remarks).map { it.value }.distinctBy { it.lowercase() }.take(8)
+                            .forEach { label -> if (none { it.equals(label, ignoreCase = true) }) add(label) }
+                    }
+                }
+                Text(if (clean) candidate.countryName.ifBlank { caption } else caption, color = palette.foreground, fontWeight = FontWeight.SemiBold,
                     style = MaterialTheme.typography.bodyMedium,
                     maxLines = if (policy.compact || palette.modern) 1 else 2, overflow = TextOverflow.Ellipsis)
+                if (tags.isNotEmpty()) {
+                    Text(tags.joinToString(" · "), color = palette.accent, style = MaterialTheme.typography.labelSmall,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
                 val includesCountry = remember(title, country, candidate.countryName) {
                     hasCountryInTitle(title, country, candidate.countryName)
                 }

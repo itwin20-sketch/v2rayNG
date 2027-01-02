@@ -12,9 +12,9 @@ import org.junit.jupiter.api.Test
 class RelayTypographyTest {
     @Test
     fun onlyFourValuesArePersistedAndOldBackupsDefaultToStandard() {
-        assertEquals(listOf(85, 90, 100, 115), RelayFontSize.entries.map { it.percent })
+        assertEquals((85..130 step 5).toList(), RelayFontSize.entries.map { it.percent })
         RelayFontSize.entries.forEach { assertEquals(it, RelayFontSize.read(it.percent.toString())) }
-        listOf(null, "0", "120", "invalid").forEach { assertEquals(RelayFontSize.Standard, RelayFontSize.read(it)) }
+        listOf(null, "0", "131", "invalid").forEach { assertEquals(RelayFontSize.Standard, RelayFontSize.read(it)) }
     }
 
     @Test

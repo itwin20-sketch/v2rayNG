@@ -138,6 +138,10 @@ fun RoutingSettingScreen(
         viewModel.move(fromIndex, toIndex)
     }
 
+    var selectorsOpen by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    if (selectorsOpen) com.v2ray.ang.ui.mobile.main.component.SelectorSheet(
+        com.v2ray.ang.ui.mobile.compose.glassPalette(com.v2ray.ang.ui.mobile.compose.LocalDarkTheme.current)
+    ) { selectorsOpen = false }
     Scaffold(
         contentWindowInsets = WindowInsets(0),
         topBar = {
@@ -190,6 +194,7 @@ fun RoutingSettingScreen(
                     onSelected = { name -> RelayRoutingMode.entries.firstOrNull { it.name == name && it != mode }
                         ?.let { pendingMode = it } },
                 )
+                SettingsMenuItem(title = stringResource(R.string.relay_selectors), onClick = { selectorsOpen = true })
                 SettingsMenuItem(title = stringResource(R.string.title_advanced),
                     subtitle = stringResource(R.string.relay_routing_custom_notice), onClick = { advanced = true })
             }

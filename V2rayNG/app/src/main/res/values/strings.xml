@@ -866,4 +866,13 @@
     <string name="relay_custom_apps">Custom apps</string>
     <string name="relay_more_actions">More</string>
     <string name="relay_valid_until">Until %1$s</string>
+    <string name="relay_wallpaper_title">Liquid Glass background</string>
+    <string name="relay_wallpaper_brightness">Brightness · %1$d%%</string>
+    <string name="relay_wallpaper_blur">Blur · %1$d%%</string>
+    <string name="relay_wallpaper_pick">Choose image</string>
+    <string name="relay_wallpaper_reset">Reset background</string>
+    <string name="relay_wallpaper_error">Could not save image</string>
+    <string name="relay_catalog_layout">Server list layout</string>
+    <string name="relay_catalog_classic">Classic</string>
+    <string name="relay_catalog_clean">Clean</string>
 </resources>

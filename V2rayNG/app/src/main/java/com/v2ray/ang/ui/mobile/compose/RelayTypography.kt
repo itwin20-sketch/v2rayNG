@@ -4,23 +4,18 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
@@ -31,8 +26,14 @@ import com.v2ray.ang.R
 internal enum class RelayFontSize(val percent: Int, val label: Int) {
     ExtraSmall(85, R.string.relay_font_extra_small),
     Small(90, R.string.relay_font_small),
+    P95(95, R.string.relay_font_standard),
     Standard(100, R.string.relay_font_standard),
-    Large(115, R.string.relay_font_large);
+    P105(105, R.string.relay_font_standard),
+    P110(110, R.string.relay_font_large),
+    Large(115, R.string.relay_font_large),
+    P120(120, R.string.relay_font_large),
+    P125(125, R.string.relay_font_large),
+    P130(130, R.string.relay_font_large);
 
     val multiplier get() = percent / 100f
 
@@ -62,27 +63,22 @@ internal fun Density.withRelayFontSize(size: RelayFontSize): Density {
 internal fun RelayFontSizePicker() {
     val selected by ThemeManager.fontSize.collectAsStateWithLifecycle()
     val systemDensity = LocalRelaySystemDensity.current ?: LocalDensity.current
-    Column(Modifier.selectableGroup()) {
-        RelayFontSize.entries.forEach { option ->
-            val preview = remember(systemDensity, option) { systemDensity.withRelayFontSize(option) }
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                    .selectable(option == selected, role = Role.RadioButton) { ThemeManager.setFontSize(option) }
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                RadioButton(selected = option == selected, onClick = null)
-                Column(Modifier.weight(1f)) {
-                    Text(stringResource(R.string.relay_font_option, stringResource(option.label), option.percent),
-                        color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyMedium)
-                    CompositionLocalProvider(LocalDensity provides preview) {
-                        Text(stringResource(R.string.relay_font_sample),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodyMedium)
-                    }
-                }
-            }
+    var percent by androidx.compose.runtime.remember(selected) { androidx.compose.runtime.mutableIntStateOf(selected.percent) }
+    fun apply(value: Int) {
+        percent = value.coerceIn(85, 130)
+        ThemeManager.setFontSize(RelayFontSize.read(percent.toString()))
+    }
+    Column(Modifier.padding(horizontal = 12.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween) {
+            androidx.compose.material3.TextButton(onClick = { apply(percent - 5) }, enabled = percent > 85) { Text("−") }
+            Text("$percent%")
+            androidx.compose.material3.TextButton(onClick = { apply(percent + 5) }, enabled = percent < 130) { Text("+") }
+        }
+        androidx.compose.material3.Slider(percent.toFloat(), { percent = kotlin.math.round(it).toInt() }, valueRange = 85f..130f,
+            steps = 8, onValueChangeFinished = { apply(percent) })
+        CompositionLocalProvider(LocalDensity provides systemDensity.withRelayFontSize(RelayFontSize.read(percent.toString()))) {
+            Text(stringResource(R.string.relay_font_sample), Modifier.padding(bottom = 8.dp))
         }
     }
 }

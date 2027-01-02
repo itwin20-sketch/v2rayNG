@@ -121,6 +121,7 @@ object MmkvManager {
     private val portableStrings = listOf(
         AppConfig.PREF_RELAY_CONTROL_PANEL,
         AppConfig.PREF_RELAY_FONT_SIZE,
+        "relay_domain_selectors_v1", "relay_glass_wallpaper", "relay_glass_brightness", "relay_glass_blur",
         AppConfig.PREF_RELAY_ACCENT,
         AppConfig.PREF_RELAY_STYLE,
         AppConfig.PREF_RELAY_OPACITY,
@@ -180,6 +181,7 @@ object MmkvManager {
         "relay_smart_app_presets_v1", "relay_ota_skip", RECENT_SERVERS_KEY,
     )
     private val portableSwitches = listOf(
+        "relay_clean_catalog", "relay_modern_interface",
         AppConfig.PREF_SNIFFING_ENABLED,
         AppConfig.PREF_ROUTE_ONLY_ENABLED,
         AppConfig.PREF_PER_APP_PROXY,

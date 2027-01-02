@@ -50,7 +50,7 @@ internal fun ModernHome(
     state: MainUiState, server: ServerRowUiModel?, subscription: String?, palette: GlassPalette,
     updates: CheckUpdateViewModel, onAction: (MainAction) -> Unit, details: () -> Unit,
     navigate: (MainSection) -> Unit, open: (MainDestination) -> Unit,
-    quickPick: () -> Unit,
+    quickPick: () -> Unit, ping: () -> Unit,
 ) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -80,10 +80,8 @@ internal fun ModernHome(
             subscriptionId?.takeIf { it.isNotBlank() }?.let(MmkvManager::decodeSubscription)
         }
     }
-    var selectors by rememberSaveable { mutableStateOf(false) }
     var more by rememberSaveable { mutableStateOf(false) }
-    if (selectors) SelectorSheet(palette) { selectors = false }
-    Column(Modifier.fillMaxSize().statusBarsPadding().relayTabSwipe(relayGesturesEnabled() && !selectors) {
+    Column(Modifier.fillMaxSize().statusBarsPadding().relayTabSwipe(relayGesturesEnabled()) {
         if (it > 0) navigate(MainSection.Servers)
     }) {
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 10.dp),
@@ -92,9 +90,12 @@ internal fun ModernHome(
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Image(painterResource(R.drawable.relay_logo), null, Modifier.size(34.dp))
-                    Text("RELAY", Modifier.weight(1f), fontSize = 21.sp, letterSpacing = 2.sp,
+                    Text("RELAY", fontSize = 21.sp, letterSpacing = 2.sp,
                         fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, color = palette.foreground)
-                    Text(BuildConfig.VERSION_NAME, color = palette.secondary, style = MaterialTheme.typography.labelMedium)
+                    Text(BuildConfig.VERSION_NAME, Modifier.weight(1f), color = palette.secondary, style = MaterialTheme.typography.labelMedium)
+                    IconButton(onClick = { more = true }) {
+                        Icon(painterResource(R.drawable.ic_more_vert_24dp), stringResource(R.string.relay_more_actions))
+                    }
                 }
                 RelayUpdateBanner(palette, updates)
                 Text(stringResource(status), color = vpnStatusColor(status, palette), style = MaterialTheme.typography.titleMedium)
@@ -120,17 +121,11 @@ internal fun ModernHome(
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     val actions = listOf(
                         R.drawable.ic_catalog_auto to "Smart Connect",
-                        R.drawable.ic_routing_24dp to "Multihop",
-                        R.drawable.ic_per_apps_24dp to stringResource(R.string.relay_selectors),
-                        R.drawable.ic_more_vert_24dp to stringResource(R.string.relay_more_actions)
+                        R.drawable.ic_relay_ping to stringResource(R.string.relay_ping),
+                        R.drawable.ic_stopwatch_24dp to stringResource(R.string.glass_home_statistics)
                     )
                     actions.forEachIndexed { index, (icon, label) ->
-                        val active = when (index) {
-                            0 -> smartActive
-                            1 -> chain
-                            2 -> selectors
-                            else -> more
-                        }
+                        val active = if (index == 0) smartActive else index == 1 && state.bulkPingProgress != null
                         Column(Modifier.weight(1f).heightIn(min = if (palette.liquidOpacity != null) 58.dp else 68.dp).glassSurface(if (active && palette.liquidOpacity != null) palette.copy(edgeShadow = palette.accent) else palette, GlassCardShape)
                             .then(if (active) Modifier.background(palette.accent.copy(alpha = .14f))
                                 .then(if (palette.liquidOpacity == null) Modifier.border(1.dp, palette.accent, GlassCardShape) else Modifier) else Modifier)
@@ -138,9 +133,8 @@ internal fun ModernHome(
                             relayHaptic(view)
                             when (index) {
                                 0 -> context.startActivity(Intent(context, SettingsActivity::class.java).putExtra("relay_open_smart", true))
-                                1 -> open(MainDestination.Multihop)
-                                2 -> selectors = true
-                                else -> more = true
+                                1 -> ping()
+                                else -> details()
                             }
                         }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)) {
                             Icon(painterResource(icon), null, tint = palette.accent, modifier = Modifier.size(if (palette.liquidOpacity != null) 19.dp else 22.dp))
