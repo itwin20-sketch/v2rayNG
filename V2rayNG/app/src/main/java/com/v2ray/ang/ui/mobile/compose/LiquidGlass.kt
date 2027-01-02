@@ -48,7 +48,7 @@ private fun renderBackdrop(size: IntSize, density: Float, dark: Boolean, accent:
     paint.shader = LinearGradient(0f, 0f, 0f, height.toFloat(), top.toInt(), bottom.toInt(), Shader.TileMode.CLAMP)
     canvas.drawPaint(paint)
     fun pool(x: Float, y: Float, radius: Float, color: Color, strength: Float) {
-        val light = color.copy(alpha = strength * if (dark) 1f else .38f)
+        val light = color.copy(alpha = strength * if (dark) .80f else .38f)
         paint.shader = RadialGradient(width * x, height * y, width * radius,
             light.toArgb(), light.copy(alpha = 0f).toArgb(), Shader.TileMode.CLAMP)
         canvas.drawPaint(paint)
