@@ -173,7 +173,8 @@ internal fun ModernHome(
                             Icon(painterResource(R.drawable.ic_expand_more_24dp), stringResource(R.string.relay_recent_servers), Modifier.size(20.dp), tint = palette.secondary)
                         }
                     }
-                    Column(Modifier.fillMaxWidth().glassSurface(palette, GlassCardShape)) {
+                }
+                Column(Modifier.fillMaxWidth().glassSurface(palette, GlassCardShape)) {
                     Row(Modifier.fillMaxWidth().clickable { navigate(MainSection.Subscriptions) }.padding(14.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Icon(painterResource(R.drawable.ic_subscriptions_24dp), null, Modifier.size(18.dp), tint = palette.accent)
